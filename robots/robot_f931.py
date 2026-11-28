@@ -88,13 +88,18 @@ def elegir_empresa(page, cuit: str) -> None:
         if href and not href.startswith("javascript"):
             _ir(page, href if href.startswith("http") else BASE + href.lstrip("./").replace("app/", "", 1))
         else:
-            with page.expect_navigation(wait_until="domcontentloaded", timeout=30_000):
-                link.first.evaluate("a => a.click()")
+            try:
+                with page.expect_navigation(wait_until="domcontentloaded", timeout=30_000):
+                    link.first.evaluate("a => a.click()")
+            except Exception:                   # 28/11/2026: el enlace no navegó (30-71557717-4): por la lista
+                _ir(page, BASE + "login/checkIngreso.aspx")
     else:
         _ir(page, BASE + "login/checkIngreso.aspx")
     if not _elegir_en_lista(page, cuit):
-        raise arca.SinRepresentado(f"Declaración en línea trabaja con {arca.cuit_fmt(actual)} y no se pudo cambiar "
-                                   f"a {arca.cuit_fmt(cuit)}")
+        raise arca.SinRepresentado(f"Declaración en línea: la clave entra como {arca.cuit_fmt(actual)} y "
+                                   f"{arca.cuit_fmt(cuit)} no figura entre sus representados en ese servicio "
+                                   "(revisar la delegación de 'Declaración en línea' en ARCA, o si la empresa no "
+                                   "presenta el F.931 por Declaración en línea)")
 
 
 def lista_dj(page) -> dict[str, int]:
