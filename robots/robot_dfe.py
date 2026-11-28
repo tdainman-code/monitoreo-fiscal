@@ -117,11 +117,34 @@ def _elegir_representado(page, cuit: str):
     for intento in range(3):
         if re.sub(r"\D", "", (_valor_selector(page) or [""])[0]) == cuit:
             break
+        # 28/11/2026: pantalla nueva "Selecciona tu representado" (lista con buscador "Buscar"). Primero, elegirlo
+        # directamente en el <select> (con su evento change); si la página no lo toma, abrir la lista, escribir el
+        # CUIT en el buscador y tocar el renglón "NOMBRE - CUIT".
+        valor = next((v for v in vals[1:] if re.sub(r"\D", "", v) == cuit), "")
+        try:
+            page.select_option("#select-representados", value=valor, timeout=5000)
+            page.evaluate("""() => { const s = document.querySelector('#select-representados');
+                s.dispatchEvent(new Event('input', {bubbles: true})); s.dispatchEvent(new Event('change', {bubbles: true})); }""")
+            arca.pausa(2.0, 3.0)
+            if re.sub(r"\D", "", (_valor_selector(page) or [""])[0]) == cuit:
+                break
+        except Exception:
+            pass
         panel = page.locator(".tab-pane.active")
-        panel.locator(".dropdown-toggle, .form-control").first.click()
-        arca.pausa(0.8, 1.5)
-        item = page.locator("button.dropdown-item:visible", has_text=cuit)
-        item.first.wait_for(state="visible", timeout=15_000)
+        abrir = panel.locator(".dropdown-toggle, .form-control, [role=combobox], .select2-selection, .choices").filter(visible=True)
+        if abrir.count():
+            abrir.first.click()
+            arca.pausa(0.8, 1.5)
+        buscar = page.locator("input[placeholder*='uscar' i]:visible, input[type=search]:visible")
+        if buscar.count():
+            buscar.last.fill(cuit)
+            arca.pausa(0.8, 1.5)
+        item = page.locator("button.dropdown-item:visible, [role=option]:visible, li:visible, .dropdown-item:visible, "
+                            ".select2-results__option:visible, .choices__item--choice:visible").filter(has_text=cuit)
+        try:
+            item.first.wait_for(state="visible", timeout=15_000)
+        except Exception:
+            continue
         item.first.click()
         arca.pausa(2.0, 3.5)
     elegido = re.sub(r"\D", "", (_valor_selector(page) or [""])[0])
