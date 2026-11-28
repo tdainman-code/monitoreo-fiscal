@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block titulo %}Mails a clientes{% endblock %}
+{% block cuerpo %}
+<div class="cabecera"><div><h1>Mails a clientes</h1>
+<div class="sutil">Borradores armados por el sistema con los datos de cada cliente. Leelos, corregí lo que quieras y decidí si se mandan.
+ Los aprobados salen de a uno en horario de oficina (lunes a viernes de 9 a 18). Firma: {{ cfg.firma }}.</div></div>
+{% if ve_todos %}<a class="boton gris" href="{{ url_for('plantillas_mensajes') }}">✏ Plantillas y configuración</a>{% endif %}</div>
+<p>{% for k, t in (('pendiente', 'Para decidir'), ('aprobado', 'Aprobados'), ('rechazado', 'Descartados'), ('todos', 'Todos')) %}
+<a class="boton {{ '' if estado == k else 'gris' }} chico" href="{{ url_for('bandeja_mensajes', estado=k) }}">{{ t }}</a> {% endfor %}</p>
+{% if ve_todos %}<form method="post" class="en-linea"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="generar">
+ <select name="tipo">{% for k, t in tipos.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select>
+ <button class="gris">Generar borradores ahora</button>
+ <span class="sutil">(el sistema los genera solo cada día: vencimientos y VEP; resumen del mes del 1 al 7; proyección de IVA del 1 al 12)</span></form>{% endif %}
+{% for b in lista %}
+<div class="panel {{ 'fila-roja' if b.atrasado }}" style="padding:14px;margin:12px 0">
+ <div class="cabecera"><div><b>{{ b.razon_social or cuit_fmt(b.cuit) }}</b> · {{ tipos.get(b.tipo, b.tipo) }}
+  <span class="sutil">· {{ b.creado|replace('T', ' ') }} · encargado {{ nombres.get(b.encargado, b.encargado) or 'sin asignar' }}
+  · para: {{ b.para|join(', ') if b.para else 'SIN MAIL CARGADO (completar en Datos del cliente)' }}</span>
+  {% if b.atrasado %}<span class="pill rojo">sin decidir hace {{ b.atrasado }} días hábiles</span>{% endif %}
+  {% if b.estado != 'pendiente' %}<span class="pill {{ 'verde' if b.estado == 'aprobado' else 'ambar' }}">{{ b.estado }}{% if b.decidido_por %} por {{ nombres.get(b.decidido_por, b.decidido_por) }}{% endif %}{% if b.envio_programado %} · sale {{ b.envio_programado|replace('T', ' ') }}{% endif %}</span>{% endif %}</div></div>
+ {% if b.estado == 'pendiente' %}
+ <form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="id" value="{{ b.id }}">
+  <label>Asunto<input name="asunto" value="{{ b.asunto }}" maxlength="200"></label>
+  <label>Texto<textarea name="texto" rows="14" style="width:100%;font-family:inherit">{{ b.texto }}</textarea></label>
+  {% if b.adjunto %}<p class="sutil">Adjunto: la pantalla del VEP de ARCA.</p>{% endif %}
+  {% if b.puede %}<button name="accion" value="enviar">✔ Enviar al cliente: sí</button>
+  <button name="accion" value="no_enviar" class="gris">✘ No enviar</button>{% else %}<p class="sutil">Este lo decide el encargado del cliente (o un administrador).</p>{% endif %}
+  <button name="accion" value="guardar" class="gris">Guardar cambios</button></form>
+ {% else %}<pre style="white-space:pre-wrap;font-family:inherit" class="sutil">{{ b.texto }}</pre>{% endif %}
+</div>
+{% else %}<p class="sutil">No hay mails en esta bandeja.</p>{% endfor %}
+{% endblock %}

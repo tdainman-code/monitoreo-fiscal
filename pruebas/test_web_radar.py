@@ -1189,6 +1189,55 @@ ok(_pr["diaria"]["promedio_min"] == 300 and _pr["diaria"]["proxima"].startswith(
    "programadas: próxima corrida y duración promedio de las últimas")
 ok("Corridas programadas" in cl2.get("/robots").text and "5 h 00 min" in cl2.get("/robots").text
    and "Corridas programadas" not in cl.get("/robots").text, "programadas: las ve el admin (no el colaborador)")
+# Mails personalizados a clientes (especificación de Gabriel, 28/11/2026)
+import random as _rnd  # noqa: E402
+from robots_web import mensajes as _ms  # noqa: E402
+_d2 = {k: v for k, v in (usuarios.datos_cliente(C2) or {}).items() if not k.startswith("_")}
+usuarios.guardar_datos_cliente(C2, {**_d2, "nombre_pila": "Juan Carlos", "emails": "juan@cliente.com"}, "gabriel")
+_t, _v = _ms.armar(C2, "CUERPO", _dt2.date(2026, 12, 20), _rnd.Random(1))
+ok(_t.split("\n")[0].count("Juan") == 1 and "Carlos" not in _t.split("\n")[0] and "CUERPO" in _t and "Daniela" in _t
+   and "toque_fiestas" in _v, "mails: saludo con nombre de pila, toque de fiestas, cuerpo y firma")
+_t0, _ = _ms.armar("00000000000", "X", _dt2.date(2026, 11, 20), _rnd.Random(2))
+ok("{nombre}" not in _t0 and " ," not in _t0, "mails: sin nombre de pila el saludo queda bien")
+_h = []
+for _k in range(4):
+    _t, _v = _ms.armar(C2, "X", _dt2.date(2026, 11, 20), _rnd.Random(_k))
+    ok(_v["saludo"] not in [x["saludo"] for x in _h[-3:]] and _v["cierre"] not in [x["cierre"] for x in _h[-3:]],
+       f"mails: no repite saludo ni cierre de los últimos 3 envíos ({_k + 1})") if _k == 3 else None
+    _h.append(_v)
+    _hh = _ms._leer("historial.json", [])
+    _hh.append({"cuit": C2, "variantes": _v})
+    _ms._guardar("historial.json", _hh)
+_tu = _dt2.datetime.fromisoformat(_ms.proximo_turno(_dt2.datetime(2026, 11, 28, 14, 0), _rnd.Random(3)))
+ok(_tu.weekday() == 0 and 9 <= _tu.hour < 18, f"mails: un sábado se programa para el lunes en horario de oficina ({_tu})")
+_ms._guardar("turno.json", {})
+_x = _ms.crear_borrador(C2, "vencimientos", "Te vence algo", "Vencimientos", "clave1")
+ok(_x and _x["para"] == ["juan@cliente.com"] and _ms.crear_borrador(C2, "vencimientos", "x", "x", "clave1") is None,
+   "mails: borrador con el mail del cliente, sin duplicar")
+_hb = cl2.get("/mensajes").text
+ok("Mails a clientes" in _hb and "Te vence algo" in _hb and "Enviar al cliente: sí" in _hb, "mails: bandeja con el borrador")
+_antes = set(os.listdir(os.path.join(BANDEJA, "pedidos")))
+cl2.post("/mensajes?estado=pendiente", data={"csrf": token(_hb), "accion": "enviar", "id": _x["id"], "asunto": "Vencimientos (editado)",
+                                            "texto": _x["texto"] + "\nPD editada"})
+_pn = [json.load(open(os.path.join(BANDEJA, "pedidos", n))) for n in set(os.listdir(os.path.join(BANDEJA, "pedidos"))) - _antes if n.endswith(".json")]
+ok(_pn and _pn[0]["robot"] == "mail_cliente" and _pn[0]["asunto"] == "Vencimientos (editado)" and "PD editada" in _pn[0]["cuerpo"]
+   and _pn[0]["no_antes_de"], "mails: al aprobar se encola con el texto editado y la hora programada")
+ok(next(b for b in _ms.borradores() if b["id"] == _x["id"])["estado"] == "aprobado" and _ms.historial(C2)[-1]["aprobo"] == "gabriel",
+   "mails: queda aprobado y en el historial del cliente (quién aprobó)")
+_y = _ms.crear_borrador(C2, "proyeccion_iva", "IVA", "IVA", "2026-11")
+_y = {**_y, "encargado": "tomas"}
+ok(not _ms.puede_decidir(_y, "daniela", "supervisor") and _ms.puede_decidir(_y, "tomas", "colaborador")
+   and _ms.puede_decidir(_y, "gabriel", "admin"),
+   "mails: la proyección de IVA la decide el encargado (o un administrador)")
+ok(_cd.get("/mensajes/plantillas").status_code == 200 and cl.get("/mensajes/plantillas").status_code == 403,
+   "mails: plantillas para admin y supervisor")
+_hp = cl2.get("/mensajes/plantillas").text
+cl2.post("/mensajes/plantillas", data={"csrf": token(_hp), "bloque": "cierre", "texto": "Chau chau.\nNos vemos."})
+ok(_ms.plantillas()["cierre"] == ["Chau chau.", "Nos vemos."], "mails: las variantes se editan desde pantalla")
+ok(len(_ms.atrasados(_dt2.date.today() + _dt2.timedelta(days=7))) >= 1, "mails: los borradores sin decidir se escalan a los 2 días hábiles")
+_cuerpos = {f.__name__: f(_c) for f in (_ms.cuerpo_relacion_dc, _ms.cuerpo_proyeccion_iva, _ms.cuerpo_vencimientos) for _c in (C, C2)}
+print("   cuerpos:", {k: (v[1] if v else None) for k, v in _cuerpos.items()})
+ok(True, "mails: los cuerpos con datos se arman sin errores")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     css = open(os.path.join(RAIZ, "robots_web", "static", "estilo.css"), encoding="utf-8").read()

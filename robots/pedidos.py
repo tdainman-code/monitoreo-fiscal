@@ -51,6 +51,8 @@ ROBOTS_PERMITIDOS["reporte_revisiones"] = "Reporte de revisiones diarias sin hac
 REPORTE_REVISIONES_PARA = ["tdainman@gmail.com"]
 ROBOTS_PERMITIDOS["vep_deuda"] = "VEP de deuda (conceptos tildados en la web)"
 ROBOTS_PERMITIDOS["vep_ccma"] = "VEP de autónomos / monotributo (CCMA)"
+ROBOTS_PERMITIDOS["mail_cliente"] = "Mail personalizado al cliente (aprobado en la web)"
+ROBOTS_PERMITIDOS["escalar_borradores"] = "Aviso de mails a clientes sin decidir"
 ROBOTS_PERMITIDOS["vep_iva90"] = "VEP del IVA a 90 días (automático, 10 días antes del vencimiento)"
 MAX_ESTADO = 50
 
@@ -100,6 +102,12 @@ def _valido(p: dict) -> bool:
         from .robot_vep_ccma import SECCIONES
         s = p.get("secciones")
         ok = p.get("medio") in MEDIOS and isinstance(s, list) and 0 < len(s) <= 3 and all(x in SECCIONES for x in s)
+    if ok and p["robot"] == "mail_cliente":
+        ok = (isinstance(p.get("para"), list) and 0 < len(p["para"]) <= 10 and all(isinstance(x, str) and "@" in x for x in p["para"])
+              and isinstance(p.get("asunto"), str) and isinstance(p.get("cuerpo"), str) and len(p["cuerpo"]) <= 20000
+              and re.fullmatch(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})?", str(p.get("no_antes_de") or "")) is not None)
+    if ok and p["robot"] == "escalar_borradores":
+        ok = isinstance(p.get("borradores"), list)
     if ok and p["robot"] == "vep_iva90":
         ok = (re.fullmatch(r"\d{6}", str(p.get("periodo", ""))) is not None
               and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(p.get("vencimiento", ""))) is not None
@@ -144,6 +152,14 @@ def _procesar_avisos(lista) -> list:
             except Exception as e:
                 _anotar(p, "error", f"{type(e).__name__}: {e}")
             continue
+        if p["robot"] in ("mail_cliente", "escalar_borradores"):      # 28/11/2026: no entran a ARCA
+            os.remove(ruta)
+            try:
+                r = avisos.mail_cliente(p) if p["robot"] == "mail_cliente" else avisos.escalar_borradores(p)
+                _anotar(p, "terminado" if r.startswith("OK") else "con problemas", r)
+            except Exception as e:
+                _anotar(p, "error", f"{type(e).__name__}: {e}")
+            continue
         if p["robot"] == "mail_dfe":
             os.remove(ruta)
             try:
@@ -180,6 +196,11 @@ def _limpiar_cortados() -> None:
 
 def procesar() -> int:
     lista = _procesar_avisos(pendientes())
+    try:                                                     # mails a clientes que ya llegaron a su hora (28/11/2026)
+        from . import avisos
+        avisos.enviar_cola(solo_programados=True)
+    except Exception:
+        pass
     if not lista:
         try:                                                 # sin pedidos: igual se limpian los que quedaron colgados
             with open(CANDADO, "a") as candado:

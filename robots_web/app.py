@@ -190,6 +190,7 @@ def inicio():
     try:                                                # fichas: completar lo vacío con lo que bajaron los robots
         import threading
         threading.Thread(target=datos.completar_todos, daemon=True).start()
+        threading.Thread(target=_mensajes_del_dia, daemon=True).start()
     except Exception:
         pass
     q = request.args.get("q", "").strip()
@@ -847,6 +848,7 @@ CAMPOS_CLIENTE = {
     "convenios": "Convenios colectivos", "encargado": "Encargado del estudio (recibe los avisos)",
     "equipo": "También lo llevan (ven este cliente)",
     "contadores": "Contador/es a cargo", "emails": "Mails del cliente",
+    "nombre_pila": "Nombre de pila del contacto (para los mails al cliente: \"¡Hola Juan!\")",
     "medios_vep": "Medios de pago del VEP (según sus bancos)",
     "no_corresponde": "Organismos que no le corresponden (no se reclaman claves ni se marcan fallas)",
     "iva_90_dias": "IVA a 90 días (beneficio PyME de pago diferido)",
@@ -1634,6 +1636,90 @@ def _en_curso_visible():
     if d and d.get("cuit") and not _puede(str(d["cuit"])):
         d["cuit"] = ""                               # el CUIT de un cliente ajeno no se muestra
     return d
+
+
+# ---------------------------------------------------------------- mails personalizados a clientes (28/11/2026)
+@app.route("/mensajes", methods=["GET", "POST"])
+@requiere_login
+def bandeja_mensajes():
+    from . import mensajes as ms
+    rol = session.get("rol", "")
+    if request.method == "POST":
+        _controlar_csrf()
+        acc, id_ = request.form.get("accion", ""), request.form.get("id", "")
+        x = next((b for b in ms.borradores() if b["id"] == id_), None)
+        if acc in ("enviar", "no_enviar", "guardar") and (not x or not _puede(x["cuit"])):
+            abort(403)
+        if acc == "guardar":
+            ms.editar(id_, request.form.get("asunto", ""), request.form.get("texto", ""), session["usuario"])
+            flash("Borrador guardado", "ok")
+        elif acc in ("enviar", "no_enviar"):
+            if acc == "enviar" and (request.form.get("texto") or "").strip():
+                ms.editar(id_, request.form.get("asunto", ""), request.form.get("texto", ""), session["usuario"])
+            try:
+                r = ms.decidir(id_, acc == "enviar", session["usuario"], es_admin=rol == "admin", rol=rol)
+            except Exception as e:
+                r = f"No se pudo: {e}"
+            usuarios.registrar(session["usuario"], f"mail al cliente: {acc}", f"{(x or {}).get('cuit')} {(x or {}).get('tipo')}", _ip())
+            flash("Aprobado: sale en horario de oficina" if r == "OK" and acc == "enviar" else "Descartado" if r == "OK" else r,
+                  "ok" if r == "OK" else "error")
+        elif acc == "generar" and _ve_todos():
+            tipo = request.form.get("tipo", "")
+            n = ms.generar(tipo, [c["cuit"] for c in datos.lista_clientes(None)]) if tipo in ms.TIPOS else 0
+            flash(f"{n} borrador(es) nuevo(s) de '{ms.TIPOS.get(tipo, tipo)}'", "ok")
+        return redirect(url_for("bandeja_mensajes", estado=request.args.get("estado", "pendiente")))
+    estado = request.args.get("estado", "pendiente")
+    lista = [b for b in reversed(ms.borradores()) if _puede(b["cuit"]) and (estado == "todos" or b["estado"] == estado)][:300]
+    atr = {b["id"]: b["dias_habiles"] for b in ms.atrasados()}
+    for b in lista:
+        b["atrasado"] = atr.get(b["id"])
+        b["puede"] = rol == "admin" or ms.puede_decidir(b, session["usuario"], rol)
+    nombres = {u[0]: (u[1] or u[0]) for u in usuarios.listar()}
+    return render_template("mensajes.html", lista=lista, estado=estado, tipos=ms.TIPOS, cfg=ms.config(), nombres=nombres,
+                           ve_todos=_ve_todos(), es_admin=rol == "admin")
+
+
+@app.route("/mensajes/plantillas", methods=["GET", "POST"])
+@requiere_login
+def plantillas_mensajes():
+    from . import mensajes as ms
+    if not _ve_todos():
+        abort(403)
+    if request.method == "POST":
+        _controlar_csrf()
+        if request.form.get("accion") == "config" and session.get("rol") == "admin":
+            ms.guardar_config(request.form.get("firma", ""), {t: request.form.get(f"modo_{t}", "borrador") for t in ms.TIPOS})
+            flash("Configuración guardada", "ok")
+        elif request.form.get("bloque") in ms.DEFECTO:
+            ms.guardar_plantillas(request.form["bloque"], request.form.get("texto", ""))
+            flash("Variantes guardadas", "ok")
+        return redirect(url_for("plantillas_mensajes"))
+    ejemplo, _ = ms.armar("00000000000", "(acá van los datos del cliente: ventas, compras, IVA, vencimientos...)")
+    return render_template("mensajes_plantillas.html", p=ms.plantillas(), bloques=ms.BLOQUES, cfg=ms.config(), tipos=ms.TIPOS,
+                           ejemplo=ejemplo, es_admin=session.get("rol") == "admin")
+
+
+def _mensajes_del_dia():
+    """Una vez por día (al abrir el tablero): borradores nuevos y aviso de los que nadie decidió. Nada se manda sin
+    aprobación salvo los tipos que un administrador pase a 'automático'."""
+    from . import mensajes as ms
+    marca = ms._ruta("generados_" + date.today().isoformat())
+    if os.path.exists(marca):
+        return
+    open(marca, "w").close()
+    hoy = date.today()
+    cuits = [c["cuit"] for c in datos.lista_clientes(None)]
+    for tipo in ("vencimientos", "vep") + (("relacion_dc",) if hoy.day <= 7 else ()) + (("proyeccion_iva",) if hoy.day <= 12 else ()):
+        try:
+            ms.generar(tipo, cuits, hoy)
+        except Exception:
+            pass
+    atr = ms.atrasados(hoy)
+    if atr and hoy.weekday() < 5:
+        try:
+            pedidos.encolar_escalamiento(atr)
+        except Exception:
+            pass
 
 
 # ---------------------------------------------------------------- avisos de cuotas impagas (17/11/2026)

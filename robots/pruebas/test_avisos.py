@@ -149,4 +149,34 @@ _m = [json.load(open(os.path.join(av.SALIDA, n))) for n in set(os.listdir(av.SAL
 chk(len(_m) == 1 and "anticipo 3" in _m[0]["cuerpo"] and "14/12/2026" in _m[0]["cuerpo"] and _m[0]["para"] == ["tomas@estudio.com"],
     "anticipo: mail al responsable con número de anticipo y vencimiento")
 
+# Mails personalizados a clientes (28/11/2026): se programan y salen recién a su hora, de a uno
+from robots.pedidos import _valido as _v2
+_pm = {"id": "abcdef1234567890", "cuit": C, "robot": "mail_cliente", "para": ["juan@cliente.com"], "asunto": "Hola",
+       "cuerpo": "¡Hola Juan!", "no_antes_de": "2099-01-01T10:00", "adjunto_vep": "", "por": "gaby", "tipo": "vencimientos"}
+chk(_v2(_pm) and not _v2({**_pm, "para": "x"}) and not _v2({**_pm, "no_antes_de": "mañana"}), "mail al cliente: pedido validado")
+antes = set(os.listdir(av.SALIDA))
+_r = av.mail_cliente(_pm)
+_m = [json.load(open(os.path.join(av.SALIDA, n))) for n in set(os.listdir(av.SALIDA)) - antes]
+chk(_r.startswith("OK programado") and len(_m) == 1 and _m[0]["no_antes_de"] == "2099-01-01T10:00" and _m[0]["para"] == ["juan@cliente.com"]
+    and _m[0]["cc"] == ["tomas@estudio.com"], "mail al cliente: queda en cola con su hora y copia al encargado")
+_cfg_ant = av.casilla
+av.casilla = lambda: {"host": "x", "remitente": "estudio@x.com"}
+_envios = []
+class _S:
+    def __init__(self, *a, **k): pass
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def starttls(self, **k): pass
+    def login(self, *a): pass
+    def send_message(self, m): _envios.append(m["To"])
+av.smtplib.SMTP = _S
+av.enviar_cola(solo_programados=True)
+chk(not any("juan@cliente.com" in e for e in _envios), "mail al cliente: antes de su hora no sale")
+_ruta_m = [os.path.join(av.SALIDA, n) for n in set(os.listdir(av.SALIDA)) - antes][0]
+_mm = json.load(open(_ruta_m)); _mm["no_antes_de"] = "2000-01-01T10:00"; json.dump(_mm, open(_ruta_m, "w"))
+av.enviar_cola(solo_programados=True)
+chk(any("juan@cliente.com" in e for e in _envios) and json.load(open(_ruta_m))["estado"] == "enviado",
+    "mail al cliente: llegada la hora, sale (la pasada de cada minuto manda solo los programados)")
+av.casilla = _cfg_ant
+
 print("TODO OK" if ok else "FALLAS"); sys.exit(0 if ok else 1)

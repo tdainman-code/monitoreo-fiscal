@@ -103,6 +103,36 @@ def encolar_mail_dfe(cuit: str, a: str, notif: dict, por: str, nombre: str) -> s
     return p["id"]
 
 
+def _escribir(p: dict) -> str:
+    ruta = os.path.join(PEDIDOS, f"{p['fecha'].replace(':', '')}_{p['id'][:8]}.json")
+    tmp = ruta + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o660)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(p, f, ensure_ascii=False)
+    os.replace(tmp, ruta)
+    return p["id"]
+
+
+def encolar_mail_cliente(x: dict) -> str:
+    """Mail personalizado aprobado (28/11/2026): el robot lo manda a la hora programada (horario de oficina)."""
+    if not listo():
+        raise ErrorPedido("Los pedidos todavía no están habilitados en el servidor")
+    return _escribir({"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"),
+                      "por": x.get("decidido_por") or "?", "cuit": x["cuit"], "robot": "mail_cliente",
+                      "para": x["para"], "asunto": x["asunto"][:200], "cuerpo": x["texto"][:20000],
+                      "no_antes_de": x["envio_programado"], "adjunto_vep": x.get("adjunto") or "", "tipo": x["tipo"]})
+
+
+def encolar_escalamiento(lista: list[dict]) -> str:
+    """Borradores sin decidir (28/11/2026): a los 2 días hábiles al encargado; a los 4, a los administradores."""
+    if not listo():
+        raise ErrorPedido("Los pedidos todavía no están habilitados en el servidor")
+    return _escribir({"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": "sistema",
+                      "cuit": "00000000000", "robot": "escalar_borradores",
+                      "borradores": [{k: str(x.get(k) or "")[:120] for k in ("cuit", "razon_social", "tipo", "asunto", "encargado")}
+                                     | {"dias": int(x.get("dias_habiles") or 0)} for x in lista[:300]]})
+
+
 def encolar_reporte_revisiones(asunto: str, cuerpo: str) -> str:
     """Reporte de revisiones diarias (25/11/2026): el robot lo manda a la casilla fija de Tomás."""
     if not listo():

@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block titulo %}Plantillas de mails{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('bandeja_mensajes') }}">← Mails a clientes</a></p>
+<h1>Plantillas de los mails a clientes</h1>
+<p class="sutil">Cada mail se arma con: saludo + (toque según la fecha) + apertura + los datos del cliente + cierre + firma. Una variante por
+ renglón; {nombre} se reemplaza por el nombre de pila de la ficha (si no está, se saca). Al mismo cliente no se le repite
+ el saludo ni el cierre de sus últimos 3 mails.</p>
+<h2>Ejemplo</h2><pre class="panel" style="white-space:pre-wrap;font-family:inherit;padding:14px">{{ ejemplo }}</pre>
+{% if es_admin %}<h2>Configuración</h2>
+<form method="post" class="panel" style="padding:14px"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="config">
+ <label>Firma<input name="firma" value="{{ cfg.firma }}" maxlength="120"></label>
+ {% for k, t in tipos.items() %}<label>{{ t }} <select name="modo_{{ k }}">
+  <option value="borrador" {{ 'selected' if cfg.modo[k] == 'borrador' }}>borrador (alguien lo aprueba)</option>
+  <option value="automatico" {{ 'selected' if cfg.modo[k] == 'automatico' }}>automático (sale sin aprobación)</option></select></label>{% endfor %}
+ <button>Guardar configuración</button></form>{% endif %}
+<h2>Variantes</h2>
+{% for k, t in bloques.items() %}<form method="post" class="panel" style="padding:14px;margin:10px 0"><input type="hidden" name="csrf" value="{{ csrf() }}">
+ <input type="hidden" name="bloque" value="{{ k }}"><b>{{ t }}</b> <span class="sutil">({{ p[k]|length }} variantes)</span>
+ <textarea name="texto" rows="{{ [p[k]|length + 1, 14]|min }}" style="width:100%;font-family:inherit">{{ p[k]|join('\n') }}</textarea>
+ <button class="gris">Guardar</button></form>{% endfor %}
+{% endblock %}

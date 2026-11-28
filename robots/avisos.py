@@ -102,22 +102,31 @@ def casilla() -> dict | None:
 
 
 def encolar_mail(para: list[str], asunto: str, cuerpo: str, cc: list[str] | None = None, motivo: str = "",
-                 adjuntos: list[str] | None = None) -> str:
+                 adjuntos: list[str] | None = None, no_antes_de: str = "") -> str:
     para = [p for p in (para or []) if re.fullmatch(r"[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+", p or "")]
     m = {"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "para": para,
          "cc": [c for c in (cc or []) if c and c not in para], "asunto": asunto, "cuerpo": cuerpo, "motivo": motivo,
          "adjuntos": adjuntos or [], "estado": "en cola" if para else "sin destinatario"}
+    if no_antes_de:                                     # mails a clientes repartidos en horario de oficina (28/11/2026)
+        m["no_antes_de"] = no_antes_de
     _guardar(os.path.join(SALIDA, f"{m['fecha'].replace(':', '')}_{m['id'][:8]}.json"), m)
     return m["id"]
 
 
-def enviar_cola() -> dict:
-    """Manda los mails en cola. Sin casilla configurada, quedan 'esperando casilla'."""
+def enviar_cola(solo_programados: bool = False) -> dict:
+    """Manda los mails en cola. Sin casilla configurada, quedan 'esperando casilla'. Los que tienen 'no_antes_de'
+    (mails a clientes, 28/11/2026) esperan a su hora; con solo_programados=True (cada minuto, desde pedidos.py) se
+    mandan solo esos, para que salgan espaciados y no todos juntos a la media hora."""
     cfg = casilla()
     res = {"enviados": 0, "esperando": 0, "errores": 0}
+    ahora = dt.datetime.now().isoformat(timespec="minutes")
     for ruta in sorted(glob.glob(os.path.join(SALIDA, "*.json"))):
         m = _leer(ruta)
         if not m or m.get("estado") not in ("en cola", "esperando casilla", "error"):
+            continue
+        if m.get("no_antes_de") and m["no_antes_de"] > ahora:
+            continue
+        if solo_programados and (not m.get("no_antes_de") or m.get("estado") == "error"):
             continue
         if not cfg:
             if m["estado"] != "esperando casilla":
@@ -136,7 +145,10 @@ def enviar_cola() -> dict:
             for a in m.get("adjuntos") or []:
                 if os.path.exists(a):
                     with open(a, "rb") as f:
-                        msg.add_attachment(f.read(), maintype="application", subtype="pdf", filename=os.path.basename(a))
+                        ext = os.path.splitext(a)[1].lower()
+                        tipo = {".png": ("image", "png"), ".jpg": ("image", "jpeg"), ".xlsx": (
+                            "application", "vnd.openxmlformats-officedocument.spreadsheetml.sheet")}.get(ext, ("application", "pdf"))
+                        msg.add_attachment(f.read(), maintype=tipo[0], subtype=tipo[1], filename=os.path.basename(a))
             puerto = int(cfg.get("puerto") or 587)
             if puerto == 465:
                 s = smtplib.SMTP_SSL(cfg["host"], puerto, context=ssl.create_default_context(), timeout=60)
@@ -587,6 +599,46 @@ def accion_web(aviso_id: str, con_vep: bool, por: str) -> str:
     _guardar(ruta, lista)
     enviar_cola()
     return "OK " + a["vep"]
+
+
+def mail_cliente(p: dict) -> str:
+    """Mail personalizado aprobado en la web (28/11/2026). Copia al encargado; con el VEP adjunto si corresponde."""
+    info = contactos().get(p["cuit"]) or {}
+    adj = []
+    if p.get("adjunto_vep") and re.fullmatch(r"[\w.-]{1,120}", p["adjunto_vep"]):
+        png = os.path.join(DATOS, p["cuit"], "vep", p["adjunto_vep"] + ".png")
+        if os.path.exists(png):
+            adj.append(png)
+    mid = encolar_mail(p["para"], p["asunto"], p["cuerpo"], cc=[info.get("encargado_email", "")],
+                       motivo=f"mail al cliente {p.get('tipo')} {p['cuit']} (aprobó {p.get('por')})", adjuntos=adj,
+                       no_antes_de=p.get("no_antes_de") or "")
+    return f"OK programado para {str(p.get('no_antes_de') or 'ya').replace('T', ' ')} ({estado_mail(mid)})"
+
+
+def escalar_borradores(p: dict) -> str:
+    """Borradores de mails sin decidir: a los 2 días hábiles al encargado; desde los 4, también a los administradores."""
+    cont = contactos()
+    us = {}
+    for b in p.get("borradores") or []:
+        us.setdefault(b.get("encargado") or "", []).append(b)
+    n = 0
+    for enc, lista in us.items():
+        mail = next((i.get("encargado_email") for i in cont.values() if isinstance(i, dict) and i.get("encargado") == enc
+                     and i.get("encargado_email")), "")
+        if enc and mail:
+            cuerpo = "Hay mails a clientes esperando que los revises en el sistema (Más -> Mails a clientes):\n\n" + "\n".join(
+                f"  · {b.get('razon_social') or b.get('cuit')}: {b.get('asunto')} ({b.get('dias')} días hábiles)" for b in lista)
+            encolar_mail([mail], f"{len(lista)} mail(s) a clientes esperando tu revisión", cuerpo, motivo="escalamiento borradores")
+            n += 1
+    viejos = [b for b in p.get("borradores") or [] if int(b.get("dias") or 0) >= 4 or not b.get("encargado")]
+    if viejos and cont.get("_admins"):
+        cuerpo = "Mails a clientes sin decidir hace 4 días hábiles o más (o sin encargado):\n\n" + "\n".join(
+            f"  · {b.get('razon_social') or b.get('cuit')}: {b.get('asunto')} — encargado {b.get('encargado') or 'sin asignar'} "
+            f"({b.get('dias')} días hábiles)" for b in viejos)
+        encolar_mail(cont["_admins"], f"{len(viejos)} mail(s) a clientes sin decidir", cuerpo, motivo="escalamiento borradores")
+        n += 1
+    enviar_cola()
+    return f"OK {n} aviso(s)"
 
 
 def mail_dfe(p: dict) -> str:
