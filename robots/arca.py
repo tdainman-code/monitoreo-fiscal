@@ -364,6 +364,37 @@ def capturar(ctx: BrowserContext, carpeta: str, etapa: str) -> list[str]:
     return rutas
 
 
+def _capturar_al_cerrar_por_error(ctx: BrowserContext, carpeta: str) -> None:
+    """28/11/2026: varios robots cierran su pestaña en un 'finally'; si el cierre es porque algo falló, la captura del
+    error ya no mostraba esa pestaña (solo "Mis servicios"). Ahora, si hay un error en curso al cerrar una pestaña,
+    primero se guarda su imagen: error_antes_de_cerrar_<hora>_<n>.png."""
+    import datetime as _dt
+    import os as _os
+    import sys as _sys
+
+    def envolver(p):
+        original = p.close
+
+        def close(*a, **k):
+            if _sys.exc_info()[0] is not None and not p.is_closed():
+                try:
+                    _os.makedirs(carpeta, exist_ok=True)
+                    sello = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+                    p.screenshot(path=_os.path.join(carpeta, f"error_antes_de_cerrar_{sello}_{len(ctx.pages)}.png"),
+                                 full_page=True, timeout=15_000)
+                except Exception:
+                    pass
+            return original(*a, **k)
+        try:
+            p.close = close
+        except Exception:
+            pass
+    try:
+        ctx.on("page", envolver)
+    except Exception:
+        pass
+
+
 def cerrar_sesion(page: Page) -> None:
     try:
         page.goto(URL_PORTAL, wait_until="domcontentloaded")
@@ -403,6 +434,7 @@ def ejecutar(usuario: str, clave: str, pasos: list, carpeta_capturas: str, visib
             time.sleep(espera)
             espera = 0
         with navegador(visible=visible) as ctx:
+            _capturar_al_cerrar_por_error(ctx, carpeta_capturas)
             try:
                 portal = login(ctx, usuario, clave)
                 ya_ingreso = True
