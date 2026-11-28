@@ -149,7 +149,15 @@ def _contador(fr: Frame, nombre: str) -> int | None:
 
 def _leer_solapa(fr: Frame, nombre: str, columna_clave: str) -> tuple[dict, str]:
     """Abre la solapa, elige 'Mostrar: Todos' y devuelve (tabla, texto de la solapa)."""
-    _solapa(fr, nombre).click()
+    # 28/11/2026 (González 20-17899433-7): con 0 registros ARCA deja la solapa "Deudas 0" / "DDJJ 0" en gris y
+    # deshabilitada; el clic esperaba 45 s y cortaba la lectura. Si el contador dice 0 y no se puede abrir: vacía.
+    if _contador(fr, nombre) == 0:
+        try:
+            _solapa(fr, nombre).click(timeout=8000)
+        except Exception:
+            return {"encabezados": [], "filas": [], "vacia": True}, ""
+    else:
+        _solapa(fr, nombre).click()
     arca.pausa(1.0, 2.0)
     panel = fr.locator(".tab-pane.active").first
     panel.wait_for(state="visible")

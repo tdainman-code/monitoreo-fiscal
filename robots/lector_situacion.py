@@ -79,6 +79,8 @@ def tabla_a_dicts(tabla: dict, esperadas: list[str]) -> list[dict]:
     Devuelve una lista de dicts con las columnas pedidas (busca por título, no por posición).
     Si falta alguna columna esperada, error: ARCA cambió la pantalla y no hay que adivinar."""
     enc = [_norm(e) for e in tabla.get("encabezados", [])]
+    if tabla.get("vacia"):           # 28/11/2026: solapa en 0 y deshabilitada en ARCA (no se pudo ni abrir)
+        return []
     idx = {}
     for col in esperadas:
         n = _norm(col)
