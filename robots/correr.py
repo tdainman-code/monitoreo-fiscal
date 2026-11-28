@@ -514,6 +514,7 @@ def main(argv=None):
             _recorrer(a, cuits, partes, inicio, seguidos)
     finally:
         if a.todos:
+            _historial_corrida()
             _progreso(None)
 
 
@@ -535,6 +536,30 @@ def historico_pendientes(cuits: list[str]) -> list[str]:
             continue
         out.append(c)
     return sorted(out, key=lambda c: -len(os.listdir(os.path.join(DATOS, c, "libro_iva"))) if os.path.isdir(os.path.join(DATOS, c, "libro_iva")) else 0)
+
+
+def _historial_corrida() -> None:
+    """Gaby 28/11/2026: cuánto duró cada corrida programada, para mostrar en la web la duración aproximada."""
+    pub = os.environ.get("ROBOTS_PUBLICO", "/var/lib/robots/publico")
+    try:
+        with open(os.path.join(pub, "corrida_en_curso.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        ruta = os.path.join(pub, "corridas_historial.json")
+        try:
+            with open(ruta, encoding="utf-8") as f:
+                h = json.load(f)
+        except (OSError, ValueError):
+            h = []
+        d.pop("pid", None)
+        d.pop("cuit", None)
+        d["fin"] = dt.datetime.now().isoformat(timespec="seconds")
+        h = (h + [d])[-80:]
+        with open(ruta + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(h, f, ensure_ascii=False)
+        os.chmod(ruta + ".tmp", 0o644)
+        os.replace(ruta + ".tmp", ruta)
+    except Exception as e:
+        print(f"(aviso: no se pudo guardar la duración de la corrida: {e})")
 
 
 def _progreso(d: dict | None) -> None:

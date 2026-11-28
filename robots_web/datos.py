@@ -1048,9 +1048,95 @@ def corrida_en_curso() -> dict | None:
         ini = datetime.fromisoformat(d["inicio"])
         if d.get("horas"):
             d["termina_a_mas_tardar"] = (ini + timedelta(hours=float(d["horas"]))).isoformat(timespec="minutes")
+        # 28/11/2026 (Gaby): cuántos clientes terminó (sirve también con varios navegadores en paralelo) y cuándo
+        # terminaría a este ritmo
+        hechos = _clientes_hechos_desde(d["inicio"], d.get("robot") or "todo")
+        d["hechos"] = max(hechos, int(d.get("i") or 0) - 1)
+        ahora = datetime.now()
+        d["transcurrido_min"] = int((ahora - ini).total_seconds() // 60)
+        if d["hechos"] and d.get("total"):
+            seg = (ahora - ini).total_seconds() / d["hechos"] * max(int(d["total"]) - d["hechos"], 0)
+            fin = ahora + timedelta(seconds=seg)
+            if d.get("termina_a_mas_tardar"):
+                fin = min(fin, datetime.fromisoformat(d["termina_a_mas_tardar"]))
+            d["termina_aprox"] = fin.isoformat(timespec="minutes")
     except Exception:
         pass
+    d["tipo"] = tipo_corrida(d)
     return d
+
+
+def _clientes_hechos_desde(inicio: str, robot: str) -> int:
+    """Clientes distintos que terminaron (bien o mal) desde el inicio de la corrida, según el registro de ejecuciones."""
+    try:
+        with open(REGISTRO, "rb") as f:
+            f.seek(0, 2)
+            tam = f.tell()
+            f.seek(max(0, tam - 3_000_000))
+            lineas = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return 0
+    vistos = set()
+    for l in lineas:
+        try:
+            e = json.loads(l)
+        except ValueError:
+            continue
+        if e.get("cuit") and e.get("robot") == robot and str(e.get("fecha") or "") >= inicio:
+            vistos.add(e["cuit"])
+    return len(vistos)
+
+
+def tipo_corrida(d: dict) -> str:
+    if d.get("robot") == "cruce_historico":
+        return "historico"
+    if d.get("solo_fallidos"):
+        return "repechaje"
+    if d.get("fin_de_semana") or d.get("modo") == "completo":
+        return "completa"
+    return "diaria"
+
+
+# Lo que programa nube/programar_nube.sh (si se cambia allá, cambiar acá)
+PROGRAMADAS = [
+    {"tipo": "diaria", "nombre": "Corrida diaria liviana", "cuando": "lunes a viernes 20:00 (no arranca clientes nuevos después de las 6:00)",
+     "dias": (0, 1, 2, 3, 4), "hora": 20},
+    {"tipo": "historico", "nombre": "Cruce histórico de percepciones (5 años, de a tandas)",
+     "cuando": "después de la diaria si sobra noche (hasta 5:30) y sábado 21:00 a 5:00", "dias": (5,), "hora": 21},
+    {"tipo": "completa", "nombre": "Corrida completa de fin de semana", "cuando": "sábado y domingo 6:00 (cada cliente tiene su día)",
+     "dias": (5, 6), "hora": 6},
+    {"tipo": "repechaje", "nombre": "Repechaje (los que dieron error en la semana)", "cuando": "domingo 20:00, hasta las 5:00",
+     "dias": (6,), "hora": 20},
+]
+
+
+def corridas_programadas(ahora: datetime | None = None) -> list[dict]:
+    """Corridas automáticas con la próxima vez que arrancan y cuánto duraron las últimas (Gaby 28/11/2026)."""
+    ahora = ahora or datetime.now()
+    hist = _leer(os.path.join(PUBLICO, "corridas_historial.json")) or []
+    out = []
+    for p in PROGRAMADAS:
+        prox = None
+        for k in range(8):
+            d = (ahora + timedelta(days=k)).replace(hour=p["hora"], minute=0, second=0, microsecond=0)
+            if d.weekday() in p["dias"] and d > ahora:
+                prox = d
+                break
+        durs, ultima = [], None
+        for h in hist:
+            if not isinstance(h, dict) or tipo_corrida(h) != p["tipo"]:
+                continue
+            try:
+                m = (datetime.fromisoformat(h["fin"]) - datetime.fromisoformat(h["inicio"])).total_seconds() / 60
+            except Exception:
+                continue
+            durs.append(m)
+            ultima = {"inicio": h["inicio"], "minutos": int(m), "clientes": h.get("total")}
+        prom = int(sum(durs[-5:]) / len(durs[-5:])) if durs else None
+        out.append({**p, "proxima": prox.isoformat(timespec="minutes") if prox else "", "promedio_min": prom,
+                    "termina_aprox": (prox + timedelta(minutes=prom)).isoformat(timespec="minutes") if prox and prom else "",
+                    "ultima": ultima, "veces": len(durs)})
+    return out
 
 
 # ---------------------------------------------------------------- fallas de las corridas, para corregir (22/11/2026)

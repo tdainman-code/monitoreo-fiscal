@@ -35,6 +35,16 @@ app.config.update(SECRET_KEY=_clave_secreta(), SESSION_COOKIE_HTTPONLY=True, SES
 
 
 # ---------------------------------------------------------------- utilidades
+@app.template_filter("duracion")
+def _duracion(m):
+    """minutos -> '3 h 25 min' (28/11/2026)."""
+    try:
+        m = int(m)
+    except (TypeError, ValueError):
+        return "—"
+    return f"{m // 60} h {m % 60:02d} min" if m >= 60 else f"{m} min"
+
+
 @app.template_filter("pesos")
 def pesos(v):
     if v is None or v == "":
@@ -214,7 +224,8 @@ def inicio():
     return render_template("inicio.html", filas=filas, q=q, f=filtro, cuenta=cuenta, temas=temas, total=len(filas),
                            solo_mios=not es_admin, es_admin=es_admin, nombres=nombres, encargados_lista=encargados_lista,
                            sin_encargado=sum(1 for x in filas if not x["encargado"]),
-                           aviso_oficina=datos.aviso_oficina() if session.get("rol") == "admin" else None)
+                           aviso_oficina=datos.aviso_oficina() if session.get("rol") == "admin" else None,
+                           en_curso=datos.corrida_en_curso() if session.get("rol") == "admin" else None)
 
 
 def _que_pasa(r: dict) -> list[tuple]:
@@ -1614,7 +1625,8 @@ def robots():
     return render_template("robots.html", filas=[x for x in datos.ultimas_corridas() if ok_(x)],
                            pend=[x for x in pedidos.pendientes() if ok_(x)],
                            estado=[x for x in pedidos.estado() if ok_(x)], nombres=pedidos.ROBOTS,
-                           en_curso=_en_curso_visible(), fallas=datos.fallas_todos(_solo()))
+                           en_curso=_en_curso_visible(), fallas=datos.fallas_todos(_solo()),
+                           programadas=datos.corridas_programadas() if session.get("rol") == "admin" else None)
 
 
 def _en_curso_visible():

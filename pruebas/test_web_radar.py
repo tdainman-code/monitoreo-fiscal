@@ -535,8 +535,10 @@ ok("No hay ninguna corrida programada en curso" in cl.get("/robots").text, "sin 
 escribir(os.path.join(datos.PUBLICO, "corrida_en_curso.json"), {"robot": "todo", "modo": "completo", "fin_de_semana": True, "horas": 14,
          "total": 40, "inicio": "2026-11-21T06:00:01", "i": 3, "cuit": C, "pid": os.getpid()})
 _rb = cl.get("/robots").text
-ok("Corrida completa de fin de semana en curso" in _rb and "va por el cliente 3 de 40" in _rb and "20:00" in _rb,
-   "Robots muestra la corrida programada en curso, cliente y hora límite")
+ok("Corrida completa de fin de semana en curso" in _rb and "terminó 2 de 40 clientes" in _rb and "20:00" in _rb,
+   "Robots muestra la corrida programada en curso, cuántos terminó y hora límite")
+_ec = datos.corrida_en_curso()
+ok(_ec["termina_aprox"] <= "2026-11-21T20:00" and _ec["tipo"] == "completa", "en curso: hora aproximada de fin (no pasa la hora límite)")
 escribir(os.path.join(datos.PUBLICO, "corrida_en_curso.json"), {"robot": "todo", "modo": "completo", "total": 40, "i": 3,
          "inicio": "2026-11-21T06:00:01", "pid": 999999999})
 ok("No hay ninguna corrida programada en curso" in cl.get("/robots").text, "archivo de una corrida cortada: no se muestra")
@@ -1177,6 +1179,16 @@ _wx = _lw(BytesIO(_rx.data)).active
 ok(_wx["A1"].value == "Cliente" and _wx["J1"].value == "Determinativa (grave)", "faltas de presentación: columnas del Excel")
 ok("Faltas de presentación (Excel)" in _cd.get("/mas").text and "Faltas de presentación (Excel)" not in cl.get("/mas").text,
    "faltas de presentación: el botón está en Más para admin y supervisor")
+# Corridas programadas con duración aproximada (Gaby 28/11/2026): solo admin
+escribir(os.path.join(datos.PUBLICO, "corridas_historial.json"), [
+    {"robot": "todo", "modo": "diaria", "inicio": "2026-11-26T20:00:00", "fin": "2026-11-27T01:30:00", "total": 380},
+    {"robot": "todo", "modo": "diaria", "inicio": "2026-11-27T20:00:00", "fin": "2026-11-28T00:30:00", "total": 381}])
+_pr = {p["tipo"]: p for p in datos.corridas_programadas(_dt2.datetime(2026, 11, 28, 13, 0))}
+ok(_pr["diaria"]["promedio_min"] == 300 and _pr["diaria"]["proxima"].startswith("2026-11-30T20:00")
+   and _pr["completa"]["proxima"].startswith("2026-11-29T06:00") and _pr["repechaje"]["promedio_min"] is None,
+   "programadas: próxima corrida y duración promedio de las últimas")
+ok("Corridas programadas" in cl2.get("/robots").text and "5 h 00 min" in cl2.get("/robots").text
+   and "Corridas programadas" not in cl.get("/robots").text, "programadas: las ve el admin (no el colaborador)")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     css = open(os.path.join(RAIZ, "robots_web", "static", "estilo.css"), encoding="utf-8").read()

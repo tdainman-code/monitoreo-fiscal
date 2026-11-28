@@ -1,10 +1,21 @@
 {% extends "base.html" %}{% block titulo %}Robots{% endblock %}
 {% block cuerpo %}
 {% if en_curso %}<div class="aviso"><b>⚙ {{ en_curso.nombre }} en curso</b> · empezó {{ en_curso.inicio[:16]|replace('T', ' ') }}
- · va por el cliente {{ en_curso.i }} de {{ en_curso.total }}{% if en_curso.cuit %} ({{ cuit_fmt(en_curso.cuit) }}){% endif %}
- {% if en_curso.termina_a_mas_tardar %}· termina a más tardar {{ en_curso.termina_a_mas_tardar[11:16] }}{% endif %}.
+ · lleva {{ en_curso.transcurrido_min|duracion }} · terminó {{ en_curso.hechos or 0 }} de {{ en_curso.total }} clientes{% if en_curso.cuit %} (ahora {{ cuit_fmt(en_curso.cuit) }}){% endif %}
+ {% if en_curso.termina_aprox %}· a este ritmo termina cerca de las <b>{{ en_curso.termina_aprox[11:16] }}</b>{% endif %}
+ {% if en_curso.termina_a_mas_tardar %}(a más tardar {{ en_curso.termina_a_mas_tardar[11:16] }}){% endif %}.
  <span class="sutil">Mientras corre, los pedidos desde la web quedan en espera y las versiones nuevas del sistema se instalan al terminar.</span></div>
 {% else %}<p class="sutil">No hay ninguna corrida programada en curso.</p>{% endif %}
+{% if programadas %}<h1>Corridas programadas</h1>
+<p class="sutil">Las automáticas del servidor, con la próxima vez que arrancan y cuánto duraron las últimas (promedio de hasta 5). Mientras corre una, los pedidos desde la web esperan. Solo administradores.</p>
+<table class="tabla chica"><thead><tr><th>Corrida</th><th>Cuándo</th><th>Próxima</th><th>Dura aprox.</th><th>Terminaría</th><th>Última</th></tr></thead><tbody>
+{% for p in programadas %}<tr class="{{ 'fila-amarilla' if en_curso and en_curso.tipo == p.tipo }}"><td data-l="Corrida"><b>{{ p.nombre }}</b>{% if en_curso and en_curso.tipo == p.tipo %} <span class="pill ambar">en curso</span>{% endif %}</td>
+<td data-l="Cuándo" class="sutil">{{ p.cuando }}</td><td data-l="Próxima">{{ p.proxima[:16]|replace('T', ' ') }}</td>
+<td data-l="Dura aprox.">{{ p.promedio_min|duracion if p.promedio_min else 'sin datos todavía' }}</td>
+<td data-l="Terminaría">{{ p.termina_aprox[11:16] if p.termina_aprox else '—' }}</td>
+<td data-l="Última" class="sutil">{% if p.ultima %}{{ p.ultima.inicio[:16]|replace('T', ' ') }} · {{ p.ultima.minutos|duracion }}{% if p.ultima.clientes %} · {{ p.ultima.clientes }} clientes{% endif %}{% else %}—{% endif %}</td></tr>{% endfor %}
+</tbody></table>
+<p class="sutil">Además, todos los días: pedidos desde la web cada minuto (esperan si hay una corrida en curso), claves cargadas desde la web cada 3 minutos y avisos de cuotas / mails cada 30 minutos.</p>{% endif %}
 <h1>Para corregir</h1>
 <p class="sutil">Lo que falló o falta en las últimas corridas de cada cliente (las que después salieron bien ya no figuran). También aparece en letra chica en el botón de la ficha.</p>
 {% if fallas %}<table class="tabla chica"><thead><tr><th>Cliente</th><th>Qué</th><th>Problema</th><th>Qué hacer</th></tr></thead><tbody>
