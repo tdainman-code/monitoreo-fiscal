@@ -1094,6 +1094,59 @@ def listado_clientes():
     return render_template("clientes.html", filas=filas, es_admin=session.get("rol") == "admin")
 
 
+@app.route("/informes/ddjj_pendientes")
+@requiere_login
+def excel_ddjj_pendientes():
+    """Gaby 28/11/2026: todas las DDJJ / faltas de presentación de todos los clientes, para limpiarlas rápido.
+    Administradores y supervisores de atención al cliente."""
+    if not _ve_todos():
+        abort(403)
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    enc = usuarios.encargados()
+    nombres = {u[0]: (u[1] or u[0]) for u in usuarios.listar()}
+    hoy = date.today()
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Faltas de presentación"
+    ws.append(["Cliente", "CUIT", "Encargado", "Impuesto", "Concepto", "Subconcepto", "Período", "Vencimiento",
+               "Días vencida", "Determinativa (grave)", "Leído el"])
+    rojo = PatternFill("solid", fgColor="FDECEA")
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1F4E78")
+    n = 0
+    for cl in datos.lista_clientes(None):
+        s_ = datos.situacion(cl["cuit"])
+        lista = (s_.get("sct") or {}).get("ddjj_pendientes") or []
+        det = {id(d) for d in datos.ddjj_determinativas(lista)}
+        for d in lista:
+            v = d.get("vencimiento")
+            try:
+                fv = date.fromisoformat(str(v)[:10]) if v else None
+            except ValueError:
+                fv = None
+            ws.append([cl.get("razon_social") or "", datos.cuit_fmt(cl["cuit"]), nombres.get(enc.get(cl["cuit"], ""), enc.get(cl["cuit"], "")),
+                       d.get("impuesto") or "", d.get("concepto") or "", d.get("subconcepto") or "", d.get("periodo_txt") or d.get("periodo") or "",
+                       fv.strftime("%d/%m/%Y") if fv else "", (hoy - fv).days if fv else "",
+                       "Sí" if id(d) in det else "No", s_.get("fecha") or ""])
+            if id(d) in det:
+                for c in ws[ws.max_row]:
+                    c.fill = rojo
+            n += 1
+    for i, w in enumerate((34, 15, 18, 34, 28, 28, 10, 12, 10, 12, 12), 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+    usuarios.registrar(session["usuario"], "bajó el Excel de faltas de presentación", f"{n} renglones", _ip())
+    b = BytesIO()
+    wb.save(b)
+    b.seek(0)
+    return send_file(b, as_attachment=True, download_name=f"faltas_de_presentacion_{hoy.isoformat()}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
 def _excel_clientes(filas: list, nombres: dict):
     """Excel de la solapa Clientes (Gaby 26/11/2026): los que ve el usuario, con los datos de la ficha. Sin claves."""
     from openpyxl import Workbook

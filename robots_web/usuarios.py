@@ -115,7 +115,7 @@ USUARIO_RE = re.compile(r"^[a-z0-9._-]{2,30}$")
 # supervisor (27/11/2026, para Daniela): ve y atiende a TODOS los clientes como un administrador, pero sin las
 # funciones de administrador (Facturación entre clientes, usuarios, sistema, bajas, asignar encargados)
 ROLES = ("colaborador", "supervisor", "admin")
-NOMBRE_ROL = {"colaborador": "colaborador", "supervisor": "supervisor", "admin": "administrador"}
+NOMBRE_ROL = {"colaborador": "colaborador", "supervisor": "supervisor de atención al cliente", "admin": "administrador"}
 
 
 def cambiar_rol(usuario: str, rol: str) -> str:

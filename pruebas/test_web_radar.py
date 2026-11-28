@@ -1117,7 +1117,7 @@ _ag = datos.agente_impago({"deudas": [{"impuesto": "217 - SICORE", "concepto": "
 ok({x["organismo"] for x in _ag} == {"ARCA", "AGIP", "ARBA"} and len(_ag) == 3, "agente: retenciones no depositadas en ARCA, AGIP y ARBA")
 # Supervisor (27/11/2026, Daniela): ve y atiende a todos, sin funciones de administrador
 _hu = cl2.get("/usuarios").text
-ok("Supervisor: ve y atiende" in _hu, "usuarios: se puede crear un supervisor")
+ok("Supervisor de atención al cliente: ve y atiende" in _hu, "usuarios: se puede crear un supervisor")
 cl2.post("/usuarios", data={"csrf": token(_hu), "accion": "crear", "usuario": "daniela", "nombre": "Daniela",
                             "clave": "clavedaniela123", "rol": "colaborador"})
 cl2.post("/usuarios", data={"csrf": token(cl2.get("/usuarios").text), "accion": "rol", "usuario": "daniela", "rol": "supervisor"})
@@ -1167,6 +1167,16 @@ json.dump({"fecha": "2026-11-29", "vigente": 5000.0, "prescripto": 11050.82, "im
 _af = datos.a_favor_detalle(C3, json.load(open(f"{R}/datos/{C3}/sct_historico/2026-11-28.json")), _dt2.date(2026, 11, 29))
 ok(_af["a_favor"] == 6000.0 and _af["a_favor_prescripto"] == 11050.82,
    "tablero: con Compensaciones suma sus saldos no prescriptos + F.399 de seguridad social (sin lo de más de 4 años)")
+from io import BytesIO  # noqa: E402
+# Excel de faltas de presentación de todos los clientes (Gaby 28/11/2026): admin y supervisor
+from openpyxl import load_workbook as _lw  # noqa: E402
+_rx = _cd.get("/informes/ddjj_pendientes")
+ok(_rx.status_code == 200 and cl2.get("/informes/ddjj_pendientes").status_code == 200
+   and cl.get("/informes/ddjj_pendientes").status_code == 403, "faltas de presentación: admin y supervisor bajan el Excel; colaborador no")
+_wx = _lw(BytesIO(_rx.data)).active
+ok(_wx["A1"].value == "Cliente" and _wx["J1"].value == "Determinativa (grave)", "faltas de presentación: columnas del Excel")
+ok("Faltas de presentación (Excel)" in _cd.get("/mas").text and "Faltas de presentación (Excel)" not in cl.get("/mas").text,
+   "faltas de presentación: el botón está en Más para admin y supervisor")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     css = open(os.path.join(RAIZ, "robots_web", "static", "estilo.css"), encoding="utf-8").read()
