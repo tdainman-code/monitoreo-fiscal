@@ -71,12 +71,23 @@ def leer(ctx, portal, cuit: str, desde: date, hasta: date) -> list[dict]:
         rsf._elegir_cuit_sct(page, cuit, None)
         fr = rsf._frame_sct(page)
         rsf._controlar_cuit(page.inner_text("body") + fr.locator("body").inner_text(), cuit, "Cuentas Tributarias")
-        try:
-            _clic_texto(page, r"^\s*PAGOS\s*$", espera_s=10)
-        except arca.ErrorRobot:
-            _clic_texto(page, r"^\s*CONSULTAS\s*$")
-            _clic_texto(page, r"^\s*PAGOS\s*$")
-        fr = _marco_con(page, r"Fecha Operaci[oó]n Desde", espera_s=60)
+        fr = None
+        for vuelta in range(2):                      # 28/11/2026: si no aparece "Consultar Pagos", de nuevo por el menú
+            try:
+                _clic_texto(page, r"^\s*PAGOS\s*$", espera_s=10)
+            except arca.ErrorRobot:
+                _clic_texto(page, r"^\s*CONSULTAS\s*$")
+                _clic_texto(page, r"^\s*PAGOS\s*$")
+            try:
+                fr = _marco_con(page, r"Fecha Operaci[oó]n Desde", espera_s=45)
+                break
+            except arca.ErrorRobot:
+                if vuelta:
+                    raise
+                try:
+                    _clic_texto(page, r"^\s*Inicio\s*$", espera_s=5)
+                except arca.ErrorRobot:
+                    pass
         for etiqueta, valor in (("Desde", desde), ("Hasta", hasta)):
             campo = fr.locator(f"input[placeholder='{etiqueta}']")
             if not campo.count():
@@ -102,6 +113,14 @@ def leer(ctx, portal, cuit: str, desde: date, hasta: date) -> list[dict]:
         except UnicodeDecodeError:
             txt = crudo.decode("latin-1")
         return leer_csv(txt)
+    except Exception:
+        try:                                         # 28/11/2026: la pantalla ANTES de cerrar la pestaña, para ver dónde quedó
+            d = os.path.join(DATOS, cuit, "capturas")
+            os.makedirs(d, exist_ok=True)
+            page.screenshot(path=os.path.join(d, f"error_pagos_sct_pantalla_{date.today().isoformat()}.png"), full_page=True)
+        except Exception:
+            pass
+        raise
     finally:
         page.close()
 

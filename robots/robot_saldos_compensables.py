@@ -121,6 +121,14 @@ def leer(ctx, portal, cuit: str, hoy: date) -> dict:
         except Exception:
             pass
         return r
+    except Exception:
+        try:                                         # la pantalla ANTES de cerrar la pestaña
+            d = os.path.join(DATOS, cuit, "capturas")
+            os.makedirs(d, exist_ok=True)
+            page.screenshot(path=os.path.join(d, f"error_compensaciones_pantalla_{hoy.isoformat()}.png"), full_page=True)
+        except Exception:
+            pass
+        raise
     finally:
         page.close()
 

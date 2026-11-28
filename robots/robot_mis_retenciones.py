@@ -240,6 +240,10 @@ def _resultados(page, cuit: str, que: str = "") -> list[dict]:
         if crudas:
             break
         texto = page.inner_text("body")
+        if RE_SIN_SESION.search(texto[:2000]):
+            # 28/11/2026 (20-43896842-4): a mitad de las consultas el servicio responde "HTTP Status 401 -
+            # MISSING_AUTHENTICATION_INFO": perdió la sesión. Se vuelve a ingresar y se repite (no es "sin datos").
+            raise arca.SesionPerdida("Mis Retenciones: ARCA perdió la sesión del servicio (HTTP 401)")
         # 22/11/2026: ARCA dice "No se han encontrado datos para esta consulta o los parámetros ingresados
         # corresponden a retenciones/percepciones con importe en cero" (la consulta anduvo, no hay movimientos)
         if re.search(r"no se han encontrado|no (se encontraron|existen|hay|posee|registra)|sin (resultados|datos|movimientos)|"
@@ -309,6 +313,9 @@ def _menu(page, nombre: str) -> None:
         page.go_back()
         page.wait_for_load_state("domcontentloaded")
     raise arca.ErrorRobot(f"Mis Retenciones: no aparece el menú '{nombre}'")
+
+
+RE_SIN_SESION = re.compile(r"MISSING_AUTHENTICATION_INFO|HTTP Status 401|requires HTTP authentication", re.I)
 
 
 def leer(ctx, page, cuit: str, hoy: date, meses: int = MESES) -> dict:
