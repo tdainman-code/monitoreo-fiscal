@@ -22,7 +22,7 @@
   <label>Pagado por la empresa <input name="jefe" value="{{ '%.2f'|format(x.reg.jefe or 0) }}" inputmode="decimal"></label>
   <label>Concepto <input name="concepto_jefe" value="{{ x.reg.concepto_jefe or '' }}" placeholder="Por servicios prestados"></label>
   <label>Terceros (un renglón por factura: CUIT ; nombre ; concepto ; importe)
-   <textarea name="terceros" rows="3" style="width:100%">{% for t in x.reg.terceros or [] %}{{ t.cuit }} ; {{ t.nombre }} ; {{ t.concepto }} ; {{ '%.2f'|format(t.importe) }}
+   <textarea name="terceros" rows="3" style="width:100%">{% for t in x.reg.terceros or [] %}{% if t.cuit %}{{ t.cuit }} ; {% endif %}{{ t.nombre }} ; {{ t.concepto }} ; {{ '%.2f'|format(t.importe) }}
 {% endfor %}</textarea></label>
   <label>Consumidor final <input name="cf" value="{{ '%.2f'|format(x.reg.cf or 0) }}" inputmode="decimal"></label>
   <button>Guardar</button></form>
@@ -35,6 +35,19 @@
  <form method="post" style="display:inline" onsubmit="return confirm('¿Quitar a {{ x.nombre }} de la lista?')"><input type="hidden" name="csrf" value="{{ csrf() }}">
   <input type="hidden" name="accion" value="baja"><input type="hidden" name="mes" value="{{ per }}"><input type="hidden" name="cuit_m" value="{{ x.cuit }}"><button class="gris">Quitar</button></form>
 </div>{% else %}<p>Todavía no hay monotributistas cargados para esta empresa.</p>{% endfor %}
+
+{% if receptores %}<details class="panel" style="padding:14px"><summary>Empresas para las facturas por la diferencia ({{ receptores|length }})</summary>
+ <p class="sutil">Para copiar en "Terceros": CUIT ; nombre ; concepto ; importe</p>
+ <pre style="white-space:pre-wrap">{% for r in receptores %}{{ r.cuit }} ; {{ r.nombre }}
+{% endfor %}</pre></details>{% endif %}
+
+<h2>Importar el Excel del cliente</h2>
+<form method="post" enctype="multipart/form-data" class="panel" style="padding:14px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+ <input type="hidden" name="accion" value="importar"><input type="hidden" name="mes" value="{{ per }}">
+ <p class="sutil">La planilla de siempre del cliente (como las de Bianchi o Techsite): da de alta a los monotributistas con su categoría y,
+  si la planilla es de un mes, carga lo que pagó la empresa y los trabajos extra. A los que ya están cargados no los pisa.</p>
+ <input type="file" name="archivo" accept=".xlsx" required> <label>Año del mes de la planilla <input name="anio" value="{{ per[:4] }}" size="5"></label>
+ <button>Importar</button></form>
 
 <h2>Pegar lo que manda el encargado del cliente</h2>
 <form method="post" class="panel" style="padding:14px"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="pegar">

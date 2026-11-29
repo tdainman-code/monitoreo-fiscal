@@ -1487,7 +1487,7 @@ def intercliente():
 @app.route("/mas")
 @requiere_login
 def mas():
-    return render_template("mas.html")
+    return render_template("mas.html", encargado_de_alguno=not _ve_todos() and any(_puede_mono(c) for c in (_solo() or ())))
 
 
 # ---------------------------------------------------------------- asientos contables (pedido de Gaby 18-19/11/2026)
@@ -1734,6 +1734,11 @@ def _periodo_mes(v: str | None) -> str:
     return v if v and re.fullmatch(r"\d{4}-\d{2}", v) else (date.today().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
 
 
+def _puede_mono(cuit: str) -> bool:
+    """Monotributistas de clientes (29/11/2026): admin, supervisor (Daniela) y el encargado de ese cliente (Marina)."""
+    return _ve_todos() or (usuarios.datos_cliente(cuit) or {}).get("encargado") == session.get("usuario")
+
+
 @app.route("/monotributistas")
 @requiere_login
 def lista_monotributistas():
@@ -1742,13 +1747,13 @@ def lista_monotributistas():
     nombres_cli = {c["cuit"]: c.get("razon_social") or "" for c in datos.lista_clientes(_solo())}
     filas = []
     for e in mt.empresas():
-        if e not in nombres_cli:
+        if e not in nombres_cli or not _puede_mono(e):
             continue
         ctl = mt.control(e, per)
         filas.append({"cuit": e, "razon_social": nombres_cli[e], "cantidad": len(ctl),
                       "avisos": sum(1 for x in ctl if x["aviso"]), "cargados": sum(1 for x in ctl if x["total"])})
     return render_template("monotributistas_lista.html", filas=filas, per=per, cat=mt.categorias(),
-                           clientes=sorted(nombres_cli.items(), key=lambda x: (x[1] or x[0]).upper()))
+                           clientes=sorted(((k, v) for k, v in nombres_cli.items() if _puede_mono(k)), key=lambda x: (x[1] or x[0]).upper()))
 
 
 @app.route("/monotributistas/categorias", methods=["GET", "POST"])
@@ -1774,6 +1779,8 @@ def categorias_monotributo():
 def monotributistas_cliente(cuit):
     from . import monotributistas as mt
     info = _cliente_info(cuit)
+    if not _puede_mono(cuit):
+        abort(403)
     per = _periodo_mes(request.values.get("mes"))
     if request.method == "POST":
         _controlar_csrf()
@@ -1789,6 +1796,17 @@ def monotributistas_cliente(cuit):
             mt.guardar_mes(cuit, per, request.form.get("cuit_m", ""), request.form.get("jefe"), request.form.get("terceros", ""),
                            request.form.get("cf"), request.form.get("concepto_jefe", ""))
             flash("Guardado", "ok")
+        elif acc == "importar":
+            f = request.files.get("archivo")
+            try:
+                r = mt.importar_excel(cuit, f.read() if f else b"", int(request.form.get("anio") or 0) or None)
+                flash(f"Importado: {r['altas']} monotributista(s) nuevo(s)"
+                      + (f", {r['meses']} con lo de {r['periodo']}" if r["meses"] else "")
+                      + (f", {r['receptores']} empresa(s) para facturas por la diferencia" if r["receptores"] else ""), "ok")
+                if r["periodo"]:
+                    per = r["periodo"]
+            except Exception as e:  # noqa: BLE001
+                flash(f"No pude leer la planilla: {e}", "error")
         elif acc == "completar_cf":
             n = mt.completar_cf(cuit, per, request.form.get("cuit_m", ""))
             flash(f"Agregado a consumidor final: $ {n:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") if n
@@ -1837,7 +1855,7 @@ def monotributistas_cliente(cuit):
                          mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     en_boveda = {x["cuit"] for x in datos.lista_clientes(None)}
     return render_template("monotributistas_cliente.html", c=info, per=per, filas=mt.control(cuit, per), cat=mt.categorias(),
-                           en_boveda=en_boveda,
+                           en_boveda=en_boveda, receptores=mt.datos(cuit).get("receptores") or [],
                            orden=mt.ORDEN, total_facturas=sum(f["importe"] for f in mt.facturas(cuit, per)))
 
 

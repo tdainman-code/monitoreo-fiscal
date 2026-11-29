@@ -268,3 +268,96 @@ def facturas(cuit: str, periodo: str, razon_social: str = "") -> list[dict]:
             out.append({"monotributista": mono["nombre"], "cuit_monotributista": mono["cuit"], "receptor": "Consumidor final",
                         "cuit_receptor": "", "concepto": "", "importe": reg["cf"]})
     return out
+
+
+# ---------------------------------------------------------------- importar el Excel que manda el cliente (29/11/2026)
+MESES = {m: i + 1 for i, m in enumerate(("ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO",
+                                          "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"))}
+
+
+def importar_excel(cuit: str, contenido: bytes, anio: int | None = None) -> dict:
+    """Lee las dos planillas que usan los clientes:
+    - la de Techsite: columnas MONOTRIBUTISTA / CUIT / puesto / ... / CATEGORIA ACTUAL → alta de cada uno;
+    - la de Bianchi: bloques 'CATEGORIA X' + renglón nombre / CUIT / CUIT de la empresa / importe / concepto, y debajo los
+      trabajos extra hasta 'TOTAL MES'; a la derecha la lista de empresas para facturas extras. Carga el alta, lo que pagó
+      la empresa en el mes del título y los extras (como terceros a asignar). No pisa monotributistas ya cargados."""
+    from io import BytesIO
+    from datetime import date
+    from openpyxl import load_workbook
+    wb = load_workbook(BytesIO(contenido), data_only=True, read_only=True)
+    d = datos(cuit)
+    ya = {m["cuit"] for m in d["monotributistas"]}
+    res = {"altas": 0, "meses": 0, "receptores": 0, "periodo": ""}
+    for ws in wb.worksheets:
+        filas = [list(r) for r in ws.iter_rows(values_only=True)]
+        if not any(any(v is not None for v in r) for r in filas):
+            continue
+        # ¿planilla con encabezados (Techsite)?
+        cab = next(((i, [str(v or "").strip().upper() for v in r]) for i, r in enumerate(filas[:10])
+                    if any("MONOTRIBUTISTA" == str(v or "").strip().upper() for v in r)), None)
+        if cab:
+            i0, h = cab
+            ix = {k: next((j for j, t in enumerate(h) if t.startswith(k)), None) for k in ("MONOTRIBUTISTA", "CUIT", "PUESTO", "CATEGORIA")}
+            for r in filas[i0 + 1:]:
+                cu = _cuit(r[ix["CUIT"]] if ix["CUIT"] is not None else "")
+                if len(cu) != 11 or cu in ya:
+                    continue
+                cat = str(r[ix["CATEGORIA"]] if ix["CATEGORIA"] is not None else "").strip().upper()
+                d["monotributistas"].append({"nombre": str(r[ix["MONOTRIBUTISTA"]]).strip().title(), "cuit": cu,
+                                             "puesto": str(r[ix["PUESTO"]] or "").strip() if ix["PUESTO"] is not None else "",
+                                             "categoria": cat if cat in ORDEN else "A", "actividad": ""})
+                ya.add(cu)
+                res["altas"] += 1
+            continue
+        # planilla por bloques (Bianchi)
+        txt0 = " ".join(str(v or "") for v in filas[0]).upper()
+        mes = next((n for m, n in MESES.items() if m in txt0), None) or next((n for m, n in MESES.items() if m in ws.title.upper()), None)
+        if not mes:
+            continue
+        a = anio or (date.today().year if mes <= date.today().month else date.today().year - 1)
+        per = f"{a:04d}-{mes:02d}"
+        res["periodo"] = per
+        cat = ""
+        actual = None
+        rec = d.setdefault("receptores", [])
+        cu_rec = {x["cuit"] for x in rec}
+        for r in filas:
+            r = r + [None] * (10 - len(r))
+            # lista de empresas para facturas extras (columnas I/J)
+            if len(_cuit(r[9])) == 11 and r[8] and _cuit(r[9]) not in cu_rec:
+                rec.append({"nombre": str(r[8]).strip(), "cuit": _cuit(r[9])})
+                cu_rec.add(_cuit(r[9]))
+                res["receptores"] += 1
+            a0 = str(r[0] or "").strip().upper()
+            m = re.match(r"CATEGOR[IÍ]A\s+([A-K])\b", a0)
+            if m:
+                cat, actual = m.group(1), None
+                ca = next((re.search(r"CAT\.\s*ACT\.\s*([A-K])", str(v or "").upper()) for v in r if "CAT. ACT" in str(v or "").upper()), None)
+                cat = ca.group(1) if ca else cat
+                continue
+            if r[0] and len(_cuit(r[1])) == 11:
+                cu = _cuit(r[1])
+                if cu not in ya:
+                    d["monotributistas"].append({"nombre": str(r[0]).strip().title(), "cuit": cu, "puesto": "",
+                                                 "categoria": cat or "A", "actividad": ""})
+                    ya.add(cu)
+                    res["altas"] += 1
+                actual = {"jefe": 0.0, "concepto_jefe": "", "terceros": [], "cf": 0.0}
+                d["meses"].setdefault(per, {})[cu] = actual
+                res["meses"] += 1
+            if actual is None:
+                continue
+            if "TOTAL MES" in str(r[2] or "").upper():
+                actual = None
+                continue
+            imp = r[3] if isinstance(r[3], (int, float)) else 0
+            if not imp:
+                continue
+            if _cuit(r[2]) == cuit or _cuit(r[1]) == cuit and not r[0]:
+                actual["jefe"] = round(actual["jefe"] + float(imp), 2)
+                actual["concepto_jefe"] = actual["concepto_jefe"] or str(r[4] or "").strip()[:120]
+            else:
+                actual["terceros"].append({"cuit": "", "nombre": "a asignar", "concepto": str(r[2] or "").strip()[:120],
+                                           "importe": round(float(imp), 2)})
+    guardar(cuit, d)
+    return res

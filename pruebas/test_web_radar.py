@@ -1310,6 +1310,38 @@ _wb3 = _lw(BytesIO(_rx3.data))
 ok(_rx3.status_code == 200 and _wb3.active.max_row == 4 and _wb3["Control de topes"].max_row == 3, "monotributistas: Excel de facturas y control")
 ok(cl2.get("/monotributistas?mes=2026-10").status_code == 200 and cl2.get("/monotributistas/categorias").status_code == 200,
    "monotributistas: lista de empresas y tabla de categorías")
+from openpyxl import Workbook as _WbM  # noqa: E402
+_wbm = _WbM(); _wsm = _wbm.active
+for _r in [("OCTUBRE", None, None, None, None, None, None, None, "empresas para facturas extras", None),
+           ("CATEGORIA C", None, None, None, None, "TOPE CAT. D", "CAT. ACT. C", None, "nombre", "cuit"),
+           ("PERSONA PRUEBA", 20222222223, int(C), 1500000, "Por servicios técnicos prestados", None, None, None, "Empresa Uno", 30111111118),
+           (None, None, "Visita de asesoramiento", 200000, None, None, None, None, "Empresa Dos", 30222222229),
+           (None, None, "TOTAL MES", 1700000, None, None, None, None, None, None)]:
+    _wsm.append(_r)
+_bm = BytesIO(); _wbm.save(_bm)
+_hm = cl2.get(f"/cliente/{C}/monotributistas?mes=2026-10").text
+cl2.post(f"/cliente/{C}/monotributistas", data={"csrf": token(_hm), "accion": "importar", "mes": "2026-10", "anio": "2026",
+                                                  "archivo": (BytesIO(_bm.getvalue()), "planilla.xlsx")}, content_type="multipart/form-data")
+_c = {x["cuit"]: x for x in _mt.control(C, "2026-10")}
+ok("20222222223" in _c and _c["20222222223"]["categoria"] == "C" and _c["20222222223"]["reg"]["jefe"] == 1500000
+   and _c["20222222223"]["reg"]["terceros"][0]["importe"] == 200000 and len(_mt.datos(C)["receptores"]) == 2,
+   "monotributistas: importa la planilla por bloques (alta, lo de la empresa, extras y empresas para la diferencia)")
+_wbm = _WbM(); _wsm = _wbm.active
+_wsm.append((None, "MONOTRIBUTISTAS DE PRUEBA")); _wsm.append((None, "MONOTRIBUTISTA", "CUIT", "puesto", "FACTURACION MENSUAL", "CATEGORIA ACTUAL"))
+_wsm.append((1, "OTRA PERSONA", 20333333334, "Vendedor", 2000000, "B"))
+_bm = BytesIO(); _wbm.save(_bm)
+cl2.post(f"/cliente/{C}/monotributistas", data={"csrf": token(_hm), "accion": "importar", "mes": "2026-10",
+                                                  "archivo": (BytesIO(_bm.getvalue()), "planilla.xlsx")}, content_type="multipart/form-data")
+ok(any(m["cuit"] == "20333333334" and m["categoria"] == "B" and m["puesto"] == "Vendedor" for m in _mt.datos(C)["monotributistas"]),
+   "monotributistas: importa la planilla con encabezados")
+_dcm = usuarios.datos_cliente(C) or {}
+usuarios.guardar_datos_cliente(C, {**_dcm, "encargado": "otra"}, "gabriel")
+_r403 = cl.get(f"/cliente/{C}/monotributistas").status_code
+usuarios.guardar_datos_cliente(C, {**_dcm, "encargado": "ana"}, "gabriel")
+_r200 = cl.get(f"/cliente/{C}/monotributistas").status_code
+ok(_r403 == 403 and _r200 == 200 and "Monotributistas de clientes" in cl.get("/mas").text,
+   "monotributistas: entra el encargado del cliente; otro usuario no")
+usuarios.guardar_datos_cliente(C, _dcm, "gabriel")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     css = open(os.path.join(RAIZ, "robots_web", "static", "estilo.css"), encoding="utf-8").read()
