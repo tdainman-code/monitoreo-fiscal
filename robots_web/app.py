@@ -1651,14 +1651,73 @@ def agenda():
     return render_template("agenda.html", filas=datos.agenda(dias, _solo()), dias=dias)
 
 
+@app.route("/robots/para_corregir.xlsx")
+@requiere_login
+def excel_para_corregir():
+    """Gaby 29/11/2026: la lista "Para corregir" en Excel (los clientes que ve el usuario)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    enc = usuarios.encargados()
+    nombres = {u[0]: (u[1] or u[0]) for u in usuarios.listar()}
+    grupos = dict(datos.GRUPOS_FALLA)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Para corregir"
+    ws.append(["Cliente", "CUIT", "Encargado", "Régimen IIBB", "Jurisdicciones IIBB", "Grupo", "Qué", "Fecha", "Problema",
+               "Qué hacer"])
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1F4E78")
+    for f in datos.fallas_todos(_solo()):
+        d = usuarios.datos_cliente(f["cuit"]) or {}
+        ws.append([f["razon_social"], datos.cuit_fmt(f["cuit"]), nombres.get(enc.get(f["cuit"], ""), enc.get(f["cuit"], "")),
+                   d.get("regimen_iibb") or "", d.get("jurisdicciones_iibb") or "", grupos.get(f["grupo"], f["grupo"]),
+                   f["nombre"], (f.get("fecha") or "")[:10], f["texto"], f["que_hacer"]])
+    for i, w in enumerate((32, 15, 16, 20, 24, 30, 20, 11, 70, 50), 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+    b = BytesIO()
+    wb.save(b)
+    b.seek(0)
+    return send_file(b, as_attachment=True, download_name=f"para_corregir_{date.today().isoformat()}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@app.route("/robots/no_corresponde_varios", methods=["POST"])
+@requiere_login
+def no_corresponde_varios():
+    """Gaby 29/11/2026: marcar 'no corresponde' (AGIP / ARBA) de a muchos clientes desde 'Para corregir'."""
+    _controlar_csrf()
+    n = 0
+    for v in request.form.getlist("marca")[:500]:
+        cuit, _, org = v.partition(":")
+        if not datos.CUIT_RE.match(cuit) or org not in ORGANISMOS_OPCIONALES or not _puede(cuit):
+            continue
+        d = {k: x for k, x in (usuarios.datos_cliente(cuit) or {}).items() if not k.startswith("_")}
+        actual = [x for x in (d.get("no_corresponde") or "").split(", ") if x]
+        if org not in actual:
+            actual.append(org)
+            d["no_corresponde"] = ", ".join(sorted(actual))
+            usuarios.guardar_datos_cliente(cuit, d, session["usuario"])
+            usuarios.registrar(session["usuario"], f"{org} no corresponde", cuit, _ip())
+            n += 1
+    flash(f"Marcados {n} como 'no corresponde'", "ok")
+    return redirect(url_for("robots") + "#corregir")
+
+
 @app.route("/robots")
 @requiere_login
 def robots():
     ok_ = lambda x: _puede(str(x.get("cuit") or ""))
-    return render_template("robots.html", filas=[x for x in datos.ultimas_corridas() if ok_(x)],
+    fallas = datos.fallas_todos(_solo())
+    return render_template("robots.html", grupos_falla=datos.GRUPOS_FALLA,
+                           cuenta_grupos={g: sum(1 for f in fallas if f["grupo"] == g) for g, _ in datos.GRUPOS_FALLA},
+                           filas=[x for x in datos.ultimas_corridas() if ok_(x)],
                            pend=[x for x in pedidos.pendientes() if ok_(x)],
                            estado=[x for x in pedidos.estado() if ok_(x)], nombres=pedidos.ROBOTS,
-                           en_curso=_en_curso_visible(), fallas=datos.fallas_todos(_solo()),
+                           en_curso=_en_curso_visible(), fallas=fallas,
                            programadas=datos.corridas_programadas() if session.get("rol") == "admin" else None)
 
 

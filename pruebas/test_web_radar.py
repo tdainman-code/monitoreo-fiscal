@@ -1258,6 +1258,23 @@ os.remove(f"{R}/publico/paquete_oficina/monitoreo_oficina_20261128_abc1234.tgz")
 open(f"{R}/publico/paquete_oficina/monitoreo_oficina_20261129-1035_def5678.tgz", "wb").write(b"x")
 ok(datos.paquete_oficina()["fecha"] == "29/11/2026 10:35" and datos.paquete_oficina()["version"] == "def5678",
    "versión: el paquete lleva fecha y hora de la versión")
+# "Para corregir": grupos, Excel, "No corresponde" de a muchos y AGIP/ARBA según la ficha (Gaby 29/11/2026)
+_d3 = {k: v for k, v in (usuarios.datos_cliente(C3) or {}).items() if not k.startswith("_")}
+usuarios.guardar_datos_cliente(C3, {**_d3, "jurisdicciones_iibb": "Buenos Aires", "regimen_iibb": "Local"}, "gabriel")
+ok(datos.no_corresponde_por_ficha(C3) == {"agip", "padron_cm"}, "para corregir: local de Buenos Aires -> no se reclama AGIP ni padrón CM")
+usuarios.guardar_datos_cliente(C3, {**_d3, "jurisdicciones_iibb": "CABA, Buenos Aires", "regimen_iibb": "Convenio Multilateral"}, "gabriel")
+ok(datos.no_corresponde_por_ficha(C3) == set(), "para corregir: Convenio con CABA y Buenos Aires -> se reclama todo")
+usuarios.guardar_datos_cliente(C3, _d3, "gabriel")
+ok(datos.no_corresponde_por_ficha(C3) == set(), "para corregir: sin jurisdicciones en la ficha no se saca nada")
+ok([datos.grupo_falla({"que_hacer": datos.que_hacer(m)}) for m in ("sin Clave Ciudad cargada", "TimeoutError: x", "SinRepresentado: y", "rara")]
+   == ["sin_clave", "pagina", "delegacion", "robot"], "para corregir: cada falla va a su grupo")
+_rx2 = cl2.get("/robots/para_corregir.xlsx")
+ok(_rx2.status_code == 200 and _lw(BytesIO(_rx2.data)).active["F1"].value == "Grupo", "para corregir: baja el Excel")
+_hr = cl2.get("/robots").text
+ok("⬇ Excel" in _hr and 'id="grupos-falla"' in _hr or "Nada para corregir" in _hr, "para corregir: botones de grupos y Excel")
+cl2.post("/robots/no_corresponde_varios", data={"csrf": token(cl2.get("/sugerencias").text), "marca": [f"{C2}:AGIP", f"{C3}:ARBA", "123:AGIP"]})
+ok("AGIP" in (usuarios.datos_cliente(C2) or {}).get("no_corresponde", "") and "ARBA" in (usuarios.datos_cliente(C3) or {}).get("no_corresponde", ""),
+   "para corregir: 'No corresponde' de a muchos")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     css = open(os.path.join(RAIZ, "robots_web", "static", "estilo.css"), encoding="utf-8").read()

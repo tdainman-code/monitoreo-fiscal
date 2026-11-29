@@ -1264,6 +1264,10 @@ def fallas(cuit: str) -> list[dict]:
         nc = set()
     for k in [k for k in estado if (k in ("arba", "arba_dfe") and "ARBA" in nc) or (k == "agip" and "AGIP" in nc)]:
         estado.pop(k)
+    # 29/11/2026 (Gaby): si la ficha ya dice dónde tributa IIBB, no se reclama AGIP sin CABA ni ARBA sin Buenos Aires,
+    # ni el padrón de Convenio a quien no es de Convenio
+    for k in no_corresponde_por_ficha(cuit):
+        estado.pop(k, None)
     out = []
     capt = sorted(glob.glob(os.path.join(base, "capturas", "*.png")), key=os.path.getmtime, reverse=True)
     for k, v in estado.items():
@@ -1282,11 +1286,53 @@ def fallas(cuit: str) -> list[dict]:
     return sorted(out, key=lambda x: x["nombre"])
 
 
+def no_corresponde_por_ficha(cuit: str) -> set[str]:
+    """Partes que no corresponden según la ficha: jurisdicciones de IIBB (de la constancia / padrón CM) y régimen."""
+    try:
+        from . import usuarios as _u
+        d = _u.datos_cliente(cuit) or {}
+    except Exception:
+        return set()
+    jur = str(d.get("jurisdicciones_iibb") or "").lower()
+    reg = str(d.get("regimen_iibb") or "").lower()
+    out = set()
+    if jur.strip():
+        if not re.search(r"caba|capital|ciudad|901", jur):
+            out.add("agip")
+        if not re.search(r"buenos aires|bs\.? ?as|provincia|902|arba", jur):
+            out.update({"arba", "arba_dfe"})
+    if reg and "convenio" not in reg:
+        out.add("padron_cm")
+    return out
+
+
+GRUPOS_FALLA = [
+    ("sin_clave", "Sin clave de AGIP o ARBA cargada"),
+    ("clave", "Clave que no anda"),
+    ("delegacion", "Falta delegación o servicio en ARCA"),
+    ("pagina", "Falla de la página del organismo (se reintenta sola)"),
+    ("robot", "Para revisar el robot"),
+]
+
+
+def grupo_falla(f: dict) -> str:
+    q = f.get("que_hacer") or ""
+    if q.startswith("cargar la"):
+        return "sin_clave"
+    if q.startswith("la clave no anda"):
+        return "clave"
+    if q.startswith(("revisar en ARCA", "habilitar el servicio")):
+        return "delegacion"
+    if q.startswith(("falla de la página", "ARCA pidió captcha")):
+        return "pagina"
+    return "robot"
+
+
 def fallas_todos(solo: set | None = None) -> list[dict]:
     out = []
     for c in lista_clientes(solo):
         for f in fallas(c["cuit"]):
-            out.append({**f, "cuit": c["cuit"], "razon_social": c.get("razon_social") or ""})
+            out.append({**f, "cuit": c["cuit"], "razon_social": c.get("razon_social") or "", "grupo": grupo_falla(f)})
     return out
 
 
