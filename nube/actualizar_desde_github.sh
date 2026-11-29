@@ -102,6 +102,14 @@ NUEVO=$(git rev-parse "origin/$RAMA"); ACTUAL=$(cat /opt/monitoreo/instalado 2>/
 [ "$NUEVO" = "$(cat /opt/monitoreo/rechazado 2>/dev/null)" ] && [ "${1:-}" != "--ya" ] && exit 0
 MSJ=$(git log -1 --format=%s "$NUEVO"); CORTO=$(git rev-parse --short "$NUEVO")
 echo "$(date) nueva versión $CORTO: $MSJ" >> "$LOG"
+# 29/11/2026 (Gaby): las versiones que esperan para instalarse, para la pantalla Sistema (con la hora estimada)
+{ if [ "$ACTUAL" != "ninguno" ] && git cat-file -e "$ACTUAL^{commit}" 2>/dev/null; then
+    TZ=America/Argentina/Buenos_Aires git log --format='%h%x09%cd%x09%s' --date=iso-strict-local "$ACTUAL..$NUEVO"
+  else TZ=America/Argentina/Buenos_Aires git log -1 --format='%h%x09%cd%x09%s' --date=iso-strict-local "$NUEVO"; fi; } \
+  | python3 -c 'import json,sys,datetime; l=[x.rstrip("\n").split("\t",2) for x in sys.stdin if x.strip()]
+json.dump({"revisado": datetime.datetime.now().isoformat(timespec="seconds"), "instalada": sys.argv[1][:7],
+           "nuevos": [{"commit": c, "fecha": f, "mensaje": m} for c, f, m in l]}, open(sys.argv[2], "w"), ensure_ascii=False)' \
+  "$ACTUAL" "$PUB/pendientes.json" 2>/dev/null && chown robot:robotsweb "$PUB/pendientes.json" 2>/dev/null && chmod 640 "$PUB/pendientes.json" 2>/dev/null
 
 PRUEBA=$(mktemp -d /tmp/monitoreo_prueba.XXXX); chmod 755 "$PRUEBA"
 git --work-tree="$PRUEBA" checkout -q "$NUEVO" -- . && chown -R robot:robot "$PRUEBA"
@@ -134,6 +142,8 @@ fi
 if echo "$SALIDA" | grep -q "CODIGO=0" && echo "$SALIDA2" | grep -q "CODIGO=0"; then
   if instalar_desde "$PRUEBA"; then
     echo "$NUEVO" > /opt/monitoreo/instalado; git checkout -q --detach "$NUEVO"
+    python3 -c 'import json,sys,datetime; json.dump({"revisado": datetime.datetime.now().isoformat(timespec="seconds"), "instalada": sys.argv[1], "nuevos": []}, open(sys.argv[2], "w"))' \
+        "$CORTO" "$PUB/pendientes.json" 2>/dev/null
     # paquete para la máquina "robots" de la oficina (Gaby 28/11/2026): se baja desde Sistema (solo administradores)
     PQ="$PUB/paquete_oficina"; mkdir -p "$PQ" && rm -f "$PQ"/*.tgz "$PQ"/actualizar_oficina.sh
     if bash /opt/monitoreo/repo/nube/armar_paquete_oficina.sh "$PQ" >/dev/null 2>>"$LOG"; then

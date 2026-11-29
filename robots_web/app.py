@@ -594,7 +594,8 @@ def sistema():
     v_local = leer("version.json", {})
     return render_template("sistema.html", version=v_local, nube=_version_nube(v_local), cambios=leer("actualizaciones.json", []),
                            pedidos_listo=pedidos.listo(), claves_listo=claves.listo(),
-                           paquete=datos.paquete_oficina(), oficina=datos.oficina_instalada())
+                           paquete=datos.paquete_oficina(), oficina=datos.oficina_instalada(),
+                           pend_inst=datos.pendientes_instalar())
 
 
 @app.route("/sistema/oficina/<archivo>")

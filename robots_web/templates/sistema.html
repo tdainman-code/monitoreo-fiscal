@@ -13,6 +13,13 @@
 {% else %}⚠ <b>Estás atrasado:</b> en la nube corre la versión <b>{{ nube.commit }}</b> del {{ (nube.fecha_version or nube.fecha)[:16]|replace('T', ' ') }}
  y acá está la {{ version.commit or 'inicial' }}{% if version.fecha_version %} del {{ version.fecha_version[:16]|replace('T', ' ') }}{% endif %}.
  Bajá el paquete desde Más → Sistema en la nube e instalalo.{% endif %}</div>{% endif %}
+{% if pend_inst %}<h2>Esperando para instalarse</h2>
+<div class="panel" style="padding:14px"><p>{% if pend_inst.estado == 'rechazada' %}⚠ <b>No se instala:</b> {{ pend_inst.texto }}.
+ {% else %}⏳ <b>{{ pend_inst.nuevos|length }} versión(es) nueva(s).</b> Se instalaría{{ 'n' if pend_inst.nuevos|length > 1 }}
+{% if pend_inst.eta %} cerca de las <b>{{ pend_inst.eta[11:16] }}</b> del {{ pend_inst.eta[8:10] }}/{{ pend_inst.eta[5:7] }}{% endif %}: {{ pend_inst.texto }}.{% endif %}</p>
+<table class="tabla chica"><thead><tr><th>Versión</th><th>Subida</th><th>Cambio</th></tr></thead><tbody>
+{% for n in pend_inst.nuevos %}<tr><td data-l="Versión"><code>{{ n.commit }}</code></td><td data-l="Subida">{{ n.fecha[:16]|replace('T', ' ') }}</td><td data-l="Cambio">{{ n.mensaje }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
 <h2 id="oficina">Máquina "robots" de la oficina</h2>
 {% if paquete %}<div class="panel" style="padding:14px">
   <p>Paquete con la versión <b>{{ paquete.version }}</b> del {{ paquete.fecha }} (solo código: no lleva claves ni datos).

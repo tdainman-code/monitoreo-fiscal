@@ -1275,6 +1275,16 @@ ok("⬇ Excel" in _hr and 'id="grupos-falla"' in _hr or "Nada para corregir" in 
 cl2.post("/robots/no_corresponde_varios", data={"csrf": token(cl2.get("/sugerencias").text), "marca": [f"{C2}:AGIP", f"{C3}:ARBA", "123:AGIP"]})
 ok("AGIP" in (usuarios.datos_cliente(C2) or {}).get("no_corresponde", "") and "ARBA" in (usuarios.datos_cliente(C3) or {}).get("no_corresponde", ""),
    "para corregir: 'No corresponde' de a muchos")
+# Versiones esperando para instalarse con hora estimada (Gaby 29/11/2026)
+escribir(os.path.join(datos.PUBLICO, "version.json"), {"commit": "3f20baf", "fecha": "2026-11-28T21:25:00"})
+escribir(os.path.join(datos.PUBLICO, "pendientes.json"), {"instalada": "3f20baf", "nuevos": [
+    {"commit": "a92b87a", "fecha": "2026-11-29T12:30:00-03:00", "mensaje": "Para corregir"},
+    {"commit": "743e069", "fecha": "2026-11-29T11:45:00-03:00", "mensaje": "Paquete hora"}]})
+_pi = datos.pendientes_instalar(_dt2.datetime(2026, 11, 29, 13, 0))
+ok(_pi and len(_pi["nuevos"]) == 2 and _pi["estado"] in ("esperando", "en camino") and _pi["eta"], "instalar: lista las versiones pendientes con hora estimada")
+ok("Esperando para instalarse" in cl2.get("/sistema").text and "a92b87a" in cl2.get("/sistema").text, "instalar: se ve en Sistema")
+escribir(os.path.join(datos.PUBLICO, "version.json"), {"commit": "a92b87a", "fecha": "2026-11-29T19:30:00"})
+ok(datos.pendientes_instalar() is None, "instalar: ya instalada, no muestra nada")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     css = open(os.path.join(RAIZ, "robots_web", "static", "estilo.css"), encoding="utf-8").read()
