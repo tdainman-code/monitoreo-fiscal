@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block titulo %}Categorías del monotributo{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('lista_monotributistas') }}">← Monotributistas de clientes</a></p>
+<h1>Categorías del monotributo (topes de facturación anual)</h1>
+<p class="sutil">Vigentes desde {{ cat.vigencia|fecha }}. ARCA las actualiza dos veces por año (febrero y agosto): cuando cambian, un admin carga los topes nuevos.
+ El tope mensual que usa el control es el anual / 12.</p>
+<form method="post" class="panel" style="padding:14px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+ <label>Vigente desde <input type="date" name="vigencia" value="{{ cat.vigencia }}" {{ '' if es_admin else 'disabled' }}></label>
+ <table class="tabla"><tr><th>Categoría</th><th>Tope anual</th><th>Tope mensual</th></tr>
+ {% for k in orden %}<tr><td>{{ k }}</td>
+  <td>{% if es_admin %}<input name="tope_{{ k }}" value="{{ '%.2f'|format(cat.topes[k]) }}" inputmode="decimal">{% else %}$ {{ cat.topes[k]|pesos }}{% endif %}</td>
+  <td>$ {{ (cat.topes[k] / 12)|pesos }}</td></tr>{% endfor %}</table>
+ {% if es_admin %}<button>Guardar</button>{% endif %}</form>
+{% endblock %}

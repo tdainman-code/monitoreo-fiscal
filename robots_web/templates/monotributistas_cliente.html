@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% block titulo %}Monotributistas — {{ c.razon_social or c.cuit }}{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('lista_monotributistas', mes=per) }}">← Monotributistas de clientes</a> · <a href="{{ url_for('cliente', cuit=c.cuit) }}">ficha de {{ c.razon_social or c.cuit }}</a></p>
+<h1>Monotributistas de {{ c.razon_social or c.cuit }}</h1>
+<form method="get" style="margin:10px 0"><label>Mes <input type="month" name="mes" value="{{ per }}"></label> <button class="gris">Ver</button>
+ <a class="boton" href="{{ url_for('monotributistas_cliente', cuit=c.cuit, mes=per, excel=1) }}">⬇ Excel de facturas y control</a></form>
+<p class="sutil">Se factura a la empresa lo que pagó, y la diferencia hasta el tope mensual de la categoría a terceros o a consumidor final
+ (trabajos reales que hacen y hoy no facturan). Si lo de la empresa sola pasa la categoría, se recategoriza y la diferencia se mide con el tope nuevo.
+ Facturas del mes: $ {{ total_facturas|pesos }}.</p>
+
+{% for x in filas %}<div class="panel" style="padding:14px;margin:12px 0">
+ <b>{{ x.nombre }}</b> · CUIT {{ x.cuit }} · categoría {{ x.categoria }}{% if x.puesto %} · {{ x.puesto }}{% endif %}
+ {% if x.cuit in en_boveda %}<span class="sutil">· 🔐 clave en la bóveda del estudio (<a href="{{ url_for('cliente', cuit=x.cuit) }}">ficha</a>)</span>
+ {% else %}<span class="sutil">· sin clave en la bóveda — <a href="{{ url_for('cliente_nuevo', cuit=x.cuit, razon=x.nombre) }}">cargar su clave fiscal</a></span>{% endif %}
+ {% if x.aviso %}<p style="color:#b00;margin:6px 0"><b>⚠ {{ x.aviso }}</b></p>{% endif %}
+ <table class="tabla" style="margin:8px 0"><tr><th>Pagado por la empresa</th><th>Tope del mes{% if x.cat_trabajo and x.cat_trabajo != x.categoria %} ({{ x.cat_trabajo }}){% endif %}</th>
+  <th>Diferencia a facturar</th><th>Cargado del mes</th><th>Falta para el tope</th><th>Acumulado ({{ x.meses_registrados }} meses)</th><th>Categoría que corresponde</th></tr>
+  <tr><td>$ {{ (x.reg.jefe or 0)|pesos }}</td><td>$ {{ x.tope_trabajo|pesos }}</td><td><b>$ {{ x.diferencia|pesos }}</b></td><td>$ {{ x.total|pesos }}</td>
+  <td>$ {{ x.falta_facturar|pesos }}</td><td>$ {{ x.acumulado|pesos }}</td><td>{{ x.corresponde or 'fuera del monotributo' }}</td></tr></table>
+ <form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="mes">
+  <input type="hidden" name="mes" value="{{ per }}"><input type="hidden" name="cuit_m" value="{{ x.cuit }}">
+  <label>Pagado por la empresa <input name="jefe" value="{{ '%.2f'|format(x.reg.jefe or 0) }}" inputmode="decimal"></label>
+  <label>Concepto <input name="concepto_jefe" value="{{ x.reg.concepto_jefe or '' }}" placeholder="Por servicios prestados"></label>
+  <label>Terceros (un renglón por factura: CUIT ; nombre ; concepto ; importe)
+   <textarea name="terceros" rows="3" style="width:100%">{% for t in x.reg.terceros or [] %}{{ t.cuit }} ; {{ t.nombre }} ; {{ t.concepto }} ; {{ '%.2f'|format(t.importe) }}
+{% endfor %}</textarea></label>
+  <label>Consumidor final <input name="cf" value="{{ '%.2f'|format(x.reg.cf or 0) }}" inputmode="decimal"></label>
+  <button>Guardar</button></form>
+ <form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="completar_cf">
+  <input type="hidden" name="mes" value="{{ per }}"><input type="hidden" name="cuit_m" value="{{ x.cuit }}">
+  <button class="gris" {{ '' if x.falta_facturar > 0 else 'disabled' }}>Poner lo que falta (${{ x.falta_facturar|pesos }}) a consumidor final</button></form>
+ {% if x.cat_trabajo and x.cat_trabajo != x.categoria %}<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}">
+  <input type="hidden" name="accion" value="recategorizar"><input type="hidden" name="mes" value="{{ per }}"><input type="hidden" name="cuit_m" value="{{ x.cuit }}">
+  <input type="hidden" name="categoria" value="{{ x.cat_trabajo }}"><button class="gris">Pasar a categoría {{ x.cat_trabajo }}</button></form>{% endif %}
+ <form method="post" style="display:inline" onsubmit="return confirm('¿Quitar a {{ x.nombre }} de la lista?')"><input type="hidden" name="csrf" value="{{ csrf() }}">
+  <input type="hidden" name="accion" value="baja"><input type="hidden" name="mes" value="{{ per }}"><input type="hidden" name="cuit_m" value="{{ x.cuit }}"><button class="gris">Quitar</button></form>
+</div>{% else %}<p>Todavía no hay monotributistas cargados para esta empresa.</p>{% endfor %}
+
+<h2>Pegar lo que manda el encargado del cliente</h2>
+<form method="post" class="panel" style="padding:14px"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="pegar">
+ <input type="hidden" name="mes" value="{{ per }}">
+ <p class="sutil">Un renglón por monotributista: nombre o CUIT y el importe pagado en {{ per }} (se puede pegar del Excel o del WhatsApp).</p>
+ <textarea name="texto" rows="6" style="width:100%"></textarea><button>Cargar</button></form>
+
+<h2>Agregar monotributista</h2>
+<form method="post" class="panel" style="padding:14px"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="alta">
+ <input type="hidden" name="mes" value="{{ per }}">
+ <label>Nombre <input name="nombre" required></label><label>CUIT <input name="cuit_m" required inputmode="numeric"></label>
+ <label>Puesto <input name="puesto"></label><label>Actividad <input name="actividad"></label>
+ <label>Categoría <select name="categoria">{% for k in orden %}<option>{{ k }}</option>{% endfor %}</select></label>
+ <button>Agregar</button></form>
+{% endblock %}

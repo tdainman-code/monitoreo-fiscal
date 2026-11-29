@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block titulo %}Monotributistas de clientes{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('mas') }}">← Más</a></p>
+<h1>Monotributistas de clientes</h1>
+<p class="sutil">Empresas que pagan a monotributistas: cada mes se carga lo que pagó la empresa y se arma la facturación de cada uno
+ (a la empresa y la diferencia hasta el tope de su categoría, a terceros o a consumidor final), con control de topes y recategorización.
+ Tabla de categorías vigente desde {{ cat.vigencia|fecha }} — <a href="{{ url_for('categorias_monotributo') }}">ver / actualizar</a>.</p>
+<form method="get" style="margin:10px 0"><label>Mes <input type="month" name="mes" value="{{ per }}"></label> <button class="gris">Ver</button></form>
+{% if filas %}<table class="tabla"><tr><th>Empresa</th><th>Monotributistas</th><th>Cargados en {{ per }}</th><th>Avisos</th><th></th></tr>
+{% for f in filas %}<tr><td>{{ f.razon_social or f.cuit }}</td><td>{{ f.cantidad }}</td><td>{{ f.cargados }}</td>
+ <td>{% if f.avisos %}<b style="color:#b00">{{ f.avisos }}</b>{% else %}—{% endif %}</td>
+ <td><a href="{{ url_for('monotributistas_cliente', cuit=f.cuit, mes=per) }}">abrir</a></td></tr>{% endfor %}</table>
+{% else %}<p>Todavía no hay empresas con monotributistas cargados.</p>{% endif %}
+<h2>Agregar una empresa</h2>
+<form method="get" onsubmit="location.href='/cliente/'+this.c.value+'/monotributistas';return false">
+ <select name="c">{% for cu, rs in clientes %}<option value="{{ cu }}">{{ rs or cu }}</option>{% endfor %}</select> <button>Abrir</button></form>
+{% endblock %}

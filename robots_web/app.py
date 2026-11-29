@@ -1729,6 +1729,118 @@ def _en_curso_visible():
     return d
 
 
+# ---------------------------------------------------------------- monotributistas de los clientes (29/11/2026)
+def _periodo_mes(v: str | None) -> str:
+    return v if v and re.fullmatch(r"\d{4}-\d{2}", v) else (date.today().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+
+
+@app.route("/monotributistas")
+@requiere_login
+def lista_monotributistas():
+    from . import monotributistas as mt
+    per = _periodo_mes(request.args.get("mes"))
+    nombres_cli = {c["cuit"]: c.get("razon_social") or "" for c in datos.lista_clientes(_solo())}
+    filas = []
+    for e in mt.empresas():
+        if e not in nombres_cli:
+            continue
+        ctl = mt.control(e, per)
+        filas.append({"cuit": e, "razon_social": nombres_cli[e], "cantidad": len(ctl),
+                      "avisos": sum(1 for x in ctl if x["aviso"]), "cargados": sum(1 for x in ctl if x["total"])})
+    return render_template("monotributistas_lista.html", filas=filas, per=per, cat=mt.categorias(),
+                           clientes=sorted(nombres_cli.items(), key=lambda x: (x[1] or x[0]).upper()))
+
+
+@app.route("/monotributistas/categorias", methods=["GET", "POST"])
+@requiere_login
+def categorias_monotributo():
+    from . import monotributistas as mt
+    if request.method == "POST":
+        _controlar_csrf()
+        if session.get("rol") != "admin":
+            abort(403)
+        try:
+            mt.guardar_categorias(request.form.get("vigencia", ""), {k: mt._num(request.form.get(f"tope_{k}")) for k in mt.ORDEN})
+            usuarios.registrar(session["usuario"], "tabla de categorías del monotributo", request.form.get("vigencia", ""), _ip())
+            flash("Tabla de categorías guardada", "ok")
+        except ValueError as e:
+            flash(str(e), "error")
+        return redirect(url_for("categorias_monotributo"))
+    return render_template("monotributo_categorias.html", cat=mt.categorias(), orden=mt.ORDEN, es_admin=session.get("rol") == "admin")
+
+
+@app.route("/cliente/<cuit>/monotributistas", methods=["GET", "POST"])
+@requiere_login
+def monotributistas_cliente(cuit):
+    from . import monotributistas as mt
+    info = _cliente_info(cuit)
+    per = _periodo_mes(request.values.get("mes"))
+    if request.method == "POST":
+        _controlar_csrf()
+        acc = request.form.get("accion", "")
+        if acc == "alta":
+            err = mt.alta(cuit, request.form.get("nombre", ""), request.form.get("cuit_m", ""), request.form.get("puesto", ""),
+                          request.form.get("categoria", ""), request.form.get("actividad", ""))
+            flash(err or "Monotributista guardado", "error" if err else "ok")
+        elif acc == "baja":
+            mt.baja(cuit, request.form.get("cuit_m", ""))
+            flash("Monotributista quitado", "ok")
+        elif acc == "mes":
+            mt.guardar_mes(cuit, per, request.form.get("cuit_m", ""), request.form.get("jefe"), request.form.get("terceros", ""),
+                           request.form.get("cf"), request.form.get("concepto_jefe", ""))
+            flash("Guardado", "ok")
+        elif acc == "completar_cf":
+            n = mt.completar_cf(cuit, per, request.form.get("cuit_m", ""))
+            flash(f"Agregado a consumidor final: $ {n:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") if n
+                  else "No falta nada para llegar al tope del mes", "ok")
+        elif acc == "recategorizar":
+            d = mt.datos(cuit)
+            nueva = request.form.get("categoria", "")
+            for m in d["monotributistas"]:
+                if m["cuit"] == request.form.get("cuit_m") and nueva in mt.ORDEN:
+                    m["categoria"] = nueva
+            mt.guardar(cuit, d)
+            flash(f"Categoría cambiada a {nueva} (recordá hacer la recategorización en ARCA)", "ok")
+        elif acc == "pegar":
+            n = mt.pegar_pagos(cuit, per, request.form.get("texto", ""))
+            flash(f"Cargado lo pagado por la empresa a {n} monotributista(s)", "ok" if n else "error")
+        usuarios.registrar(session["usuario"], f"monotributistas: {acc}", cuit, _ip())
+        return redirect(url_for("monotributistas_cliente", cuit=cuit, mes=per))
+    if request.args.get("excel"):
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill
+        wb = Workbook()
+        ws = wb.active
+        ws.title = f"Facturas {per}"
+        ws.append(["Monotributista", "CUIT monotributista", "Receptor", "CUIT receptor", "Concepto", "Importe"])
+        for c in ws[1]:
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = PatternFill("solid", fgColor="1F4E78")
+        for f in mt.facturas(cuit, per, info.get("razon_social") or ""):
+            ws.append([f["monotributista"], f["cuit_monotributista"], f["receptor"], f["cuit_receptor"], f["concepto"], f["importe"]])
+        ws2 = wb.create_sheet("Control de topes")
+        ws2.append(["Monotributista", "CUIT", "Categoría", "Total del mes", "Tope mensual", "Margen", "Acumulado registrado",
+                    "Meses registrados", "Tope anual", "Categoría que corresponde", "Aviso"])
+        for c in ws2[1]:
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = PatternFill("solid", fgColor="1F4E78")
+        for x in mt.control(cuit, per):
+            ws2.append([x["nombre"], x["cuit"], x["categoria"], x["total"], x["tope_mensual"], x["margen"], x["acumulado"],
+                        x["meses_registrados"], x["tope_anual"], x["corresponde"] or "fuera del monotributo", x["aviso"]])
+        for w in (ws, ws2):
+            for col in "ABCDEFGHIJK":
+                w.column_dimensions[col].width = 22
+        b = BytesIO()
+        wb.save(b)
+        b.seek(0)
+        return send_file(b, as_attachment=True, download_name=f"monotributistas_{cuit}_{per}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    en_boveda = {x["cuit"] for x in datos.lista_clientes(None)}
+    return render_template("monotributistas_cliente.html", c=info, per=per, filas=mt.control(cuit, per), cat=mt.categorias(),
+                           en_boveda=en_boveda,
+                           orden=mt.ORDEN, total_facturas=sum(f["importe"] for f in mt.facturas(cuit, per)))
+
+
 # ---------------------------------------------------------------- mails personalizados a clientes (28/11/2026)
 @app.route("/mensajes", methods=["GET", "POST"])
 @requiere_login
@@ -2084,7 +2196,8 @@ def cliente_nuevo():
             "claves.html", nuevo=True, c={"cuit": cuit, "razon_social": razon}, orgs=claves.ORGANISMOS,
             pend=claves.pendientes(), res=claves.resultados(), listo=claves.listo())))
     return _sin_cache(app.make_response(render_template(
-        "claves.html", nuevo=True, c={"cuit": "", "razon_social": ""}, orgs=claves.ORGANISMOS,
+        "claves.html", nuevo=True, c={"cuit": re.sub(r"\D", "", request.args.get("cuit", ""))[:11],
+                                      "razon_social": request.args.get("razon", "")[:120]}, orgs=claves.ORGANISMOS,
         pend=claves.pendientes(), res=claves.resultados(), listo=claves.listo())))
 
 

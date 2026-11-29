@@ -1285,6 +1285,31 @@ ok(_pi and len(_pi["nuevos"]) == 2 and _pi["estado"] in ("esperando", "en camino
 ok("Esperando para instalarse" in cl2.get("/sistema").text and "a92b87a" in cl2.get("/sistema").text, "instalar: se ve en Sistema")
 escribir(os.path.join(datos.PUBLICO, "version.json"), {"commit": "a92b87a", "fecha": "2026-11-29T19:30:00"})
 ok(datos.pendientes_instalar() is None, "instalar: ya instalada, no muestra nada")
+# Monotributistas de clientes (Gaby 29/11/2026): se factura la diferencia hasta el tope; si la empresa sola lo pasa, recategorizar
+from robots_web import monotributistas as _mt  # noqa: E402
+_hm = cl2.get(f"/cliente/{C}/monotributistas?mes=2026-10").text
+ok("Agregar monotributista" in _hm, "monotributistas: abre la pantalla de la empresa")
+cl2.post(f"/cliente/{C}/monotributistas", data={"csrf": token(_hm), "accion": "alta", "mes": "2026-10", "nombre": "Juan Pérez",
+                                                  "cuit_m": "20-11111111-2", "categoria": "D"})
+cl2.post(f"/cliente/{C}/monotributistas", data={"csrf": token(_hm), "accion": "alta", "mes": "2026-10", "nombre": "Ana Gómez",
+                                                  "cuit_m": C2, "categoria": "D"})
+cl2.post(f"/cliente/{C}/monotributistas", data={"csrf": token(_hm), "accion": "pegar", "mes": "2026-10",
+                                                  "texto": "Juan Perez\t2.000.000,00\nAna Gómez ; 3.000.000"})
+_c = {x["cuit"]: x for x in _mt.control(C, "2026-10")}
+ok(_c["20111111112"]["diferencia"] == 552387.62 and _c["20111111112"]["cat_trabajo"] == "D", "monotributistas: diferencia hasta el tope de D")
+ok(_c[C2]["cat_trabajo"] == "E" and _c[C2]["diferencia"] == 2352.61 and "recategorizar a E" in _c[C2]["aviso"],
+   "monotributistas: la empresa sola pasa la D → recategorizar a E y diferencia contra el tope nuevo")
+cl2.post(f"/cliente/{C}/monotributistas", data={"csrf": token(_hm), "accion": "completar_cf", "mes": "2026-10", "cuit_m": "20111111112"})
+_c = {x["cuit"]: x for x in _mt.control(C, "2026-10")}
+ok(_c["20111111112"]["reg"]["cf"] == 552387.62 and _c["20111111112"]["falta_facturar"] == 0, "monotributistas: completa la diferencia a consumidor final")
+_hm = cl2.get(f"/cliente/{C}/monotributistas?mes=2026-10").text
+ok("clave en la bóveda" in _hm and "cargar su clave fiscal" in _hm, "monotributistas: muestra si la clave está en la bóveda del estudio")
+ok("Juan Pérez" in cl2.get("/clientes/nuevo?cuit=20111111112&razon=Juan%20P%C3%A9rez").text, "monotributistas: la carga de clave viene completa")
+_rx3 = cl2.get(f"/cliente/{C}/monotributistas?mes=2026-10&excel=1")
+_wb3 = _lw(BytesIO(_rx3.data))
+ok(_rx3.status_code == 200 and _wb3.active.max_row == 4 and _wb3["Control de topes"].max_row == 3, "monotributistas: Excel de facturas y control")
+ok(cl2.get("/monotributistas?mes=2026-10").status_code == 200 and cl2.get("/monotributistas/categorias").status_code == 200,
+   "monotributistas: lista de empresas y tabla de categorías")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     css = open(os.path.join(RAIZ, "robots_web", "static", "estilo.css"), encoding="utf-8").read()
