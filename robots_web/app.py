@@ -552,6 +552,36 @@ def cartera(vista):
                            pct=analisis.pct, periodo_txt=analisis.periodo_txt, reglas=analisis.REGLAS)
 
 
+@app.route("/version")
+def version_publica():
+    """29/11/2026 (Gaby): versión instalada (solo número y fechas, sin datos de nadie) para que la máquina de la
+    oficina se compare con la nube."""
+    try:
+        with open(os.path.join(datos.PUBLICO, "version.json"), encoding="utf-8") as f:
+            v = json.load(f)
+    except (OSError, ValueError):
+        v = {}
+    from flask import jsonify
+    return jsonify({k: v.get(k, "") for k in ("commit", "fecha", "fecha_version")})
+
+
+NUBE_VERSION = os.environ.get("ROBOTS_NUBE_VERSION", "https://216-238-98-114.sslip.io/version")
+
+
+def _version_nube(local: dict) -> dict | None:
+    """En la máquina de la oficina (version.json con "oficina"): consulta la versión de la nube y compara."""
+    if not local.get("oficina"):
+        return None
+    try:
+        import urllib.request
+        with urllib.request.urlopen(NUBE_VERSION, timeout=5) as r:
+            n = json.loads(r.read().decode("utf-8"))
+    except Exception as e:
+        return {"error": f"no se pudo consultar la nube ({type(e).__name__})"}
+    n["al_dia"] = bool(n.get("commit")) and n.get("commit") == local.get("commit")
+    return n
+
+
 @app.route("/sistema")
 @requiere_admin
 def sistema():
@@ -561,7 +591,8 @@ def sistema():
                 return json.load(f)
         except (OSError, ValueError):
             return defecto
-    return render_template("sistema.html", version=leer("version.json", {}), cambios=leer("actualizaciones.json", []),
+    v_local = leer("version.json", {})
+    return render_template("sistema.html", version=v_local, nube=_version_nube(v_local), cambios=leer("actualizaciones.json", []),
                            pedidos_listo=pedidos.listo(), claves_listo=claves.listo(),
                            paquete=datos.paquete_oficina(), oficina=datos.oficina_instalada())
 

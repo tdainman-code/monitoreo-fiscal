@@ -1297,9 +1297,10 @@ def paquete_oficina() -> dict | None:
     tgz = sorted(glob.glob(os.path.join(d, "monitoreo_oficina_*.tgz")))
     if not tgz:
         return None
-    m = re.search(r"monitoreo_oficina_(\d{8})_(\w+)\.tgz$", tgz[-1])
-    return {"archivo": os.path.basename(tgz[-1]), "version": m[2] if m else "",
-            "fecha": f"{m[1][6:8]}/{m[1][4:6]}/{m[1][:4]}" if m else "",
+    tgz = sorted(tgz, key=os.path.getmtime)
+    m = re.search(r"monitoreo_oficina_(\d{8})(?:-(\d{4}))?_(\w+)\.tgz$", tgz[-1])
+    return {"archivo": os.path.basename(tgz[-1]), "version": m[3] if m else "",
+            "fecha": (f"{m[1][6:8]}/{m[1][4:6]}/{m[1][:4]}" + (f" {m[2][:2]}:{m[2][2:]}" if m[2] else "")) if m else "",
             "script": os.path.exists(os.path.join(d, "actualizar_oficina.sh"))}
 
 

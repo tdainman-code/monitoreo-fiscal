@@ -1238,6 +1238,26 @@ ok(len(_ms.atrasados(_dt2.date.today() + _dt2.timedelta(days=7))) >= 1, "mails: 
 _cuerpos = {f.__name__: f(_c) for f in (_ms.cuerpo_relacion_dc, _ms.cuerpo_proyeccion_iva, _ms.cuerpo_vencimientos) for _c in (C, C2)}
 print("   cuerpos:", {k: (v[1] if v else None) for k, v in _cuerpos.items()})
 ok(True, "mails: los cuerpos con datos se arman sin errores")
+# Versión con fecha y hora; la oficina se compara con la nube (Gaby 29/11/2026)
+escribir(os.path.join(datos.PUBLICO, "version.json"), {"commit": "abc1234", "mensaje": "m", "fecha": "2026-11-29T10:00:00",
+                                                       "fecha_version": "2026-11-28T16:59:00-03:00"})
+_vp = app.test_client().get("/version")
+ok(_vp.status_code == 200 and _vp.get_json() == {"commit": "abc1234", "fecha": "2026-11-29T10:00:00", "fecha_version": "2026-11-28T16:59:00-03:00"},
+   "versión: /version pública con número y fechas (sin datos de clientes)")
+import robots_web.app as _ap  # noqa: E402
+_orig_vn = _ap._version_nube
+escribir(os.path.join(datos.PUBLICO, "version.json"), {"commit": "abc1234", "fecha": "2026-11-29T10:00:00", "oficina": True})
+_ap._version_nube = lambda l: {"commit": "abc1234", "fecha_version": "2026-11-28T16:59:00", "al_dia": True}
+ok("Estás al día" in cl2.get("/sistema").text, "versión: la oficina dice 'al día' si coincide con la nube")
+_ap._version_nube = lambda l: {"commit": "fff9999", "fecha_version": "2026-11-29T09:00:00", "al_dia": False}
+_hs2 = cl2.get("/sistema").text
+ok("Estás atrasado" in _hs2 and "fff9999" in _hs2, "versión: la oficina dice 'atrasado' y qué versión corre en la nube")
+_ap._version_nube = _orig_vn
+ok(_ap._version_nube({"commit": "x"}) is None, "versión: en la nube no se compara consigo misma")
+os.remove(f"{R}/publico/paquete_oficina/monitoreo_oficina_20261128_abc1234.tgz") if os.path.exists(f"{R}/publico/paquete_oficina/monitoreo_oficina_20261128_abc1234.tgz") else None
+open(f"{R}/publico/paquete_oficina/monitoreo_oficina_20261129-1035_def5678.tgz", "wb").write(b"x")
+ok(datos.paquete_oficina()["fecha"] == "29/11/2026 10:35" and datos.paquete_oficina()["version"] == "def5678",
+   "versión: el paquete lleva fecha y hora de la versión")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     css = open(os.path.join(RAIZ, "robots_web", "static", "estilo.css"), encoding="utf-8").read()

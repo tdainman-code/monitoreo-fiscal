@@ -3,10 +3,16 @@
 <h1>Sistema</h1>
 <div class="tarjetas">
   <div class="tarjeta"><span class="sutil">Versión instalada</span><b>{{ version.commit or 'inicial' }}</b><span class="sutil">{{ version.mensaje or '' }}</span></div>
-  <div class="tarjeta"><span class="sutil">Instalada el</span><b>{{ (version.fecha or '—')[:16]|replace('T', ' ') }}</b></div>
+  <div class="tarjeta"><span class="sutil">Instalada el</span><b>{{ (version.fecha or '—')[:16]|replace('T', ' ') }}</b>
+   {% if version.fecha_version %}<span class="sutil">versión del {{ version.fecha_version[:16]|replace('T', ' ') }}</span>{% endif %}</div>
   <div class="tarjeta"><span class="sutil">Pedidos de corrida</span><b>{{ 'habilitados' if pedidos_listo else 'no habilitados' }}</b></div>
   <div class="tarjeta"><span class="sutil">Carga de claves desde la web</span><b>{{ 'habilitada' if claves_listo else 'no habilitada' }}</b></div>
 </div>
+{% if nube %}<div class="aviso" style="margin:12px 0">{% if nube.error %}⚠ Esta es la máquina de la oficina: {{ nube.error }}.
+{% elif nube.al_dia %}✔ <b>Estás al día:</b> esta máquina tiene la misma versión que la nube ({{ nube.commit }} del {{ (nube.fecha_version or nube.fecha)[:16]|replace('T', ' ') }}).
+{% else %}⚠ <b>Estás atrasado:</b> en la nube corre la versión <b>{{ nube.commit }}</b> del {{ (nube.fecha_version or nube.fecha)[:16]|replace('T', ' ') }}
+ y acá está la {{ version.commit or 'inicial' }}{% if version.fecha_version %} del {{ version.fecha_version[:16]|replace('T', ' ') }}{% endif %}.
+ Bajá el paquete desde Más → Sistema en la nube e instalalo.{% endif %}</div>{% endif %}
 <h2 id="oficina">Máquina "robots" de la oficina</h2>
 {% if paquete %}<div class="panel" style="padding:14px">
   <p>Paquete con la versión <b>{{ paquete.version }}</b> del {{ paquete.fecha }} (solo código: no lleva claves ni datos).

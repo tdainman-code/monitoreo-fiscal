@@ -24,6 +24,14 @@ TMP=$(mktemp -d); chmod 755 "$TMP"; trap 'rm -rf "$TMP"' EXIT
 tar xzf "$P" -C "$TMP" || { echo "ERROR al descomprimir: no se cambió nada"; exit 1; }
 chown -R $U:$U "$TMP"
 cat "$TMP/VERSION.txt" 2>/dev/null
+# 29/11/2026 (Gaby): comparar con la versión que corre en la nube
+NUBE=$(curl -s -m 8 https://216-238-98-114.sslip.io/version 2>/dev/null || true)
+if [ -n "$NUBE" ]; then
+  echo "== En la nube: $(echo "$NUBE" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("commit",""), "del", (d.get("fecha_version") or d.get("fecha") or "")[:16].replace("T"," "))' 2>/dev/null)"
+  P_V=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("commit",""))' "$TMP/VERSION.json" 2>/dev/null)
+  N_V=$(echo "$NUBE" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("commit",""))' 2>/dev/null)
+  if [ -n "$P_V" ] && [ "$P_V" = "$N_V" ]; then echo "   este paquete es la MISMA versión que la nube"; else echo "   OJO: este paquete NO es la versión de la nube (bajá el último desde Más -> Sistema)"; fi
+fi
 
 echo "== Dependencias del robot (pypdf y flask para las pruebas; si ya están, no hace nada)"
 sudo -u $U "$H/venv/bin/pip" install -q pypdf flask >/dev/null 2>&1 || echo "   (no se pudieron instalar: sigo igual)"
@@ -62,6 +70,20 @@ if [ -d /opt/robots-web ]; then
   SERV=$(systemctl list-units --type=service --all --no-legend 2>/dev/null | awk '{print $1}' | grep -i -E 'robots.?web|monitoreo' | head -1)
   [ -n "$SERV" ] && systemctl restart "$SERV" && sleep 2 && echo "== Web reiniciada ($SERV: $(systemctl is-active "$SERV"))"
 fi
+# versión instalada en la oficina, para la web de la oficina (Más -> Sistema), que la compara con la nube
+PUBO=/var/lib/robots/publico; mkdir -p "$PUBO"
+python3 - "$TMP/VERSION.json" "$TMP/VERSION.txt" "$PUBO/version.json" <<'PY' 2>/dev/null
+import json, sys, datetime
+try:
+    v = json.load(open(sys.argv[1]))
+except Exception:
+    v = {}
+msg = open(sys.argv[2], encoding="utf-8").read().strip() if sys.argv[2] else ""
+json.dump({"commit": v.get("commit", ""), "fecha_version": v.get("fecha_version", ""), "mensaje": msg,
+           "fecha": datetime.datetime.now().isoformat(timespec="seconds"), "oficina": True},
+          open(sys.argv[3], "w"), ensure_ascii=False)
+PY
+chown robot:robotsweb "$PUBO/version.json" 2>/dev/null || chown robot "$PUBO/version.json" 2>/dev/null; chmod 644 "$PUBO/version.json" 2>/dev/null
 flock -u 9
 echo
 echo "LISTO: robot de la oficina actualizado."

@@ -140,6 +140,9 @@ if echo "$SALIDA" | grep -q "CODIGO=0" && echo "$SALIDA2" | grep -q "CODIGO=0"; 
       chown -R robot:robotsweb "$PQ" 2>/dev/null; chmod 750 "$PQ"; chmod 640 "$PQ"/* 2>/dev/null
     fi
     anotar "instalada" "$CORTO" "$MSJ" "$(echo "$SALIDA" | tail -3)"
+    # fecha y hora de la versión (29/11/2026): la oficina se compara con esto (Más -> Sistema y /version)
+    python3 -c 'import json,sys; r=sys.argv[1]; d=json.load(open(r)); d["fecha_version"]=sys.argv[2]; json.dump(d, open(r,"w"), ensure_ascii=False)' \
+        "$PUB/version.json" "$(git log -1 --format=%cI "$NUEVO")" 2>/dev/null
     echo "$(date) instalada $CORTO" >> "$LOG"
   fi
 else
