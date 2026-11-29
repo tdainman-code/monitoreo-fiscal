@@ -1082,7 +1082,7 @@ def _clientes_hechos_desde(inicio: str, robot: str) -> int:
             e = json.loads(l)
         except ValueError:
             continue
-        if e.get("cuit") and e.get("robot") == robot and str(e.get("fecha") or "") >= inicio:
+        if isinstance(e, dict) and e.get("cuit") and e.get("robot") == robot and str(e.get("fecha") or "") >= inicio:
             vistos.add(e["cuit"])
     return len(vistos)
 
