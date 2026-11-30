@@ -251,7 +251,8 @@
   {% endif %}
   {% if r %}
   <div class="tarjetas">
-    <div class="tarjeta"><span class="sutil">Relación D/C {{ r.meses }} meses</span><b class="nivel-{{ r.nivel }}">{{ r.ratio|dec if r.credito else '—' }}</b><span class="sutil nivel-{{ r.nivel }}">{{ r.nivel }}</span></div>
+    {% set pierde = s.resultado and s.resultado.total.margen is not none and s.resultado.total.margen < 0 %}
+    <div class="tarjeta"><span class="sutil">Relación D/C {{ r.meses }} meses (solo IVA: no es ganancia)</span><b class="nivel-{{ r.nivel }}">{{ r.ratio|dec if r.credito else '—' }}</b><span class="sutil nivel-{{ r.nivel }}">{{ r.nivel }}{% if pierde and r.nivel == 'Adecuado' %} para el IVA · <b class="txt-rojo">pero pierde plata</b>{% endif %}</span></div>
     {% if r.ventas_sin_iva %}<div class="tarjeta"><span class="sutil">Ventas sin IVA (exentas, no gravadas, 0%) · el D/C no las mide</span><b>{{ r.ventas_sin_iva|pesos }}</b><span class="sutil">{{ '%.0f'|format(r.parte_sin_iva * 100) }}% de lo vendido</span></div>{% endif %}
     {% if s.resultado %}<div class="tarjeta"><span class="sutil">Margen real (Relación débito crédito: todas las ventas sin IVA − erogaciones)</span><b class="{{ 'txt-rojo' if s.resultado.total.margen is not none and s.resultado.total.margen < 0 }}">{{ pct(s.resultado.total.margen) }}</b></div>{% endif %}
     <div class="tarjeta"><span class="sutil">Débito {{ periodo_txt(r.desde) }} a {{ periodo_txt(r.hasta) }}</span><b>{{ r.debito|pesos }}</b></div>
@@ -259,6 +260,16 @@
     {% if p %}<div class="tarjeta"><span class="sutil">Saldo proyectado {{ periodo_txt(p.periodo) }}</span><b class="{{ 'txt-rojo' if p.saldo > 0 }}">{{ p.saldo|pesos if p.saldo > 0 else 'a favor ' ~ (-p.saldo)|pesos }}</b>
       <span class="sutil">débito {{ p.debito|pesos }} · crédito {{ p.credito|pesos }}</span></div>{% endif %}
   </div>
+  {% if pierde %}{% set t = s.resultado.total %}
+  <div class="aviso" style="border-left:4px solid #b91c1c;margin:10px 0">
+   <b>⚠ La relación débito / crédito {{ 'da bien' if r.nivel == 'Adecuado' else 'da ' ~ r.nivel|lower }}, pero el resultado da pérdida ({{ pct(t.margen) }}).</b>
+   La relación D/C solo compara el IVA vendido contra el IVA comprado ({{ r.ratio|dec if r.credito else '—' }} quiere decir que por cada $1 de IVA de compras hay ${{ r.ratio|dec if r.credito else '—' }} de IVA de ventas): no mide si el negocio gana.
+   El margen real suma además lo que no tiene IVA: sueldos y cargas sociales, facturas B y C, Ingresos Brutos.
+   <div style="margin-top:6px">Últimos 12 meses: ventas sin IVA <b>{{ t.ventas|pesos }}</b> · compras {{ t.compras|pesos }}{% if t.compras_bc_mc %} + B/C fuera del libro {{ t.compras_bc_mc|pesos }}{% endif %}
+    · sueldos {{ t.sueldos|pesos }} · cargas sociales {{ t.cargas|pesos }} · IIBB {{ t.iibb|pesos }} → erogaciones <b>{{ t.erogaciones|pesos }}</b> · resultado <b class="txt-rojo">{{ t.resultado|pesos }}</b></div>
+   <div class="sutil" style="margin-top:6px">Para ARCA esto también es un riesgo (erogaciones mayores que los ingresos declarados). Revisar: ventas o ingresos sin facturar o sin declarar,
+    compras de bienes de uso (no son gasto del mes), sueldos o compras de otra actividad, o meses con datos incompletos.</div>
+  </div>{% endif %}
   {{ grafico|safe }}
   <p class="leyenda"><i style="background:#c0392b"></i>Débito<i style="background:#2e8b57"></i>Crédito{% if p %} · el último mes (*) es la proyección por tendencia lineal{% endif %}</p>
   <p class="sutil">D/C = débito fiscal ÷ crédito fiscal de IVA. Menos de 0,8 = Crítico (mucho crédito para lo que vende); menos de 1,2 = Advertencia.
