@@ -224,7 +224,22 @@ def abrir_servicio(ctx: BrowserContext, portal: Page, servicio: str) -> Page:
             if boton.count() or time.time() > limite:
                 break
             portal.wait_for_timeout(1500)
-    if not boton.count():
+    # 30/11/2026 (Para corregir de Gaby): 45 clientes con "cuentas_tributarias no habilitado" en Compensaciones, y a 25
+    # de ellos Cuentas Tributarias se les había abierto bien minutos antes en la misma corrida. Si el botón no aparece,
+    # se recarga "Mis servicios" y se vuelve a buscar; y si este servicio ya se abrió en esta sesión, no puede ser falta
+    # de delegación: es la página (se informa como tal, y se reintenta en la corrida siguiente).
+    abiertos = getattr(ctx, "_robot_servicios_ok", set())
+    for _ in range(1 if not boton.count() else 0):
+        portal.goto(URL_MIS_SERVICIOS, wait_until="domcontentloaded")
+        pausa(3, 5)
+        verificar_sesion(portal, "portal")
+        boton = _boton_de_nuevo(portal, ident, servicio)
+        if boton is not None and boton.count():
+            break
+    if boton is None or not boton.count():
+        if servicio in abiertos:
+            raise ErrorRobot(f"Mis servicios no mostró el botón de '{servicio}' (ya se había abierto en esta sesión): "
+                             "falla de la página, se reintenta")
         raise RequiereIntervencion(f"El servicio '{servicio}' no está habilitado para este contribuyente")
     # Gaby 27/11/2026: ARCA falla seguido al tocar el botón (sobre todo Cuentas Tributarias): la pestaña nueva pide
     # CUIT y clave como si no se hubiera ingresado, o pide refrescar. Como a mano: se cierra esa pestaña (o se recarga)
@@ -238,6 +253,10 @@ def abrir_servicio(ctx: BrowserContext, portal: Page, servicio: str) -> Page:
                 pag.reload(wait_until="domcontentloaded")
                 pausa(2, 4)
                 verificar_sesion(pag, servicio)
+            try:
+                ctx._robot_servicios_ok = abiertos | {servicio}
+            except Exception:
+                pass
             return pag
         except SesionPerdida:
             if vuelta == 2:
@@ -271,9 +290,19 @@ def _boton_de_nuevo(portal: Page, ident: str, servicio: str):
             b = portal.locator("a[role=button]").filter(has=portal.locator("h3", has_text=re.compile(ident[6:], re.I)))
         else:
             portal.locator("a[role=button], button").first.wait_for(state="attached", timeout=30_000)
-            b = portal.get_by_role("button", name=ident, exact=True)
-            if not b.count():
-                b = portal.locator(f"[title='{ident}'], [aria-label='{ident}']")
+            titulo = {"mis_retenciones": r"MIS\s+RETENCIONES", "mis_facilidades": r"MIS\s+FACILIDADES",
+                      "mis_comprobantes": r"MIS\s+COMPROBANTES",
+                      "cuentas_tributarias": r"CUENTAS?\s+TRIBUTARIA|CUENTA\s+CORRIENTE"}.get(servicio)
+            limite = time.time() + 20
+            while True:
+                b = portal.get_by_role("button", name=ident, exact=True)
+                if not b.count():
+                    b = portal.locator(f"[title='{ident}'], [aria-label='{ident}']")
+                if not b.count() and titulo:
+                    b = portal.locator("a[role=button]").filter(has=portal.locator("h3", has_text=re.compile(titulo, re.I)))
+                if b.count() or time.time() > limite:
+                    break
+                portal.wait_for_timeout(1500)
         return b if b.count() else None
     except Exception:
         return None

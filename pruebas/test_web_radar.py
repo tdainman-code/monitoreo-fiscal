@@ -877,6 +877,11 @@ ok("agip" in datos.no_corresponde_por_ficha(_cv) or (datos.completar_regimen(_cv
    "régimen: local de Buenos Aires -> no se reclama AGIP")
 escribir(f"{D}/{_cv}/sistema_registral/2026-11-30.json", {"domicilios": [{"tipo": "FISCAL", "provincia": "CORDOBA"}]})
 ok(datos.regimen_detectado(_cv) is None, "régimen: domicilio en otra provincia no se deduce")
+_cj = "20666666661"
+usuarios.guardar_datos_cliente(_cj, {"regimen_iibb": "Convenio Multilateral"}, "gabriel")
+escribir(f"{D}/{_cj}/sifere/2026-10.json", {"jurisdicciones": {"902": {"determinado": 1.0}, "921": {"determinado": 2.0}}})
+ok(datos.completar_regimen(_cj) and usuarios.datos_cliente(_cj)["jurisdicciones_iibb"] == "Buenos Aires, Santa Fe"
+   and "agip" in datos.no_corresponde_por_ficha(_cj), "Convenio cargado sin jurisdicciones: se completan de SIFERE (y sin CABA no se pide AGIP)")
 # Biblioteca de importables (especificación de Gaby, 25/11/2026)
 from robots_web import biblioteca as _bib  # noqa: E402
 _pa = _bib.periodo_anterior()

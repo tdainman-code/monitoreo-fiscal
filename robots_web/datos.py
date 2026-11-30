@@ -595,6 +595,13 @@ def regimen_detectado(cuit: str) -> dict | None:
     return None
 
 
+def jurisdicciones_padron(cuit: str) -> dict | None:
+    """Jurisdicciones activas del último Padrón Web de Convenio Multilateral leído (o None)."""
+    pcm = _leer(_ultimo(os.path.join(DATOS, cuit, "padron_cm", "*.json"))) or {}
+    f = pcm.get("ficha") or {}
+    return f if f.get("jurisdicciones_iibb") else None
+
+
 def jurisdiccion_domicilio(cuit: str) -> str:
     """CABA / Buenos Aires según el domicilio fiscal del Sistema Registral ('' si es otra o no se sabe)."""
     doms = registral(cuit).get("domicilios") or []
@@ -757,8 +764,19 @@ def completar_regimen(cuit: str) -> bool:
     """Si en Datos del cliente el régimen de IIBB está vacío y se puede deducir, lo registra (no pisa lo cargado)."""
     from . import usuarios as _u
     d = _u.datos_cliente(cuit) or {}
-    if (d.get("regimen_iibb") or "").strip():
-        return False
+    reg = (d.get("regimen_iibb") or "").strip()
+    if reg:
+        # 30/11/2026 (Para corregir: 128 clientes "Convenio Multilateral" sin jurisdicciones, y entonces se les pedía la
+        # Clave Ciudad a todos): si el régimen cargado coincide con el detectado y faltan las jurisdicciones, se completan.
+        if (d.get("jurisdicciones_iibb") or "").strip():
+            return False
+        det = regimen_detectado(cuit) or jurisdicciones_padron(cuit)
+        if not det or not det.get("jurisdicciones_iibb") or ("convenio" in reg.lower()) != ("convenio" in det["regimen_iibb"].lower()):
+            return False
+        nuevo = {k: v for k, v in d.items() if not k.startswith("_")}
+        nuevo["jurisdicciones_iibb"] = det["jurisdicciones_iibb"]
+        _u.guardar_datos_cliente(cuit, nuevo, "robot (detectado)")
+        return True
     det = regimen_detectado(cuit)
     if not det:
         return False
@@ -1183,6 +1201,8 @@ def que_hacer(msg: str) -> str:
         return "cargar la Clave Ciudad de AGIP en 🔐 Claves"
     if re.search(r"rechaz|clave inv[aá]lida|ClaveInvalida|contrase", m, re.I):
         return "la clave no anda: cargar la nueva en 🔐 Claves"
+    if re.search(r"ya se hab[ií]a abierto en esta sesi[oó]n", m, re.I):
+        return "falla de la página del organismo: se reintenta en la corrida siguiente; si se repite, avisar"
     if re.search(r"SinRepresentado|no (est[aá]|figura) entre|representad|delegad|apoderad", m, re.I):
         return "revisar en ARCA que el estudio tenga la representación / el servicio delegado de este cliente"
     if re.search(r"RequiereIntervencion|no est[aá] habilitado|habilitar", m, re.I):
@@ -1190,7 +1210,7 @@ def que_hacer(msg: str) -> str:
                 "Adherir servicio; si entramos por representación, que el cliente se lo delegue al estudio")
     if re.search(r"captcha", m, re.I):
         return "ARCA pidió captcha: se reintenta solo en la próxima corrida"
-    if re.search(r"Timeout|corte|SesionPerdida|net::|ERR_|no respond|Trabada|cargando", m, re.I):
+    if re.search(r"Timeout|corte|SesionPerdida|net::|ERR_|no respond|Trabada|cargando|falla de la p[aá]gina", m, re.I):
         return "falla de la página del organismo: se reintenta en el repechaje del domingo; si se repite, avisar"
     return "avisar para revisar el robot (copiar este texto)"
 
