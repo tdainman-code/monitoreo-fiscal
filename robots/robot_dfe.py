@@ -149,7 +149,22 @@ def _elegir_representado(page, cuit: str):
         arca.pausa(2.0, 3.5)
     elegido = re.sub(r"\D", "", (_valor_selector(page) or [""])[0])
     if elegido != cuit:
+        _foto_error(page, cuit)              # 30/11/2026: 17 clientes así y sin pantalla para ver qué pasó
         raise arca.CuitEquivocado(f"DFE: se eligió {cuit} y quedó {elegido or 'nada'}")
+
+
+def _foto_error(page, cuit: str) -> None:
+    """Imagen y copia de la página (sin claves) cuando no se pudo elegir el representado."""
+    try:
+        from datetime import datetime as _dt
+        d = os.path.join(DATOS, cuit, "capturas")
+        os.makedirs(d, exist_ok=True)
+        sello = _dt.now().strftime("%Y%m%d-%H%M%S")
+        page.screenshot(path=os.path.join(d, f"error_dfe_{sello}_representado.png"), full_page=True, timeout=15_000)
+        with open(os.path.join(d, f"dfe_pagina_{sello}_representado.html"), "w", encoding="utf-8") as fh:
+            fh.write(page.content())
+    except Exception:
+        pass
 
 
 def _leer_tabla(page) -> list[dict]:

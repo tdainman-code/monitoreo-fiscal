@@ -104,7 +104,7 @@ class EspiaSCT:
         self.consultas = [c for c, _ in pares]
         self.marcos = [m for _, m in pares]
 
-    def controlar(self, cuit: str) -> None:
+    def controlar(self, cuit: str, sin_consulta: tuple = ()) -> None:
         otros = sorted({a for _, a in self.consultas if a != cuit})
         usuario = USUARIO_ACTUAL["cuit"]
         if usuario and usuario != cuit and otros == [usuario]:
@@ -113,7 +113,11 @@ class EspiaSCT:
         if otros:
             raise arca.CuitEquivocado(f"Cuentas Tributarias pidió datos del CUIT {', '.join(otros)} en lugar de "
                                       f"{cuit} (falla de ARCA: datos de otra sesión)")
-        faltan = [m for m in METODOS_SCT if m not in {x for x, _ in self.consultas}]
+        # 30/11/2026 (24 clientes, p. ej. Ruiz Felipe Esteban con "Deudas 0"): con la solapa en 0 y deshabilitada ARCA no
+        # hace la consulta; no falta nada. Igual tiene que haber al menos una consulta del CUIT del cliente.
+        faltan = [m for m in METODOS_SCT if m not in {x for x, _ in self.consultas} and m not in sin_consulta]
+        if not self.consultas:
+            faltan = faltan or list(METODOS_SCT)
         if faltan:
             raise arca.ErrorRobot(f"Cuentas Tributarias: no se vieron las consultas {faltan}; "
                                   "no se puede confirmar de quién son los datos")
@@ -248,7 +252,9 @@ def _leer_sct(ctx, portal, cuit, destino, hoy, delegacion, espia) -> dict:
         raise
     # Control de identidad: TODAS las consultas de datos del panel leído tienen que ser del CUIT del cliente
     espia.solo_marco(fr)
-    espia.controlar(cuit)
+    vacias = tuple(m for m, k in (("getDeudas", "deudas"), ("getFaltasPresentacion", "ddjj"))
+                   if (crudo.get(k) or {}).get("vacia") or (crudo["contadores"].get(k) == 0))
+    espia.controlar(cuit, vacias)
     crudo["consultas_cuit"] = espia.consultas
     with open(os.path.join(destino, "sct_crudo.json"), "w", encoding="utf-8") as f:
         json.dump(crudo, f, ensure_ascii=False, indent=1)
