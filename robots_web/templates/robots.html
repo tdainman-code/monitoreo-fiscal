@@ -21,6 +21,18 @@
  o cuando se marca "No corresponde". Si la ficha dice en qué jurisdicciones tributa IIBB, no se reclama AGIP sin CABA ni ARBA sin Buenos Aires.</p>
 {% if fallas %}<p id="grupos-falla"><button type="button" class="boton chico activo" data-g="">Todos <b>{{ fallas|length }}</b></button>
 {% for g, t in grupos_falla %}{% if cuenta_grupos[g] %}<button type="button" class="boton gris chico" data-g="{{ g }}">{{ t }} <b>{{ cuenta_grupos[g] }}</b></button> {% endif %}{% endfor %}</p>
+<h2>Por causa <span class="sutil">({{ causas|length }} causas distintas para {{ fallas|length }} renglones)</span></h2>
+<p class="sutil">Los mismos problemas juntos: cada causa se resuelve una vez para todos sus clientes. "Quién" dice si lo resuelven los operadores
+ (claves, delegaciones), si es del robot (mandá la pantalla y se le enseña) o si se reintenta solo.
+ {% if sin_jur %}<b>{{ sin_jur }} cliente(s) con claves de AGIP/ARBA faltantes no tienen las jurisdicciones de IIBB en la ficha:</b> al completarlas
+ (o cuando el robot baje su constancia), los que no tributan en CABA o Buenos Aires salen solos de la lista.{% endif %}</p>
+<table class="tabla chica" id="t-causas"><thead><tr><th>Clientes</th><th>Qué</th><th>Causa</th><th>Quién / qué hacer</th></tr></thead><tbody>
+{% for c in causas %}<tr data-g="{{ c.grupo }}"><td class="num"><b>{{ c.n }}</b></td><td data-l="Qué">{{ c.nombre }}</td>
+ <td data-l="Causa" class="sutil">{{ c.causa }}{% if c.captura %} · <a href="{{ url_for('captura_robot', cuit=c.captura[0], archivo=c.captura[1]) }}" target="_blank">ver pantalla</a>{% endif %}
+  <details><summary>ver los {{ c.n }} cliente(s)</summary>{% for x in c.clientes %}<a href="{{ url_for('cliente', cuit=x.cuit) }}">{{ x.razon_social or cuit_fmt(x.cuit) }}</a>{{ ', ' if not loop.last }}{% endfor %}</details></td>
+ <td data-l="Quién"><b>{{ c.quien }}</b><div class="sutil">{{ c.que_hacer }}</div></td></tr>{% endfor %}
+</tbody></table>
+<details id="det-renglones"><summary><b>Ver renglón por renglón ({{ fallas|length }})</b> — para marcar "No corresponde" de a muchos</summary>
 <form method="post" action="{{ url_for('no_corresponde_varios') }}" id="form-nc"><input type="hidden" name="csrf" value="{{ csrf() }}">
 <p class="sutil" id="nc-barra" hidden><button class="boton chico">Marcar "No corresponde" a los tildados (<span id="nc-n">0</span>)</button></p>
 <table class="tabla chica" id="t-fallas"><thead><tr><th></th><th>Cliente</th><th>Qué</th><th>Problema</th><th>Qué hacer</th></tr></thead><tbody>
@@ -28,10 +40,10 @@
 <td data-l="Qué">{{ f.nombre }} <span class="sutil">{{ f.fecha|fecha }}</span></td><td data-l="Problema" class="sutil">{{ f.texto }}{% if f.captura %} · <a href="{{ url_for('captura_robot', cuit=f.cuit, archivo=f.captura) }}" target="_blank">ver pantalla</a>{% endif %}</td><td data-l="Qué hacer">{{ f.que_hacer }}
   {% if f.parte in ('arba', 'agip', 'arba_dfe') %}<button class="boton chico" name="marca" value="{{ f.cuit }}:{{ 'AGIP' if f.parte == 'agip' else 'ARBA' }}"
     title="Este organismo no le corresponde al cliente: no se reclama más">No corresponde</button>{% endif %}</td></tr>{% endfor %}
-</tbody></table></form>
+</tbody></table></form></details>
 <script>
 (() => {
-  const filas = [...document.querySelectorAll('#t-fallas tbody tr')], bs = document.querySelectorAll('#grupos-falla button');
+  const filas = [...document.querySelectorAll('#t-fallas tbody tr, #t-causas tbody tr')], bs = document.querySelectorAll('#grupos-falla button');
   bs.forEach(b => b.addEventListener('click', () => { bs.forEach(x => { x.classList.toggle('activo', x === b); x.classList.toggle('gris', x !== b); });
     filas.forEach(r => r.hidden = b.dataset.g && r.dataset.g !== b.dataset.g); }));
   const cajas = document.querySelectorAll('#t-fallas input[name=marca]'), barra = document.getElementById('nc-barra');

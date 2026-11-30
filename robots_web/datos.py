@@ -1328,6 +1328,39 @@ def grupo_falla(f: dict) -> str:
     return "robot"
 
 
+QUIEN_GRUPO = {"sin_clave": "operadores: cargar la clave (o marcar No corresponde)",
+               "clave": "operadores: pedir la clave nueva al cliente y cargarla",
+               "delegacion": "operadores: delegar el servicio al estudio en ARCA (Administrador de Relaciones)",
+               "pagina": "nadie: se reintenta sola; solo avisar si se repite",
+               "robot": "Claude: mandar la pantalla (ver pantalla) para enseñarle al robot"}
+
+
+def causa_falla(f: dict) -> str:
+    """El problema sin lo propio de cada cliente (CUIT, fechas, números), para juntar los iguales (30/11/2026)."""
+    t = re.sub(r"\b\d{2}-?\d{8}-?\d\b", "[CUIT]", f.get("texto") or "")
+    t = re.sub(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d{4}-\d{2}(-\d{2})?\b", "[fecha]", t)
+    t = re.sub(r"(?<![\w])\d{3,}(?![\w])", "N", t)
+    t = re.sub(r"https?://\S+", "[dirección]", t)
+    return re.sub(r"\s+", " ", t).strip()[:160]
+
+
+def causas_fallas(fallas: list[dict]) -> list[dict]:
+    """Gaby 30/11/2026: 'Para corregir' agrupado por causa (qué + problema), con cuántos clientes tiene cada una."""
+    orden = [g for g, _ in GRUPOS_FALLA]
+    grupos: dict = {}
+    for f in fallas:
+        k = (f["grupo"], f["nombre"], causa_falla(f))
+        g = grupos.setdefault(k, {"grupo": f["grupo"], "nombre": f["nombre"], "causa": k[2], "que_hacer": f.get("que_hacer") or "",
+                                  "quien": QUIEN_GRUPO.get(f["grupo"], ""), "clientes": [], "captura": None})
+        g["clientes"].append({"cuit": f["cuit"], "razon_social": f.get("razon_social") or "", "parte": f["parte"]})
+        if f.get("captura") and not g["captura"]:
+            g["captura"] = (f["cuit"], f["captura"])
+    out = list(grupos.values())
+    for g in out:
+        g["n"] = len(g["clientes"])
+    return sorted(out, key=lambda g: (orden.index(g["grupo"]) if g["grupo"] in orden else 99, -g["n"], g["nombre"]))
+
+
 def fallas_todos(solo: set | None = None) -> list[dict]:
     out = []
     for c in lista_clientes(solo):

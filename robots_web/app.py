@@ -1670,7 +1670,8 @@ def excel_para_corregir():
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="1F4E78")
-    for f in datos.fallas_todos(_solo()):
+    todas = datos.fallas_todos(_solo())
+    for f in todas:
         d = usuarios.datos_cliente(f["cuit"]) or {}
         ws.append([f["razon_social"], datos.cuit_fmt(f["cuit"]), nombres.get(enc.get(f["cuit"], ""), enc.get(f["cuit"], "")),
                    d.get("regimen_iibb") or "", d.get("jurisdicciones_iibb") or "", grupos.get(f["grupo"], f["grupo"]),
@@ -1679,6 +1680,18 @@ def excel_para_corregir():
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = "A2"
     ws.auto_filter.ref = ws.dimensions
+    wc = wb.create_sheet("Por causa", 0)                # 30/11/2026: primero el resumen por causa
+    wc.append(["Clientes", "Grupo", "Qué", "Causa", "Quién lo resuelve", "Qué hacer", "Clientes con esta causa"])
+    for c in wc[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1F4E78")
+    for c in datos.causas_fallas(todas):
+        wc.append([c["n"], grupos.get(c["grupo"], c["grupo"]), c["nombre"], c["causa"], c["quien"], c["que_hacer"],
+                   ", ".join(x["razon_social"] or datos.cuit_fmt(x["cuit"]) for x in c["clientes"])])
+    for i, w in enumerate((9, 30, 20, 70, 45, 45, 90), 1):
+        wc.column_dimensions[get_column_letter(i)].width = w
+    wc.freeze_panes = "A2"
+    wc.auto_filter.ref = wc.dimensions
     b = BytesIO()
     wb.save(b)
     b.seek(0)
@@ -1718,7 +1731,9 @@ def robots():
                            filas=[x for x in datos.ultimas_corridas() if ok_(x)],
                            pend=[x for x in pedidos.pendientes() if ok_(x)],
                            estado=[x for x in pedidos.estado() if ok_(x)], nombres=pedidos.ROBOTS,
-                           en_curso=_en_curso_visible(), fallas=fallas,
+                           en_curso=_en_curso_visible(), fallas=fallas, causas=datos.causas_fallas(fallas),
+                           sin_jur=len({f["cuit"] for f in fallas if f["grupo"] == "sin_clave"
+                                        and not str((usuarios.datos_cliente(f["cuit"]) or {}).get("jurisdicciones_iibb") or "").strip()}),
                            programadas=datos.corridas_programadas() if session.get("rol") == "admin" else None)
 
 

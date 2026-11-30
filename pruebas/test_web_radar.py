@@ -1269,7 +1269,8 @@ ok(datos.no_corresponde_por_ficha(C3) == set(), "para corregir: sin jurisdiccion
 ok([datos.grupo_falla({"que_hacer": datos.que_hacer(m)}) for m in ("sin Clave Ciudad cargada", "TimeoutError: x", "SinRepresentado: y", "rara")]
    == ["sin_clave", "pagina", "delegacion", "robot"], "para corregir: cada falla va a su grupo")
 _rx2 = cl2.get("/robots/para_corregir.xlsx")
-ok(_rx2.status_code == 200 and _lw(BytesIO(_rx2.data)).active["F1"].value == "Grupo", "para corregir: baja el Excel")
+ok(_rx2.status_code == 200 and _lw(BytesIO(_rx2.data))["Para corregir"]["F1"].value == "Grupo"
+   and _lw(BytesIO(_rx2.data)).active.title == "Por causa", "para corregir: baja el Excel (con la hoja por causa primero)")
 _hr = cl2.get("/robots").text
 ok("⬇ Excel" in _hr and 'id="grupos-falla"' in _hr or "Nada para corregir" in _hr, "para corregir: botones de grupos y Excel")
 cl2.post("/robots/no_corresponde_varios", data={"csrf": token(cl2.get("/sugerencias").text), "marca": [f"{C2}:AGIP", f"{C3}:ARBA", "123:AGIP"]})
@@ -1342,6 +1343,14 @@ _r200 = cl.get(f"/cliente/{C}/monotributistas").status_code
 ok(_r403 == 403 and _r200 == 200 and "Monotributistas de clientes" in cl.get("/mas").text,
    "monotributistas: entra el encargado del cliente; otro usuario no")
 usuarios.guardar_datos_cliente(C, _dcm, "gabriel")
+from robots_web import datos as _dt3  # noqa: E402
+_cz = _dt3.causas_fallas([{"grupo": "delegacion", "nombre": "Mis Retenciones", "texto": f"SinRepresentado: Mis Retenciones: {x} no figura en 'CUIT del retenido'",
+                           "cuit": x.replace("-", ""), "parte": "mis_retenciones", "que_hacer": "revisar en ARCA"} for x in ("20-94567671-0", "30-71206588-1")]
+                         + [{"grupo": "robot", "nombre": "Sistema Registral", "texto": "ErrorRobot: no apareció 'Impuestos y/o Aportes'", "cuit": "20111111112",
+                             "parte": "sistema_registral", "que_hacer": "avisar"}])
+ok(len(_cz) == 2 and _cz[0]["n"] == 2 and "[CUIT]" in _cz[0]["causa"] and _cz[1]["grupo"] == "robot", "para corregir: agrupa por causa sin el CUIT")
+_hr2 = cl2.get("/robots").text
+ok('id="t-causas"' in _hr2 or "Nada para corregir" in _hr2, "para corregir: tabla por causa")
 _ha = cl2.get("/alertas").text
 ok('id="b-buscar"' in _ha and ('data-buscar=' in _ha or "No hay alertas urgentes" in _ha), "alertas: buscador predictor arriba")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML
