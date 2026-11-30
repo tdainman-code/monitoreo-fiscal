@@ -1324,6 +1324,14 @@ def fallas(cuit: str) -> list[dict]:
         pref = {"mis_retenciones": "mis_retenciones", "arba": "error_arba", "arba_dfe": "error_arba_dfe", "agip": "error_agip"}.get(k, f"error_{k}")
         cap = next((os.path.basename(c) for c in capt if os.path.basename(c).startswith(pref)
                     and date.fromtimestamp(os.path.getmtime(c)).isoformat() >= (v[0] or "")[:10]), None)
+        if cap:
+            # 30/11/2026: la captura de la etapa muestra "Mis servicios" cuando el robot ya cerró su pestaña; la de la
+            # pestaña del servicio quedó como error_antes_de_cerrar_ minutos antes. Si está, es la que sirve.
+            t_cap = os.path.getmtime(os.path.join(base, "capturas", cap))
+            antes = [c for c in capt if os.path.basename(c).startswith("error_antes_de_cerrar_")
+                     and 0 <= t_cap - os.path.getmtime(c) <= 180]
+            if antes:
+                cap = os.path.basename(max(antes, key=os.path.getmtime))
         qh = que_hacer(v[1])
         n = veces.get(k, 1)
         if grupo_falla({"que_hacer": qh}) == "pagina":
