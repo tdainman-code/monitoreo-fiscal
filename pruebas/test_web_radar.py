@@ -868,6 +868,15 @@ _d = {k: v for k, v in usuarios.datos_cliente(_cr).items() if not k.startswith("
 _d["regimen_iibb"] = "Local"
 usuarios.guardar_datos_cliente(_cr, _d, "gabriel")
 ok(not datos.completar_regimen(_cr) and usuarios.datos_cliente(_cr)["regimen_iibb"] == "Local", "régimen de IIBB: no pisa lo cargado a mano")
+# 30/11/2026 (Vieceli): no está en Convenio según el Padrón Web -> local de la provincia del domicilio fiscal
+_cv = "20311644530"
+escribir(f"{D}/{_cv}/padron_cm/2026-11-29.json", {"en_padron": False})
+escribir(f"{D}/{_cv}/sistema_registral/2026-11-29.json", {"domicilios": [{"tipo": "FISCAL", "provincia": "BUENOS AIRES", "localidad": "CASEROS"}]})
+ok(datos.regimen_detectado(_cv) == {"regimen_iibb": "Local", "jurisdicciones_iibb": "Buenos Aires"}, "régimen: sin Convenio = local de su domicilio fiscal")
+ok("agip" in datos.no_corresponde_por_ficha(_cv) or (datos.completar_regimen(_cv) and "agip" in datos.no_corresponde_por_ficha(_cv)),
+   "régimen: local de Buenos Aires -> no se reclama AGIP")
+escribir(f"{D}/{_cv}/sistema_registral/2026-11-30.json", {"domicilios": [{"tipo": "FISCAL", "provincia": "CORDOBA"}]})
+ok(datos.regimen_detectado(_cv) is None, "régimen: domicilio en otra provincia no se deduce")
 # Biblioteca de importables (especificación de Gaby, 25/11/2026)
 from robots_web import biblioteca as _bib  # noqa: E402
 _pa = _bib.periodo_anterior()

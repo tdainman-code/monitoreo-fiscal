@@ -584,7 +584,27 @@ def regimen_detectado(cuit: str) -> dict | None:
         return {"regimen_iibb": "Convenio Multilateral", "jurisdicciones_iibb": ", ".join(JUR_CM.get(j, j) for j in sorted(jur))}
     if glob.glob(os.path.join(DATOS, cuit, "arba", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")):
         return {"regimen_iibb": "Local", "jurisdicciones_iibb": "Buenos Aires"}
+    # 30/11/2026 (Gaby, Vieceli German: inscripto en ARBA, sin CIT cargada no se bajaba la constancia y no se sabía):
+    # si el Padrón Web dice que NO está en Convenio Multilateral, es local de la provincia de su domicilio fiscal
+    # (Sistema Registral de ARCA). Solo CABA o Buenos Aires, que son las que mira el sistema.
+    pcm = _leer(_ultimo(os.path.join(DATOS, cuit, "padron_cm", "*.json"))) or {}
+    if pcm.get("en_padron") is False:
+        prov = jurisdiccion_domicilio(cuit)
+        if prov:
+            return {"regimen_iibb": "Local", "jurisdicciones_iibb": prov}
     return None
+
+
+def jurisdiccion_domicilio(cuit: str) -> str:
+    """CABA / Buenos Aires según el domicilio fiscal del Sistema Registral ('' si es otra o no se sabe)."""
+    doms = registral(cuit).get("domicilios") or []
+    d = next((x for x in doms if re.search(r"fiscal", x.get("tipo") or "", re.I)), doms[0] if doms else None)
+    p = (d or {}).get("provincia") or ""
+    if re.search(r"capital federal|ciudad aut|caba|c\.a\.b\.a", p, re.I):
+        return "CABA"
+    if re.search(r"buenos aires", p, re.I):
+        return "Buenos Aires"
+    return ""
 
 
 def registral(cuit: str) -> dict:
