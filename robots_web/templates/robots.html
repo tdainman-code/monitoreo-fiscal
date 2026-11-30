@@ -37,7 +37,7 @@
 <p class="sutil" id="nc-barra" hidden><button class="boton chico">Marcar "No corresponde" a los tildados (<span id="nc-n">0</span>)</button></p>
 <table class="tabla chica" id="t-fallas"><thead><tr><th></th><th>Cliente</th><th>Qué</th><th>Problema</th><th>Qué hacer</th></tr></thead><tbody>
 {% for f in fallas %}<tr data-g="{{ f.grupo }}"><td>{% if f.parte in ('arba', 'agip', 'arba_dfe') %}<input type="checkbox" name="marca" value="{{ f.cuit }}:{{ 'AGIP' if f.parte == 'agip' else 'ARBA' }}" title="tildar para marcar 'No corresponde'">{% endif %}</td><td data-l="Cliente"><a href="{{ url_for('cliente', cuit=f.cuit) }}">{{ f.razon_social or cuit_fmt(f.cuit) }}</a></td>
-<td data-l="Qué">{{ f.nombre }} <span class="sutil">{{ f.fecha|fecha }}</span></td><td data-l="Problema" class="sutil">{{ f.texto }}{% if f.captura %} · <a href="{{ url_for('captura_robot', cuit=f.cuit, archivo=f.captura) }}" target="_blank">ver pantalla</a>{% endif %}</td><td data-l="Qué hacer">{{ f.que_hacer }}
+<td data-l="Qué">{{ f.nombre }} <span class="sutil">{{ f.fecha|fecha }}</span></td><td data-l="Problema" class="sutil">{{ f.texto }}{% if f.captura and f.grupo not in ('sin_clave', 'clave') %} · <a href="{{ url_for('captura_robot', cuit=f.cuit, archivo=f.captura) }}" target="_blank">ver pantalla</a>{% endif %}</td><td data-l="Qué hacer">{{ f.que_hacer }}
   {% if f.parte in ('arba', 'agip', 'arba_dfe') %}<button class="boton chico" name="marca" value="{{ f.cuit }}:{{ 'AGIP' if f.parte == 'agip' else 'ARBA' }}"
     title="Este organismo no le corresponde al cliente: no se reclama más">No corresponde</button>{% endif %}</td></tr>{% endfor %}
 </tbody></table></form></details>

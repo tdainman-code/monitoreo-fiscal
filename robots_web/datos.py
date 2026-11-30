@@ -1402,7 +1402,7 @@ def causas_fallas(fallas: list[dict]) -> list[dict]:
         g = grupos.setdefault(k, {"grupo": f["grupo"], "nombre": f["nombre"], "causa": k[2], "que_hacer": f.get("que_hacer") or "",
                                   "quien": QUIEN_GRUPO.get(f["grupo"], ""), "clientes": [], "captura": None})
         g["clientes"].append({"cuit": f["cuit"], "razon_social": f.get("razon_social") or "", "parte": f["parte"]})
-        if f.get("captura") and not g["captura"]:
+        if f.get("captura") and not g["captura"] and f["grupo"] not in ("sin_clave", "clave"):   # sin clave no hay pantalla que ver
             g["captura"] = (f["cuit"], f["captura"])
     out = list(grupos.values())
     for g in out:
