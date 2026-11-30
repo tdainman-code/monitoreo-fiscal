@@ -1311,6 +1311,12 @@ def fallas(cuit: str) -> list[dict]:
     # ni el padrón de Convenio a quien no es de Convenio
     for k in no_corresponde_por_ficha(cuit):
         estado.pop(k, None)
+    # 30/11/2026: el F.1272 (IVA a 90 días PyME) y el Padrón Web de Convenio "no habilitados" no son una falta: el
+    # cliente no tiene ese trámite (no es PyME con IVA diferido / no está en Convenio). No van a Para corregir.
+    for k in ("pyme_iva", "padron_cm"):
+        v = estado.get(k)
+        if v and re.search(r"no est[aá] habilitado", v[1], re.I):
+            estado.pop(k)
     out = []
     capt = sorted(glob.glob(os.path.join(base, "capturas", "*.png")), key=os.path.getmtime, reverse=True)
     for k, v in estado.items():
