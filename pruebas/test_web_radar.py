@@ -1342,6 +1342,8 @@ _r200 = cl.get(f"/cliente/{C}/monotributistas").status_code
 ok(_r403 == 403 and _r200 == 200 and "Monotributistas de clientes" in cl.get("/mas").text,
    "monotributistas: entra el encargado del cliente; otro usuario no")
 usuarios.guardar_datos_cliente(C, _dcm, "gabriel")
+_ha = cl2.get("/alertas").text
+ok('id="b-buscar"' in _ha and ('data-buscar=' in _ha or "No hay alertas urgentes" in _ha), "alertas: buscador predictor arriba")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     css = open(os.path.join(RAIZ, "robots_web", "static", "estilo.css"), encoding="utf-8").read()
