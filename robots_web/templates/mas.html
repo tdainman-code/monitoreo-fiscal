@@ -9,6 +9,7 @@
   <a class="boton-ficha gris" href="{{ url_for('todas_las_notas') }}"><span class="titulo">📝 Notas</span><span class="sub">últimas notas del equipo</span></a>
   <a class="boton-ficha gris" href="{{ url_for('sugerencias') }}"><span class="titulo">💡 Sugerencias</span><span class="sub">ideas y problemas del sistema</span></a>
   <a class="boton-ficha gris" href="{{ url_for('robots') }}"><span class="titulo">🤖 Robots</span><span class="sub">últimas corridas</span></a>
+  {% if session.rol in ('admin', 'supervisor') %}<a class="boton-ficha gris" href="{{ url_for('informe_faltas_presentacion') }}"><span class="titulo">🖨 Reporte de faltas de presentación</span><span class="sub">cliente por cliente y declaración por declaración, para imprimir o guardar en PDF</span></a>{% endif %}
   {% if session.rol in ('admin', 'supervisor') %}<a class="boton-ficha gris" href="{{ url_for('excel_ddjj_pendientes') }}"><span class="titulo">📋 Faltas de presentación (Excel)</span><span class="sub">todas las DDJJ sin presentar de todos los clientes, las graves marcadas</span></a>{% endif %}
   {% if session.rol == 'admin' %}<a class="boton-ficha gris" href="{{ url_for('actividad') }}"><span class="titulo">👤 Actividad</span><span class="sub">quién entró y qué consultó</span></a>
   <a class="boton-ficha gris" href="{{ url_for('asignaciones') }}"><span class="titulo">👥 Planilla de clientes</span><span class="sub">quién lleva cada cliente, datos, claves y altas con Excel</span></a>

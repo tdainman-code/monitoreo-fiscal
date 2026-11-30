@@ -1351,6 +1351,13 @@ _cz = _dt3.causas_fallas([{"grupo": "delegacion", "nombre": "Mis Retenciones", "
 ok(len(_cz) == 2 and _cz[0]["n"] == 2 and "[CUIT]" in _cz[0]["causa"] and _cz[1]["grupo"] == "robot", "para corregir: agrupa por causa sin el CUIT")
 _hr2 = cl2.get("/robots").text
 ok('id="t-causas"' in _hr2 or "Nada para corregir" in _hr2, "para corregir: tabla por causa")
+_hf = cl2.get("/informes/faltas_presentacion")
+ok(_hf.status_code == 200 and "Faltas de presentación de declaraciones juradas" in _hf.text and cl.get("/informes/faltas_presentacion").status_code == 403,
+   "reporte de faltas de presentación: admin sí, usuario común no")
+ok(cl2.get("/informes/faltas_presentacion?graves=1&enc=ana").status_code == 200, "reporte de faltas: filtros")
+if os.environ.get("VOLCAR_HTML"):
+    os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
+    open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)
 _ha = cl2.get("/alertas").text
 ok('id="b-buscar"' in _ha and ('data-buscar=' in _ha or "No hay alertas urgentes" in _ha), "alertas: buscador predictor arriba")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML

@@ -1139,6 +1139,53 @@ def listado_clientes():
     return render_template("clientes.html", filas=filas, es_admin=session.get("rol") == "admin")
 
 
+def _faltas_por_cliente(enc_filtro: str = "", solo_graves: bool = False) -> list[dict]:
+    """Faltas de presentación de todos los clientes, cliente por cliente y declaración por declaración (30/11/2026)."""
+    enc = usuarios.encargados()
+    nombres = {u[0]: (u[1] or u[0]) for u in usuarios.listar()}
+    hoy = date.today()
+    out = []
+    for cl in sorted(datos.lista_clientes(None), key=lambda c: (c.get("razon_social") or c["cuit"]).upper()):
+        if enc_filtro and enc.get(cl["cuit"], "") != enc_filtro:
+            continue
+        s_ = datos.situacion(cl["cuit"])
+        lista = (s_.get("sct") or {}).get("ddjj_pendientes") or []
+        det = {id(d) for d in datos.ddjj_determinativas(lista)}
+        filas = []
+        for d in lista:
+            if solo_graves and id(d) not in det:
+                continue
+            v = d.get("vencimiento")
+            try:
+                fv = date.fromisoformat(str(v)[:10]) if v else None
+            except ValueError:
+                fv = None
+            filas.append({"impuesto": d.get("impuesto") or "", "concepto": d.get("concepto") or "", "subconcepto": d.get("subconcepto") or "",
+                          "periodo": d.get("periodo_txt") or d.get("periodo") or "", "vto": fv, "dias": (hoy - fv).days if fv else None,
+                          "grave": id(d) in det})
+        if filas:
+            filas.sort(key=lambda f: (f["vto"] or date.max, f["impuesto"]))
+            out.append({"cuit": cl["cuit"], "razon_social": cl.get("razon_social") or "", "encargado": nombres.get(enc.get(cl["cuit"], ""), enc.get(cl["cuit"], "")),
+                        "leido": s_.get("fecha") or "", "filas": filas, "graves": sum(1 for f in filas if f["grave"])})
+    return out
+
+
+@app.route("/informes/faltas_presentacion")
+@requiere_login
+def informe_faltas_presentacion():
+    """Gaby 30/11/2026: reporte imprimible de faltas de presentación, cliente por cliente y declaración por declaración."""
+    if not _ve_todos():
+        abort(403)
+    enc_f = request.args.get("enc", "")
+    graves = request.args.get("graves") == "1"
+    clientes = _faltas_por_cliente(enc_f, graves)
+    usuarios.registrar(session["usuario"], "vio el reporte de faltas de presentación", f"{len(clientes)} clientes", _ip())
+    nombres = {u[0]: (u[1] or u[0]) for u in usuarios.listar()}
+    return render_template("faltas_imprimir.html", clientes=clientes, enc=enc_f, graves=graves, hoy=date.today(),
+                           quienes=sorted(set(usuarios.encargados().values()) - {""}), nombres=nombres,
+                           total=sum(len(c["filas"]) for c in clientes), total_graves=sum(c["graves"] for c in clientes))
+
+
 @app.route("/informes/ddjj_pendientes")
 @requiere_login
 def excel_ddjj_pendientes():
