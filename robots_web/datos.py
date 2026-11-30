@@ -1212,6 +1212,7 @@ def fallas(cuit: str) -> list[dict]:
     Se recorren las corridas 'todo' de las últimas semanas: una parte que salió bien después ya no figura."""
     base = os.path.join(DATOS, cuit)
     estado: dict[str, tuple[str, str] | None] = {}
+    veces: dict[str, int] = {}                          # corridas seguidas en que falló cada parte (30/11/2026)
     for ruta in sorted(glob.glob(os.path.join(base, "corrida_todo_*.json")))[-12:]:
         d = _leer(ruta) or {}
         f = d.get("fecha") or ""
@@ -1222,8 +1223,10 @@ def fallas(cuit: str) -> list[dict]:
         for k in corridas:
             if k not in err:
                 estado[k] = None
+                veces[k] = 0
         for k, v in err.items():
             estado[k] = (f, str(v))
+            veces[k] = veces.get(k, 0) + 1
         if d.get("arba") == "sin CIT cargada":
             estado["arba"] = (f, "sin CIT cargada")
         if str(d.get("agip", "")).startswith("sin Clave Ciudad"):
@@ -1281,8 +1284,14 @@ def fallas(cuit: str) -> list[dict]:
         pref = {"mis_retenciones": "mis_retenciones", "arba": "error_arba", "arba_dfe": "error_arba_dfe", "agip": "error_agip"}.get(k, f"error_{k}")
         cap = next((os.path.basename(c) for c in capt if os.path.basename(c).startswith(pref)
                     and date.fromtimestamp(os.path.getmtime(c)).isoformat() >= (v[0] or "")[:10]), None)
-        out.append({"parte": k, "nombre": NOMBRE_PARTE.get(k, k), "boton": boton, "fecha": v[0],
-                    "texto": corto[:300], "que_hacer": que_hacer(v[1]), "captura": cap})
+        qh = que_hacer(v[1])
+        n = veces.get(k, 1)
+        if grupo_falla({"que_hacer": qh}) == "pagina":
+            if n < 2:                                   # todavía no se reintentó (o al reintentar salió): no se informa
+                continue
+            qh = f"falló en {n} corridas seguidas (también al reintentar): avisar para buscar otra forma de entrar"
+        out.append({"parte": k, "nombre": NOMBRE_PARTE.get(k, k), "boton": boton, "fecha": v[0], "veces": n,
+                    "texto": corto[:300], "que_hacer": qh, "captura": cap})
     return sorted(out, key=lambda x: x["nombre"])
 
 
@@ -1310,7 +1319,7 @@ GRUPOS_FALLA = [
     ("sin_clave", "Sin clave de AGIP o ARBA cargada"),
     ("clave", "Clave que no anda"),
     ("delegacion", "Falta delegación o servicio en ARCA"),
-    ("pagina", "Falla de la página del organismo (se reintenta sola)"),
+    ("pagina", "Falla de la página que siguió al reintentar"),
     ("robot", "Para revisar el robot"),
 ]
 
@@ -1323,7 +1332,7 @@ def grupo_falla(f: dict) -> str:
         return "clave"
     if q.startswith(("revisar en ARCA", "habilitar el servicio")):
         return "delegacion"
-    if q.startswith(("falla de la página", "ARCA pidió captcha")):
+    if q.startswith(("falla de la página", "ARCA pidió captcha", "falló en ")):
         return "pagina"
     return "robot"
 
@@ -1331,7 +1340,7 @@ def grupo_falla(f: dict) -> str:
 QUIEN_GRUPO = {"sin_clave": "operadores: cargar la clave (o marcar No corresponde)",
                "clave": "operadores: pedir la clave nueva al cliente y cargarla",
                "delegacion": "operadores: delegar el servicio al estudio en ARCA (Administrador de Relaciones)",
-               "pagina": "nadie: se reintenta sola; solo avisar si se repite",
+               "pagina": "Claude: falló también al reintentar; avisar para buscar otra forma de entrar",
                "robot": "Claude: mandar la pantalla (ver pantalla) para enseñarle al robot"}
 
 
@@ -1362,6 +1371,8 @@ def causas_fallas(fallas: list[dict]) -> list[dict]:
 
 
 def fallas_todos(solo: set | None = None) -> list[dict]:
+    """30/11/2026 (Gaby): una falla de la página del organismo no se informa si al reintentar sale; solo si falló en dos o
+    más corridas seguidas (la diaria y el repechaje, por ejemplo)."""
     out = []
     for c in lista_clientes(solo):
         for f in fallas(c["cuit"]):

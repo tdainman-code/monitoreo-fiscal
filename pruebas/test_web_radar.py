@@ -1344,6 +1344,18 @@ ok(_r403 == 403 and _r200 == 200 and "Monotributistas de clientes" in cl.get("/m
    "monotributistas: entra el encargado del cliente; otro usuario no")
 usuarios.guardar_datos_cliente(C, _dcm, "gabriel")
 from robots_web import datos as _dt3  # noqa: E402
+# 30/11/2026: la falla de la página solo se informa si siguió fallando al reintentar
+_C10 = "20999999992"
+escribir(f"{D}/{_C10}/corrida_todo_2026-11-27_diaria.json", {"fecha": "2026-11-27", "modo": "diaria",
+         "errores": {"dfe": "TimeoutError: Locator.wait_for: Timeout 15000ms exceeded"}})
+ok("dfe" not in {f["parte"] for f in _dt3.fallas(_C10)}, "falla de la página: una vez sola no se informa")
+escribir(f"{D}/{_C10}/corrida_todo_2026-11-29_completo.json", {"fecha": "2026-11-29", "modo": "completo",
+         "errores": {"dfe": "TimeoutError: Locator.wait_for: Timeout 15000ms exceeded"}})
+_f10 = {f["parte"]: f for f in _dt3.fallas(_C10)}
+ok("dfe" in _f10 and _f10["dfe"]["veces"] == 2 and "2 corridas seguidas" in _f10["dfe"]["que_hacer"] and _dt3.grupo_falla(_f10["dfe"]) == "pagina",
+   "falla de la página: si al reintentar sigue fallando, se informa para buscar otra forma")
+escribir(f"{D}/{_C10}/corrida_todo_2026-11-30_diaria.json", {"fecha": "2026-11-30", "modo": "diaria", "dfe": {"ok": 1}, "errores": {}})
+ok("dfe" not in {f["parte"] for f in _dt3.fallas(_C10)}, "falla de la página: si después sale bien, desaparece")
 _cz = _dt3.causas_fallas([{"grupo": "delegacion", "nombre": "Mis Retenciones", "texto": f"SinRepresentado: Mis Retenciones: {x} no figura en 'CUIT del retenido'",
                            "cuit": x.replace("-", ""), "parte": "mis_retenciones", "que_hacer": "revisar en ARCA"} for x in ("20-94567671-0", "30-71206588-1")]
                          + [{"grupo": "robot", "nombre": "Sistema Registral", "texto": "ErrorRobot: no apareció 'Impuestos y/o Aportes'", "cuit": "20111111112",
