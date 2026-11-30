@@ -136,6 +136,25 @@ with sync_playwright() as p:
         chk(False, "un CUIT que no está en 'CUIT del retenido' debe frenar")
     except arca.SinRepresentado:
         chk(True, "si el cliente no figura en 'CUIT del retenido', avisa")
+    # 30/11/2026 (Vieceli): con la clave propia el CUIT puede venir con guiones o fijo, sin lista
+    pg.set_content(f"""<table><tr><td>CUIT del retenido :</td><td><select name="c"><option value="x">Seleccione</option><option value="y">20-31164453-0</option></select></td></tr>
+<tr><td>Impuesto retenido :</td><td><input type="text" size="4"><select><option></option><option value="767">767 - SICORE - RETENCIONES Y PERCEPC</option></select></td></tr></table>""")
+    try:
+        rm._formulario(pg, "20311644530", "767", date(2026, 1, 1), date(2026, 6, 30))
+        chk(True, "CUIT con guiones en la lista: lo elige")
+    except arca.SinRepresentado:
+        chk(False, "CUIT con guiones en la lista: lo elige")
+    except Exception:
+        chk(pg.evaluate("document.querySelector('[name=c]').value") == "y", "CUIT con guiones en la lista: lo elige")
+    pg.set_content("""<table><tr><td>CUIT del retenido :</td><td><b>20-31164453-0</b></td></tr>
+<tr><td>Impuesto retenido :</td><td><input type="text" size="4"><select><option></option><option value="767">767 - SICORE - RETENCIONES Y PERCEPC</option></select></td></tr></table>""")
+    try:
+        rm._formulario(pg, "20311644530", "767", date(2026, 1, 1), date(2026, 6, 30))
+        chk(True, "CUIT fijo (sin lista) con la clave propia: sigue")
+    except arca.SinRepresentado:
+        chk(False, "CUIT fijo (sin lista) con la clave propia: sigue")
+    except Exception:
+        chk(True, "CUIT fijo (sin lista) con la clave propia: sigue")
     # 22/11/2026: mensaje real de ARCA cuando no hay movimientos (captura de Gaby)
     pg.set_content("<table><tr><td>- Impositivas</td></tr></table><p>No se han encontrado datos para esta consulta o los "
                    "parámetros ingresados corresponden a retenciones /percepciones con importe en cero</p><button>VOLVER</button>")

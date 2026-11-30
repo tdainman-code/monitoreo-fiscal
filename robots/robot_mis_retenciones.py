@@ -151,16 +151,23 @@ def _formulario(page, cuit: str, impuesto: str, desde: date, hasta: date) -> Non
     """22/11/2026: en ARCA real el formulario quedaba sin consultar. Al elegir el CUIT del retenido la página se
     RECARGA (busca el nombre); lo cargado antes de que termine se pierde. Ahora se espera la recarga, los campos se
     escriben como un usuario (tecla por tecla) y se controla lo cargado antes de CONSULTAR."""
-    sel_cuit = page.locator("select").filter(has=page.locator(f"option[value='{cuit}']"))
-    if not sel_cuit.count():
-        sel_cuit = page.locator("select").filter(has=page.locator("option", has_text=cuit))
-    if not sel_cuit.count():
-        raise arca.SinRepresentado(f"Mis Retenciones: {arca.cuit_fmt(cuit)} no figura en 'CUIT del retenido'")
-    s = sel_cuit.first
-    actual = s.evaluate("x => (x.options[x.selectedIndex] || {}).text || ''")
-    if cuit not in actual.replace("-", ""):
-        op = next((o for o in s.locator("option").all_inner_texts() if cuit in o.replace("-", "")), cuit)
-        _navegando(page, lambda: s.select_option(label=op))
+    # 30/11/2026 (Vieceli German): entrando con la clave propia del cliente (sin representados) ARCA puede mostrar el
+    # CUIT con guiones en la lista, o directamente fijo (texto o campo de solo lectura) y no en una lista. La relación
+    # con Mis Retenciones ya existía: no es falta de delegación.
+    n_sel = page.evaluate("""(c) => { const sl = [...document.querySelectorAll('select')];
+        const i = sl.findIndex(x => [...x.options].some(o => (o.value + ' ' + o.text).replace(/\\D/g, '').includes(c)));
+        if (i < 0) return -1; sl[i].setAttribute('data-robot-cuit', '1'); return i; }""", cuit)
+    if n_sel >= 0:
+        s = page.locator("select[data-robot-cuit='1']").first
+        actual = s.evaluate("x => (x.options[x.selectedIndex] || {}).text || ''")
+        if cuit not in re.sub(r"\D", "", actual):
+            op = next((o for o in s.locator("option").all_inner_texts() if cuit in re.sub(r"\D", "", o)), cuit)
+            _navegando(page, lambda: s.select_option(label=op))
+    else:
+        fijo = page.evaluate("""(c) => [...document.querySelectorAll('input')].some(i => (i.value || '').replace(/\\D/g, '') === c)
+            || (document.body.innerText || '').replace(/[-.]/g, '').includes(c)""", cuit)
+        if not fijo:
+            raise arca.SinRepresentado(f"Mis Retenciones: {arca.cuit_fmt(cuit)} no figura en 'CUIT del retenido'")
     # impuesto: código en la caja chica (como un usuario: escribir y salir del campo) y el selector
     sel_imp = page.locator("select").filter(has=page.locator("option", has_text=re.compile(rf"^\s*{impuesto}\s*-")))
     if not sel_imp.count():
