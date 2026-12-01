@@ -1436,6 +1436,14 @@ _va.marcar(f"{_pj}:ganancias_soc:2026", "gabriel")
 ok(not [x for x in _va.para_avisar([_pj], _dt2.date(2026, 12, 10))["urgentes"] if x["obligacion"] == "ganancias_soc"],
    "vencimientos anuales: marcada presentada, no se escala")
 ok(cl2.get("/vencimientos_anuales").status_code == 200, "vencimientos anuales: pantalla")
+usuarios.guardar_datos_cliente(_pj, {"mes_cierre": "Julio", "regimen_iibb": "Convenio Multilateral"}, "gabriel")
+ok(any(x["obligacion"] == "cm05" and x["fecha"] == "2027-07-15" or x["obligacion"] == "cm05" and x["fecha"] == "2026-07-15"
+       for x in _va.proximos(_pj, _dt2.date(2026, 7, 1), 30)), "vencimientos anuales: CM05 estimado en julio para los de Convenio")
+_va.AGENDA[2026]["precios_transf"] = "2026-08-20"
+ok(not any(x["obligacion"] == "precios_transf" for x in _va.proximos(_pj, _dt2.date(2026, 8, 1), 30)), "precios de transferencia: no importador, no se avisa")
+escribir(f"{D}/{_pj}/sistema_registral/2026-11-29.json", {"aduana": {"operador": "IMPORTADOR/EXPORTADOR"}})
+ok(any(x["obligacion"] == "precios_transf" for x in _va.proximos(_pj, _dt2.date(2026, 8, 1), 30)), "precios de transferencia: importador sí")
+_va.AGENDA[2026]["precios_transf"] = None
 _ha = cl2.get("/alertas").text
 ok('id="b-buscar"' in _ha and ('data-buscar=' in _ha or "No hay alertas urgentes" in _ha), "alertas: buscador predictor arriba")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML

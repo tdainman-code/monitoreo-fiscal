@@ -23,6 +23,10 @@ from . import datos
 
 BASE = os.environ.get("ROBOTS_WEB_DATOS", "/var/lib/robots-web")
 AVISOS_DIAS = (20, 15, 10)
+# Precios de transferencia (Gaby 1/12/2026): solo importadores habituales con ventas anuales de al menos este importe.
+# None = todavía no definido: se muestran todos los importadores con la marca "revisar umbral".
+UMBRAL_VENTAS_PT: float | None = None
+CM05_MES_ESTIMADO = 7          # Gaby: el CM05 vence después de Ganancias de las personas jurídicas, en general en julio
 URGENTE = 5
 
 # Agenda 2026 (Consejo, v10). Ganancias sociedades: día del mes por terminación de CUIT (0-3 / 4-6 / 7-9).
@@ -140,6 +144,10 @@ def proximos(cuit: str, hoy: date | None = None, horizonte: int = 30) -> list[di
             f = date(anio, mv, dias[g]).isoformat()
             if "ganancias_soc" not in fechas and f >= hoy.isoformat():
                 fechas["ganancias_soc"] = (f, f"agenda {anio}")
+        if not ag.get("cm05") and "cm05" not in fechas:          # sin fecha publicada: julio, estimado (Gaby)
+            f = date(anio, CM05_MES_ESTIMADO, 15).isoformat()
+            if f >= hoy.isoformat():
+                fechas["cm05"] = (f, "estimada (en general en julio): confirmar la fecha de la Comisión Arbitral")
         for k in ("bp_acciones", "part_soc", "cm05", "precios_transf", "fideicomisos"):
             v = ag.get(k)
             if not v or k in fechas:
@@ -156,6 +164,12 @@ def proximos(cuit: str, hoy: date | None = None, horizonte: int = 30) -> list[di
     es_fideicomiso = re.search(r"fideicomiso", f"{datos.registral(cuit).get('forma_juridica') or ''} {d.get('forma_juridica') or ''}", re.I)
     if not es_fideicomiso and (fechas.get("fideicomisos") or ("", ""))[1] != "Cuentas Tributarias":
         fechas.pop("fideicomisos", None)
+    if "precios_transf" in fechas:
+        ok_pt, nota_pt = aplica_precios_transf(cuit)
+        if not ok_pt:
+            fechas.pop("precios_transf")
+        elif nota_pt:
+            fechas["precios_transf"] = (fechas["precios_transf"][0], f"{fechas['precios_transf'][1]} · {nota_pt}")
     hechas = _leer("presentadas.json", {}) or {}
     out = []
     for k, (f, fuente) in fechas.items():
@@ -165,6 +179,33 @@ def proximos(cuit: str, hoy: date | None = None, horizonte: int = 30) -> list[di
             out.append({"cuit": cuit, "obligacion": k, "nombre": NOMBRES.get(k, k), "fecha": f, "dias": dd, "fuente": fuente,
                         "presentada": hechas.get(clave), "clave": clave})
     return sorted(out, key=lambda x: x["fecha"])
+
+
+def es_importador(cuit: str) -> bool:
+    """Operador aduanero IMPORTADOR según el Sistema Registral (Registro Aduanero) que baja el robot."""
+    adu = (datos.registral(cuit).get("aduana") or {})
+    return bool(re.search(r"IMPORT", str(adu.get("operador") or ""), re.I))
+
+
+def ventas_anuales(cuit: str) -> float | None:
+    try:
+        from . import analisis
+        meses = analisis.resultado_mensual(cuit)[-12:]
+    except Exception:
+        return None
+    return round(sum(m.get("ventas") or 0 for m in meses), 2) if meses else None
+
+
+def aplica_precios_transf(cuit: str) -> tuple[bool, str]:
+    """(corresponde avisar, nota). Solo importadores habituales y, si hay umbral definido, con ventas desde ese importe."""
+    if not es_importador(cuit):
+        return False, ""
+    if UMBRAL_VENTAS_PT is None:
+        return True, "importador: revisar si supera el umbral de ventas"
+    v = ventas_anuales(cuit)
+    if v is None:
+        return True, "importador: sin ventas leídas para comparar con el umbral"
+    return (v >= UMBRAL_VENTAS_PT), ""
 
 
 def marcar(clave: str, usuario: str, presentada: bool = True) -> None:
