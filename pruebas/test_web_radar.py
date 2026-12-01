@@ -1384,6 +1384,42 @@ ok(cl2.get("/informes/faltas_presentacion?graves=1&enc=ana").status_code == 200,
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)
+# CM05 papeles de trabajo (Gaby 30/11/2026): índices de retenciones / percepciones, sede y control de ventas
+from robots_web import cm05 as _cm  # noqa: E402
+from openpyxl import Workbook as _WbC  # noqa: E402
+_wr = _WbC(); _sr = _wr.active
+_sr.append([None, "CM05 - Resumen Anual del Período Fiscal", None, None, None, None, "N° de CUIT:   ", C])
+_sr.append([None, "x", None, None, None, None, "Razón Social:   ", "PRUEBA SRL"])
+_sr.append([None, "x", None, None, None, None, "Período (Año):   ", 2025])
+_sr.append([None, "Jurisdicción", None, "Coeficiente", "Base Imponible", "Impuesto Liquidado", "Retenciones", "Percepciones", "Saldo"])
+_sr.append([None, 901, "CABA", 0.6, 600.0, 30.0, 75.0, 90.0, 0])
+_sr.append([None, 902, "Buenos Aires", 0.4, 400.0, 20.0, 25.0, 10.0, 0])
+for _j in range(903, 925):
+    _sr.append([None, _j, "x", 0, 0, 0, 0, 0, 0])
+_br = BytesIO(); _wr.save(_br)
+_res = _cm.leer_resumen(_br.getvalue())
+_ix = _cm.indices(_res)
+ok(round(_ix["ventas"]["901"], 4) == 0.75 and round(_ix["compras"]["901"], 4) == 0.9 and round(_ix["base"]["902"], 4) == 0.4,
+   "CM05: índices de ventas (retenciones), compras (percepciones) y base")
+from openpyxl import load_workbook as _lwc  # noqa: E402
+_pb = _lwc(BytesIO(_cm.plantilla_balance("2025")))
+_ws = _pb["Balance"]
+for _r in range(2, _ws.max_row + 1):
+    _ws.cell(_r, 3).value = {"1102": 1000, "2103": 500, "2202": 200, "2225": 40, "2212": 30}.get(str(_ws.cell(_r, 1).value))
+_bb = BytesIO(); _pb.save(_bb)
+_hc = cl2.get(f"/cliente/{C}/cm05").text
+_rc = cl2.post(f"/cliente/{C}/cm05", data={"csrf": token(_hc), "sede": "902", "resumen": (BytesIO(_br.getvalue()), "resumen.xlsx"),
+                                            "balance": (BytesIO(_bb.getvalue()), "balance.xlsx")}, content_type="multipart/form-data")
+_wc = _lw(BytesIO(_rc.data))
+_m = _wc["GASTOS_INGRESOS"]
+_fila = {str(_m.cell(r, 2).value): r for r in range(8, _m.max_row + 1)}
+ok(_rc.status_code == 200 and _m.cell(_fila["1102"], 6).value == 750 and _m.cell(_fila["2103"], 6).value == 450
+   and _m.cell(_fila["2202"], 7).value == 200 and _m.cell(_fila["2202"], 6).value == 0 and _m.cell(_fila["2212"], 5).value == 30,
+   "CM05: ventas por retenciones, compras por percepciones, sueldos a la sede, impuestos no computables")
+ok("OK: coinciden" in str(_wc["Control"]["B6"].value), "CM05: control ventas del balance = base imponible del resumen")
+_rc2 = cl2.post(f"/cliente/{C}/cm05", data={"csrf": token(_hc), "sede": "", "resumen": (BytesIO(_br.getvalue()), "r.xlsx"),
+                                             "balance": (BytesIO(_bb.getvalue()), "b.xlsx")}, content_type="multipart/form-data")
+ok(_rc2.status_code == 302, "CM05: sin jurisdicción sede no arma el papel")
 _ha = cl2.get("/alertas").text
 ok('id="b-buscar"' in _ha and ('data-buscar=' in _ha or "No hay alertas urgentes" in _ha), "alertas: buscador predictor arriba")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML

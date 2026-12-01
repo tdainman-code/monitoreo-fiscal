@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block titulo %}CM05 · {{ c.razon_social or cuit_fmt(c.cuit) }}{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('biblioteca_cliente', cuit=c.cuit) }}">← Biblioteca de {{ c.razon_social or cuit_fmt(c.cuit) }}</a></p>
+<h1>CM05: distribución de ingresos y gastos por jurisdicción</h1>
+<p class="sutil">Papel de trabajo para la DDJJ anual de Convenio Multilateral, con el criterio de Gaby: los <b>ingresos</b> se prorratean con el
+ índice de <b>retenciones</b> del resumen anual, las <b>compras</b> con el de <b>percepciones</b>, y los gastos de estructura (sueldos, cargas,
+ alquileres, servicios) van enteros a la <b>jurisdicción sede</b> si la empresa no tiene locales o plantas en otras. Combustible, viajes y fletes se
+ prorratean con el índice de ventas. Cada renglón se puede cambiar en la planilla del balance. Control: las ventas del balance tienen que dar
+ igual que la base imponible del resumen.</p>
+<form method="post" enctype="multipart/form-data" class="panel" style="padding:14px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+ <label>1. Resumen anual del período fiscal (SIFERE WEB → DDJJ Anuales → Nueva DJ → Resumen anual del Período Fiscal → Generar Resumen Anual)
+  <input type="file" name="resumen" accept=".xls,.xlsx" required></label>
+ <label>2. Planilla del balance con los importes (cuadro de gastos y cuadro de costos) ·
+  <a href="{{ url_for('cm05_cliente', cuit=c.cuit, plantilla=1) }}">bajar la planilla para completar</a>
+  <input type="file" name="balance" accept=".xlsx" required></label>
+ <label>3. Jurisdicción sede (adonde van los gastos de estructura)
+  <select name="sede"><option value="">Elegir…</option>{% for j, n in jur %}<option value="{{ j }}" {{ 'selected' if sede == j }}>{{ j }} {{ n }}</option>{% endfor %}</select></label>
+ <button>Armar el papel de trabajo (Excel)</button>
+</form>
+<p class="sutil">El Excel trae: <b>Control</b> (ventas del balance contra la base imponible), <b>Índices</b> por jurisdicción, <b>Distribución</b> renglón por renglón
+ y la hoja <b>GASTOS_INGRESOS</b> con el modelo de COMARB completo para importar en SIFERE WEB (Determinación del Coeficiente Unificado → Agregar Ingresos y Gastos).
+ Lo revisa y termina el encargado.</p>
+{% endblock %}

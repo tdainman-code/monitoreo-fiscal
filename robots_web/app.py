@@ -1380,6 +1380,48 @@ def biblioteca_general():
                            quienes=sorted(quienes, key=lambda u: nombres.get(u, u).upper()))
 
 
+@app.route("/cliente/<cuit>/cm05", methods=["GET", "POST"])
+@requiere_login
+def cm05_cliente(cuit):
+    """Gaby 30/11/2026: papeles de trabajo del CM05 (distribución de ingresos y gastos por jurisdicción)."""
+    from . import cm05
+    info = _cliente_info(cuit)
+    pcm = datos._leer(datos._ultimo(os.path.join(datos.DATOS, cuit, "padron_cm", "*.json"))) or {}
+    sede = request.values.get("sede") or str(pcm.get("sede") or "")
+    if request.args.get("plantilla"):
+        return send_file(BytesIO(cm05.plantilla_balance(request.args.get("anio", ""))), as_attachment=True,
+                         download_name=f"cm05_balance_{cuit}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    if request.method == "POST":
+        _controlar_csrf()
+        fr, fb = request.files.get("resumen"), request.files.get("balance")
+        try:
+            if not fr or not fr.filename:
+                raise ValueError("Falta el Resumen anual del período fiscal que genera SIFERE WEB")
+            try:
+                res = cm05.leer_resumen(fr.read())
+            except ValueError:
+                raise
+            except Exception:
+                raise ValueError("No pude abrir el resumen. Si es un .xls viejo, abrilo en Excel y guardalo como .xlsx")
+            if res.get("cuit") and res["cuit"] != cuit:
+                raise ValueError(f"El resumen es del CUIT {res['cuit']}, no de este cliente")
+            res["cuit"] = res.get("cuit") or cuit
+            bal = cm05.leer_balance(fb.read()) if fb and fb.filename else []
+            if not bal:
+                raise ValueError("Falta la planilla del balance con los importes (bajala con el botón de abajo y completala)")
+            if sede not in cm05.JUR:
+                raise ValueError("Elegí la jurisdicción sede (adonde van los gastos de estructura)")
+            xl = cm05.generar(res, bal, sede, info.get("razon_social") or "")
+            usuarios.registrar(session["usuario"], "CM05 papeles de trabajo", f"{cuit} {res.get('anio', '')}", _ip())
+            return send_file(BytesIO(xl), as_attachment=True, download_name=f"CM05_{cuit}_{res.get('anio') or 'papeles'}.xlsx",
+                             mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        except ValueError as e:
+            flash(str(e), "error")
+            return redirect(url_for("cm05_cliente", cuit=cuit, sede=sede))
+    return render_template("cm05.html", c=info, sede=sede, jur=[(j, cm05.NOMBRE[j]) for j in cm05.JUR])
+
+
 @app.route("/cliente/<cuit>/biblioteca", methods=["GET", "POST"])
 @requiere_login
 def biblioteca_cliente(cuit):

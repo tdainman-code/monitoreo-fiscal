@@ -3,6 +3,7 @@
 <p><a href="{{ url_for('cliente', cuit=c.cuit) }}">← {{ c.razon_social or cuit_fmt(c.cuit) }}</a> · <a href="{{ url_for('biblioteca_general') }}">Biblioteca de todos los clientes</a></p>
 <h1>Biblioteca de archivos</h1>
 <p class="sutil">Retenciones, percepciones y más · AGIP · ARCA · ARBA · Otros — siempre los 2 últimos meses</p>
+<p><a class="boton gris chico" href="{{ url_for('cm05_cliente', cuit=c.cuit) }}">📑 CM05: papeles de trabajo (ingresos y gastos por jurisdicción)</a></p>
 {% if diag %}<section class="mes-bib"><h2>Diagnóstico por listado</h2>
 <table class="tabla"><thead><tr><th>Listado</th><th>Último intento</th><th>Resultado</th><th>Pasos</th><th></th></tr></thead><tbody>
 {% for d in diag %}<tr><td>{{ d.nombre }}</td><td class="sutil" data-l="Último intento">{{ d.fecha or '—' }}</td>
