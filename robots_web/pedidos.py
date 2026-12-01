@@ -133,6 +133,16 @@ def encolar_escalamiento(lista: list[dict]) -> str:
                                      | {"dias": int(x.get("dias_habiles") or 0)} for x in lista[:300]]})
 
 
+def encolar_aviso_venc_anuales(enc: list[dict], urg: list[dict]) -> str:
+    """Vencimientos anuales (30/11/2026): avisos del día al encargado y, los urgentes, a administradores y supervisor."""
+    if not listo():
+        raise ErrorPedido("Los pedidos todavía no están habilitados en el servidor")
+    campos = ("cuit", "razon_social", "encargado", "nombre", "fecha", "dias")
+    lim = lambda xs: [{k: (x.get(k) if k == "dias" else str(x.get(k) or "")[:120]) for k in campos} for x in xs[:500]]
+    return _escribir({"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": "sistema",
+                      "cuit": "00000000000", "robot": "aviso_venc_anuales", "encargado": lim(enc), "urgentes": lim(urg)})
+
+
 def encolar_reporte_revisiones(asunto: str, cuerpo: str) -> str:
     """Reporte de revisiones diarias (25/11/2026): el robot lo manda a la casilla fija de Tomás."""
     if not listo():

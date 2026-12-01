@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block titulo %}Vencimientos anuales{% endblock %}
+{% block cuerpo %}
+<h1>Vencimientos anuales (personas jurídicas)</h1>
+<p class="sutil">Ganancias sociedades, estados contables, Bienes Personales Acciones y Participaciones, Participaciones societarias y rentas pasivas,
+ CM05 (los de Convenio), precios de transferencia y fideicomisos: lo que vence en los próximos 45 días. La fecha sale de Cuentas Tributarias del
+ cliente o, si no figura, de la agenda del año (por terminación de CUIT y, en Ganancias, por el mes de cierre de la ficha).
+ Avisos por mail al encargado a los 20, 15 y 10 días; con {{ urgente }} días o menos sin marcar presentada, también a administradores y supervisor.</p>
+<form method="get" class="filtros"><label>Encargado <select name="enc" onchange="this.form.submit()"><option value="">Todos</option>
+ {% for u in quienes %}<option value="{{ u }}" {{ 'selected' if enc == u }}>{{ nombres.get(u, u) }}</option>{% endfor %}</select></label></form>
+{% if filas %}<table class="tabla"><thead><tr><th>Vence</th><th>Días</th><th>Cliente</th><th>Obligación</th><th>Encargado</th><th>Fuente</th><th></th></tr></thead><tbody>
+{% for x in filas %}<tr class="{{ 'fila-roja' if x.dias <= urgente and not x.presentada }}">
+ <td>{{ x.fecha|fecha }}</td><td class="num">{{ x.dias }}</td><td><a href="{{ url_for('cliente', cuit=x.cuit) }}">{{ x.razon_social or cuit_fmt(x.cuit) }}</a></td>
+ <td>{{ x.nombre }}</td><td>{{ x.encargado or '—' }}</td><td class="sutil">{{ x.fuente }}</td>
+ <td>{% if x.presentada %}✔ presentada <span class="sutil">({{ x.presentada.por }})</span>
+  <form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="clave" value="{{ x.clave }}">
+  <input type="hidden" name="enc" value="{{ enc }}"><input type="hidden" name="accion" value="desmarcar"><button class="gris chico">deshacer</button></form>
+ {% else %}<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="clave" value="{{ x.clave }}">
+  <input type="hidden" name="enc" value="{{ enc }}"><button class="chico">Marcar presentada</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="sutil">Nada que venza en los próximos 45 días.</p>{% endif %}
+{% endblock %}

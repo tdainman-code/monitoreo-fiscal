@@ -641,6 +641,36 @@ def escalar_borradores(p: dict) -> str:
     return f"OK {n} aviso(s)"
 
 
+def aviso_vencimientos_anuales(p: dict) -> str:
+    """Presentaciones anuales y regímenes de información (Gaby 30/11/2026): 20, 15 y 10 días antes al encargado; con 5
+    días o menos y sin marcar presentada, también a los administradores y al supervisor."""
+    cont = contactos()
+    porenc: dict = {}
+    for x in p.get("encargado") or []:
+        porenc.setdefault(x.get("encargado") or "", []).append(x)
+    n = 0
+    linea = lambda x: f"  · {x.get('razon_social') or x.get('cuit')}: {x.get('nombre')} vence el {x.get('fecha')} ({x.get('dias')} días)"
+    for enc, lista in porenc.items():
+        mail = next((i.get("encargado_email") for i in cont.values() if isinstance(i, dict) and i.get("encargado") == enc
+                     and i.get("encargado_email")), "")
+        if enc and mail:
+            encolar_mail([mail], f"Vencimientos anuales: {len(lista)} en los próximos días",
+                         "Presentaciones anuales y regímenes de información de tus clientes que vencen pronto "
+                         "(cuando estén presentadas, marcalas en el sistema: Más -> Vencimientos anuales):\n\n"
+                         + "\n".join(linea(x) for x in lista), motivo="vencimientos anuales")
+            n += 1
+    urg = p.get("urgentes") or []
+    para = list(dict.fromkeys((cont.get("_admins") or []) + (cont.get("_supervisores") or [])))
+    if urg and para:
+        encolar_mail(para, f"URGENTE: {len(urg)} vencimiento(s) anual(es) en 5 días o menos sin presentar",
+                     "Sin marcar como presentadas en el sistema (Más -> Vencimientos anuales):\n\n"
+                     + "\n".join(linea(x) + f" — encargado {x.get('encargado') or 'sin asignar'}" for x in urg),
+                     motivo="vencimientos anuales urgentes")
+        n += 1
+    enviar_cola()
+    return f"OK {n} aviso(s)"
+
+
 def mail_dfe(p: dict) -> str:
     """Tablero DFE: reenvío de una comunicación al cliente (copia al encargado) o alerta a los administradores."""
     cont = contactos()

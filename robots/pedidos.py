@@ -53,6 +53,7 @@ ROBOTS_PERMITIDOS["vep_deuda"] = "VEP de deuda (conceptos tildados en la web)"
 ROBOTS_PERMITIDOS["vep_ccma"] = "VEP de autónomos / monotributo (CCMA)"
 ROBOTS_PERMITIDOS["mail_cliente"] = "Mail personalizado al cliente (aprobado en la web)"
 ROBOTS_PERMITIDOS["escalar_borradores"] = "Aviso de mails a clientes sin decidir"
+ROBOTS_PERMITIDOS["aviso_venc_anuales"] = "Aviso de vencimientos anuales"
 ROBOTS_PERMITIDOS["vep_iva90"] = "VEP del IVA a 90 días (automático, 10 días antes del vencimiento)"
 MAX_ESTADO = 50
 
@@ -108,6 +109,8 @@ def _valido(p: dict) -> bool:
               and re.fullmatch(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})?", str(p.get("no_antes_de") or "")) is not None)
     if ok and p["robot"] == "escalar_borradores":
         ok = isinstance(p.get("borradores"), list)
+    if ok and p["robot"] == "aviso_venc_anuales":
+        ok = isinstance(p.get("encargado"), list) and isinstance(p.get("urgentes"), list)
     if ok and p["robot"] == "vep_iva90":
         ok = (re.fullmatch(r"\d{6}", str(p.get("periodo", ""))) is not None
               and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(p.get("vencimiento", ""))) is not None
@@ -152,10 +155,11 @@ def _procesar_avisos(lista) -> list:
             except Exception as e:
                 _anotar(p, "error", f"{type(e).__name__}: {e}")
             continue
-        if p["robot"] in ("mail_cliente", "escalar_borradores"):      # 28/11/2026: no entran a ARCA
+        if p["robot"] in ("mail_cliente", "escalar_borradores", "aviso_venc_anuales"):      # 28/11/2026: no entran a ARCA
             os.remove(ruta)
             try:
-                r = avisos.mail_cliente(p) if p["robot"] == "mail_cliente" else avisos.escalar_borradores(p)
+                r = (avisos.mail_cliente(p) if p["robot"] == "mail_cliente" else avisos.aviso_vencimientos_anuales(p)
+                     if p["robot"] == "aviso_venc_anuales" else avisos.escalar_borradores(p))
                 _anotar(p, "terminado" if r.startswith("OK") else "con problemas", r)
             except Exception as e:
                 _anotar(p, "error", f"{type(e).__name__}: {e}")

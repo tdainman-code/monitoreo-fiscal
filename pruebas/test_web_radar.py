@@ -1420,6 +1420,22 @@ ok("OK: coinciden" in str(_wc["Control"]["B6"].value), "CM05: control ventas del
 _rc2 = cl2.post(f"/cliente/{C}/cm05", data={"csrf": token(_hc), "sede": "", "resumen": (BytesIO(_br.getvalue()), "r.xlsx"),
                                              "balance": (BytesIO(_bb.getvalue()), "b.xlsx")}, content_type="multipart/form-data")
 ok(_rc2.status_code == 302, "CM05: sin jurisdicción sede no arma el papel")
+# Vencimientos anuales (Gaby 30/11/2026)
+from robots_web import venc_anuales as _va  # noqa: E402
+_pj = "30711111115"
+usuarios.guardar_datos_cliente(_pj, {"mes_cierre": "Julio"}, "gabriel")
+_px = _va.proximos(_pj, _dt2.date(2026, 12, 1), 30)
+ok(any(x["obligacion"] == "ganancias_soc" and x["fecha"] == "2026-12-15" for x in _px) and any(x["obligacion"] == "eecc" for x in _px),
+   "vencimientos anuales: cierre julio, CUIT terminado en 5 -> Ganancias sociedades y EECC el 15/12/2026 (agenda)")
+ok(_va.proximos("20111111112", _dt2.date(2026, 12, 1)) == [], "vencimientos anuales: solo personas jurídicas")
+_px2 = _va.proximos(_pj, _dt2.date(2026, 6, 1), 30)
+ok(any(x["obligacion"] == "bp_acciones" and x["fecha"] == "2026-06-12" for x in _px2), "vencimientos anuales: BP acciones y participaciones por terminación")
+_av = _va.para_avisar([_pj], _dt2.date(2026, 11, 25))
+ok([x["dias"] for x in _av["encargado"]] == [20, 20], "vencimientos anuales: aviso al encargado a los 20 días")
+_va.marcar(f"{_pj}:ganancias_soc:2026", "gabriel")
+ok(not [x for x in _va.para_avisar([_pj], _dt2.date(2026, 12, 10))["urgentes"] if x["obligacion"] == "ganancias_soc"],
+   "vencimientos anuales: marcada presentada, no se escala")
+ok(cl2.get("/vencimientos_anuales").status_code == 200, "vencimientos anuales: pantalla")
 _ha = cl2.get("/alertas").text
 ok('id="b-buscar"' in _ha and ('data-buscar=' in _ha or "No hay alertas urgentes" in _ha), "alertas: buscador predictor arriba")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML

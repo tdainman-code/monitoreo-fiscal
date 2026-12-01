@@ -2039,12 +2039,49 @@ def _mensajes_del_dia():
             ms.generar(tipo, cuits, hoy)
         except Exception:
             pass
+    try:                                               # vencimientos anuales (30/11/2026): avisos de hoy
+        from . import venc_anuales as va
+        av = va.para_avisar(cuits, hoy)
+        if av["encargado"] or av["urgentes"]:
+            enc = usuarios.encargados()
+            rs = {c["cuit"]: c.get("razon_social") or "" for c in datos.lista_clientes(None)}
+            for x in av["encargado"] + av["urgentes"]:
+                x["encargado"], x["razon_social"] = enc.get(x["cuit"], ""), rs.get(x["cuit"], "")
+            pedidos.encolar_aviso_venc_anuales(av["encargado"], av["urgentes"])
+    except Exception:
+        pass
     atr = ms.atrasados(hoy)
     if atr and hoy.weekday() < 5:
         try:
             pedidos.encolar_escalamiento(atr)
         except Exception:
             pass
+
+
+# ---------------------------------------------------------------- vencimientos anuales (30/11/2026)
+@app.route("/vencimientos_anuales", methods=["GET", "POST"])
+@requiere_login
+def vencimientos_anuales():
+    from . import venc_anuales as va
+    if request.method == "POST":
+        _controlar_csrf()
+        clave = request.form.get("clave", "")
+        if re.fullmatch(r"\d{11}:[a-z_]+:\d{4}", clave) and _puede(clave[:11]):
+            va.marcar(clave, session["usuario"], request.form.get("accion") != "desmarcar")
+            usuarios.registrar(session["usuario"], "vencimiento anual " + request.form.get("accion", "marcar"), clave, _ip())
+        return redirect(url_for("vencimientos_anuales", enc=request.form.get("enc", "")))
+    enc_f = request.args.get("enc", "")
+    enc = usuarios.encargados()
+    nombres = {u[0]: (u[1] or u[0]) for u in usuarios.listar()}
+    filas = []
+    for c in datos.lista_clientes(_solo()):
+        if enc_f and enc.get(c["cuit"], "") != enc_f:
+            continue
+        for x in va.proximos(c["cuit"], horizonte=45):
+            filas.append({**x, "razon_social": c.get("razon_social") or "", "encargado": nombres.get(enc.get(c["cuit"], ""), "")})
+    filas.sort(key=lambda x: (x["fecha"], x["razon_social"]))
+    return render_template("vencimientos_anuales.html", filas=filas, enc=enc_f, nombres=nombres,
+                           quienes=sorted(set(enc.values()) - {""}), urgente=va.URGENTE)
 
 
 # ---------------------------------------------------------------- avisos de cuotas impagas (17/11/2026)
