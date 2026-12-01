@@ -443,6 +443,27 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
             estado["_pagos"] = leer_pagos(page, cuit, _jurisdicciones_cliente(cuit), http_comarb)
         except Exception as e:
             estado["_pagos"] = f"ERROR {type(e).__name__}: {str(e).splitlines()[0][:150]}"
+        try:                                       # SIRCREB / SIRCUPA para la Biblioteca (Gaby 30/11/2026)
+            from . import robot_sircreb
+
+            def ir(url):
+                try:
+                    page.goto(url, wait_until="domcontentloaded", timeout=60_000)
+                except Exception:
+                    if not page.url.startswith(("chrome-error", "http://")) and not http_comarb:
+                        raise
+                arca.pausa(1.0, 2.0)
+                _pasar_a_https(page, http_comarb)
+            estado["_sircreb"] = robot_sircreb.leer(page, cuit, ir)
+        except Exception as e:
+            estado["_sircreb"] = f"ERROR {type(e).__name__}: {str(e).splitlines()[0][:150]}"
+            try:
+                from . import biblioteca_archivos as _bib
+                caps = arca.capturar(page.context, os.path.join(DATOS, cuit, "capturas"), "sircreb")
+                _bib.guardar_diagnostico(cuit, "sircreb", {"estado": "error", "pasos": [], "error": estado["_sircreb"][:300],
+                                                          "captura": os.path.basename(caps[-1]) if caps else ""})
+            except Exception:
+                pass
         page.close()
         return dict(estado)
     return fn

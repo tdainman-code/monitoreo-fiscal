@@ -39,9 +39,9 @@ FUENTES = [
     ("arca_piva", "ARCA", "Portal IVA: retenciones y percepciones precargadas", False, "IVA (control cruzado)"),
     ("arba", "ARBA", "Retenciones y percepciones sufridas", True, "IIBB PBA (902)"),
     ("agip", "AGIP", "Retenciones, percepciones y bancarias sufridas", True, "IIBB CABA (901)"),
-    ("sircreb", "COMARB", "SIRCREB (acreditaciones bancarias)", False, "IIBB"),
+    ("sircreb", "COMARB", "SIRCREB / SIRCUPA (recaudaciones bancarias y cuentas de pago) · TXT para SIFERE", True, "IIBB"),
     ("sirtac", "COMARB", "SIRTAC (tarjetas)", False, "IIBB"),
-    ("sircupa", "COMARB", "SIRCUPA (cuentas de pago)", False, "IIBB"),
+    ("sircupa", "COMARB", "SIRCUPA (cuentas de pago): viene junto con SIRCREB", False, "IIBB"),
     ("sircar", "COMARB", "SIRCAR (agentes de jurisdicciones adheridas)", False, "IIBB CM"),
     ("sirpei", "COMARB", "SIRPEI (percepciones en importaciones)", False, "IIBB importadores"),
 ]
