@@ -6,7 +6,10 @@ Cómo lo hace Gaby (Piña Colada Outfit SRL 2024, hoja 1 de su planilla):
       · base imponible / total;
       · "Prorrateo ventas"  = retenciones de la jurisdicción / total de retenciones;
       · "Prorrateo compras" = percepciones de la jurisdicción / total de percepciones;
-  - los ingresos se prorratean con el índice de ventas y las compras con el de compras;
+  - los ingresos se prorratean con el índice de ventas;
+  - las COMPRAS van siempre entre 901 y 902 (en general compran en Capital o Buenos Aires), salvo un cliente del
+    interior; los índices de percepciones se usan para los gastos que pueden hacerse en provincias (fletes,
+    hospedaje, combustible: Gaby 30/11/2026);
   - los gastos de estructura (sueldos, cargas, alquileres, servicios...) NO se prorratean si la empresa no tiene
     locales o plantas en otras jurisdicciones: van a la jurisdicción donde está (la sede). Solo se prorratean los
     que tienen lógica (combustible, viajes y estadías, fletes...);
@@ -32,7 +35,9 @@ NOMBRE = {"901": "CABA", "902": "Buenos Aires", "903": "Catamarca", "904": "Cór
 MODELO = os.path.join(os.path.dirname(__file__), "plantillas", "cm05_modelo_gastos_ingresos.xlsx")
 
 # Renglones del modelo de COMARB que se cargan (los demás son subtotales con fórmula) y criterio por defecto.
-# Criterios: "ventas" (índice de retenciones), "compras" (índice de percepciones), "base" (índice de base imponible),
+# Criterios: "ventas" (índice de retenciones), "compras" (solo 901 y 902, en la proporción de sus percepciones),
+# "percepciones" (índice de percepciones de todas las jurisdicciones: fletes, hospedaje, combustible; y las compras de
+# un cliente del interior), "base" (índice de base imponible),
 # "sede" (todo a la jurisdicción sede), "no computable" (columna NO COMPUTABLE) o un código de jurisdicción (901...).
 RENGLONES = [
     ("1101", "Ventas Mayoristas", "ventas"), ("1102", "Ventas Minoristas", "ventas"),
@@ -49,11 +54,11 @@ RENGLONES = [
     ("2209", "Comisiones", "ventas"), ("2210", "Servicios Públicos (Luz,Gas,Telefono,etc)", "sede"),
     ("2211", "Publicidad y propaganda", "no computable"), ("2212", "Impuestos, tasas y contribuciones", "no computable"),
     ("2213", "Gastos de papelería y material de oficina", "sede"), ("2214", "Alquileres", "sede"),
-    ("2215", "Seguros", "sede"), ("2216", "Transportes y fletes", "ventas"), ("2217", "Regalías", "sede"),
+    ("2215", "Seguros", "sede"), ("2216", "Transportes y fletes", "percepciones"), ("2217", "Regalías", "sede"),
     ("2218", "Reparaciones y mantenimientos", "sede"), ("2219", "Deudores incobrables", "no computable"),
     ("2220", "Amortizaciones Bienes de uso", "sede"), ("2221", "Amortizaciones Intagibles", "sede"),
     ("2222", "Gastos Bancarios", "sede"), ("2223", "Intereses por operaciones financieras", "no computable"),
-    ("2224", "Otros interes", "no computable"), ("2225", "Viajes y estadías", "ventas"), ("2226", "Otros gastos", "sede"),
+    ("2224", "Otros interes", "no computable"), ("2225", "Viajes y estadías", "percepciones"), ("2226", "Otros gastos", "sede"),
 ]
 CODIGOS = {c for c, _, _ in RENGLONES}
 VENTAS = {"1101", "1102", "1103", "1104", "1105", "1106"}
@@ -115,7 +120,7 @@ def indices(res: dict) -> dict:
     se usa la base imponible, y se avisa."""
     j = res["jurisdicciones"]
     out, avisos = {}, []
-    for k, campo in (("base", "base"), ("ventas", "retenciones"), ("compras", "percepciones")):
+    for k, campo in (("base", "base"), ("ventas", "retenciones"), ("percepciones", "percepciones")):
         tot = sum(max(v[campo], 0.0) for v in j.values())
         if tot <= 0:
             if k != "base":
@@ -123,6 +128,18 @@ def indices(res: dict) -> dict:
             tot = sum(max(v["base"], 0.0) for v in j.values())
             campo = "base"
         out[k] = {c: (max(v[campo], 0.0) / tot if tot else 0.0) for c, v in j.items()}
+    # compras: solo Capital y Buenos Aires, en la proporción de sus percepciones (si no hay, de su base imponible)
+    for campo in ("percepciones", "base"):
+        a, b = (max((j.get(x) or {}).get(campo, 0.0), 0.0) for x in ("901", "902"))
+        if a + b > 0:
+            out["compras"] = {c: 0.0 for c in j}
+            out["compras"].update({"901": a / (a + b), "902": b / (a + b)})
+            if campo == "base":
+                avisos.append("no hay percepciones en 901/902: las compras se reparten entre CABA y Buenos Aires por la base imponible")
+            break
+    else:
+        out["compras"] = {c: (1.0 if c == "901" else 0.0) for c in j}
+        avisos.append("sin datos de 901/902: las compras van enteras a CABA (revisar)")
     out["avisos"] = avisos
     return out
 
@@ -141,14 +158,16 @@ def plantilla_balance(anio: str = "") -> bytes:
         c.fill = PatternFill("solid", fgColor="1F4E78")
     for cod, nom, crit in RENGLONES:
         ws.append([cod, nom, None, crit, ""])
-    dv = DataValidation(type="list", formula1='"ventas,compras,base,sede,no computable"', allow_blank=True)
+    dv = DataValidation(type="list", formula1='"ventas,compras,percepciones,base,sede,no computable"', allow_blank=True)
     ws.add_data_validation(dv)
     dv.add(f"D2:D{ws.max_row}")
     for col, w in zip("ABCDE", (12, 46, 20, 16, 50)):
         ws.column_dimensions[col].width = w
     ay = wb.create_sheet("Cómo se usa")
     for l in ["Completá el importe de cada renglón con el balance" + (f" {anio}" if anio else "") + " (cuadro de gastos y cuadro de costos).",
-              "Criterio: ventas = índice de retenciones · compras = índice de percepciones · base = índice de base imponible ·",
+              "Criterio: ventas = índice de retenciones · compras = entre CABA (901) y Buenos Aires (902) en la proporción de sus percepciones ·",
+              "percepciones = índice de percepciones de todas las jurisdicciones (fletes, hospedaje, combustible; y las compras de un cliente del interior) ·",
+              "base = índice de base imponible ·",
               "sede = todo a la jurisdicción sede (gastos de estructura si no hay locales/plantas en otras jurisdicciones) ·",
               "no computable = columna NO COMPUTABLE · o un código de jurisdicción (ej. 902) para cargarlo entero ahí.",
               "Si la empresa tiene un local o planta en otra jurisdicción, poné el código de esa jurisdicción en los gastos de ese lugar,",
@@ -184,7 +203,7 @@ def distribuir(res: dict, balance: list[dict], sede: str) -> dict:
         c = b["criterio"]
         reparto = {j: 0.0 for j in JUR}
         nc = 0.0
-        if c in ("ventas", "compras", "base"):
+        if c in ("ventas", "compras", "percepciones", "base"):
             for j, p in idx[c].items():
                 reparto[j] = round(b["importe"] * p, 2)
             dif = round(b["importe"] - sum(reparto.values()), 2)       # redondeo: a la jurisdicción con más peso
@@ -263,19 +282,19 @@ def generar(res: dict, balance: list[dict], sede: str, razon_social: str = "") -
 
     ix = wb.create_sheet("Índices", 1)
     ix.append(["Jurisdicción", "Nombre", "Base imponible", "Retenciones", "Percepciones", "Índice base", "Índice ventas (retenciones)",
-               "Índice compras (percepciones)"])
+               "Índice gastos en provincias (percepciones)", "Compras (solo 901 / 902)"])
     for c in ix[1]:
         c.font, c.fill = bold_w, azul
     for j in JUR:
         v = res["jurisdicciones"].get(j) or {"base": 0, "retenciones": 0, "percepciones": 0}
         ix.append([int(j), NOMBRE[j], v["base"], v["retenciones"], v["percepciones"], d["indices"]["base"].get(j, 0),
-                   d["indices"]["ventas"].get(j, 0), d["indices"]["compras"].get(j, 0)])
+                   d["indices"]["ventas"].get(j, 0), d["indices"]["percepciones"].get(j, 0), d["indices"]["compras"].get(j, 0)])
     for r in range(2, ix.max_row + 1):
-        for c in (6, 7, 8):
+        for c in (6, 7, 8, 9):
             ix.cell(r, c).number_format = "0.00%"
         for c in (3, 4, 5):
             ix.cell(r, c).number_format = "#,##0.00"
-    for col, w in zip("ABCDEFGH", (12, 22, 18, 16, 16, 12, 24, 26)):
+    for col, w in zip("ABCDEFGHI", (12, 22, 18, 16, 16, 12, 24, 30, 22)):
         ix.column_dimensions[col].width = w
 
     ds = wb.create_sheet("Distribución", 2)

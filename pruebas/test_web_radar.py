@@ -1399,8 +1399,8 @@ for _j in range(903, 925):
 _br = BytesIO(); _wr.save(_br)
 _res = _cm.leer_resumen(_br.getvalue())
 _ix = _cm.indices(_res)
-ok(round(_ix["ventas"]["901"], 4) == 0.75 and round(_ix["compras"]["901"], 4) == 0.9 and round(_ix["base"]["902"], 4) == 0.4,
-   "CM05: índices de ventas (retenciones), compras (percepciones) y base")
+ok(round(_ix["ventas"]["901"], 4) == 0.75 and round(_ix["compras"]["901"], 4) == 0.9 and round(_ix["base"]["902"], 4) == 0.4
+   and round(_ix["percepciones"]["902"], 4) == 0.1, "CM05: índices de ventas (retenciones), compras (901/902), percepciones y base")
 from openpyxl import load_workbook as _lwc  # noqa: E402
 _pb = _lwc(BytesIO(_cm.plantilla_balance("2025")))
 _ws = _pb["Balance"]
