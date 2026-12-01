@@ -1203,6 +1203,13 @@ def que_hacer(msg: str) -> str:
         return "la clave no anda: cargar la nueva en 🔐 Claves"
     if re.search(r"ya se hab[ií]a abierto en esta sesi[oó]n", m, re.I):
         return "falla de la página del organismo: se reintenta en la corrida siguiente; si se repite, avisar"
+    m_otro = re.search(r"la clave entra como (\d{2}-?\d{8}-?\d)", m)
+    if m_otro or re.search(r"no est[aá] entre los CUIT del apoderado", m, re.I):
+        # 01/12/2026 (Gaby, Accesorios Buenos Aires): la ficha tiene el CUIT de la persona (20-…) y el servicio entra a la
+        # empresa que esa persona maneja (30-…), que SÍ tiene el servicio delegado. No es falta de delegación: es la ficha.
+        otro = f" ({m_otro[1]})" if m_otro else ""
+        return (f"revisar el CUIT de la ficha: el servicio muestra otra empresa{otro} y no este CUIT. Si el cliente es la "
+                "empresa, corregir el CUIT; si es la persona y no tiene empleados ni ese trámite, no corresponde")
     if re.search(r"SinRepresentado|no (est[aá]|figura) entre|representad|delegad|apoderad", m, re.I):
         return "revisar en ARCA que el estudio tenga la representación / el servicio delegado de este cliente"
     if re.search(r"RequiereIntervencion|no est[aá] habilitado|habilitar", m, re.I):
@@ -1265,7 +1272,14 @@ def fallas(cuit: str) -> list[dict]:
                 estado[k] = None
                 veces[k] = 0
         for k, v in err.items():
-            estado[k] = (f, str(v))
+            v = str(v)
+            # 01/12/2026 (Gaby: "agarro un par y el servicio SÍ está delegado"): corridas viejas dijeron "'cuentas_tributarias'
+            # no está habilitado" en Compensaciones / pagos / deuda histórica aunque Cuentas Tributarias se abrió bien en la
+            # MISMA corrida. Eso es la página, no falta de delegación.
+            if re.search(r"'cuentas_tributarias' no est[aá] habilitado", v) and "cuentas_tributarias" not in err \
+                    and k != "cuentas_tributarias":
+                v = "Mis servicios no mostró el botón de 'cuentas_tributarias' (ya se había abierto en esta sesión): falla de la página"
+            estado[k] = (f, v)
             veces[k] = veces.get(k, 0) + 1
         if d.get("arba") == "sin CIT cargada":
             estado["arba"] = (f, "sin CIT cargada")
@@ -1344,6 +1358,10 @@ def fallas(cuit: str) -> list[dict]:
             if n < 2:                                   # todavía no se reintentó (o al reintentar salió): no se informa
                 continue
             qh = f"falló en {n} corridas seguidas (también al reintentar): avisar para buscar otra forma de entrar"
+        elif grupo_falla({"que_hacer": qh}) == "delegacion" and n < 2:
+            # 01/12/2026 (Gaby): varias "faltas de delegación" eran falsas (el servicio estaba delegado). Se informa solo si
+            # falló igual en dos corridas seguidas; una sola vez puede ser la página de ARCA.
+            continue
         out.append({"parte": k, "nombre": NOMBRE_PARTE.get(k, k), "boton": boton, "fecha": v[0], "veces": n,
                     "texto": corto[:300], "que_hacer": qh, "captura": cap})
     return sorted(out, key=lambda x: x["nombre"])
@@ -1373,6 +1391,7 @@ GRUPOS_FALLA = [
     ("sin_clave", "Sin clave de AGIP o ARBA cargada"),
     ("clave", "Clave que no anda"),
     ("delegacion", "Falta delegación o servicio en ARCA"),
+    ("ficha", "Revisar el CUIT de la ficha"),
     ("pagina", "Falla de la página que siguió al reintentar"),
     ("robot", "Para revisar el robot"),
 ]
@@ -1384,6 +1403,8 @@ def grupo_falla(f: dict) -> str:
         return "sin_clave"
     if q.startswith("la clave no anda"):
         return "clave"
+    if q.startswith("revisar el CUIT de la ficha"):
+        return "ficha"
     if q.startswith(("revisar en ARCA", "habilitar el servicio")):
         return "delegacion"
     if q.startswith(("falla de la página", "ARCA pidió captcha", "falló en ")):
@@ -1394,6 +1415,7 @@ def grupo_falla(f: dict) -> str:
 QUIEN_GRUPO = {"sin_clave": "operadores: cargar la clave (o marcar No corresponde)",
                "clave": "operadores: pedir la clave nueva al cliente y cargarla",
                "delegacion": "operadores: delegar el servicio al estudio en ARCA (Administrador de Relaciones)",
+               "ficha": "operadores: ver si el cliente es la persona o la empresa y corregir el CUIT en la ficha",
                "pagina": "Claude: falló también al reintentar; avisar para buscar otra forma de entrar",
                "robot": "Claude: mandar la pantalla (ver pantalla) para enseñarle al robot"}
 

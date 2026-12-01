@@ -500,8 +500,9 @@ _r = cl.post(f"/cliente/{C2}/pedir", data={"csrf": token(_b.text), "robot": "pla
 ok(_r.status_code == 302 and _r.headers["Location"].endswith(f"/cliente/{C2}/biblioteca"), "después de pedir vuelve a la biblioteca")
 # fallas de la última corrida: en el botón de la ficha y en Más -> Robots (22/11/2026)
 escribir(f"{D}/{C2}/corrida_todo_2026-11-15_completo.json", {"fecha": "2026-11-15", "modo": "completo",
-         "errores": {"sifere": "TimeoutError: Locator.click: Timeout 45000ms exceeded", "mis_comprobantes": "ErrorRobot: x"},
-         "libro_iva": {"2026-10": "OK"}, "arba": "sin CIT cargada", "agip": "sin Clave Ciudad cargada"})
+         "errores": {"sifere": "TimeoutError: Locator.click: Timeout 45000ms exceeded", "mis_comprobantes": "ErrorRobot: x",
+                     "libro_iva": "SinRepresentado: Libro IVA: 30-71746863-1 no está entre los representados"},
+         "arba": "sin CIT cargada", "agip": "sin Clave Ciudad cargada"})
 escribir(f"{D}/{C2}/corrida_todo_2026-11-22_completo.json", {"fecha": "2026-11-22", "modo": "completo",
          "errores": {"libro_iva": "SinRepresentado: Libro IVA: 30-71746863-1 no está entre los representados"},
          "mis_comprobantes": {"2026-10": "OK"}, "sifere": {"2026-10": "OK"}, "arba": "sin CIT cargada", "agip": "sin Clave Ciudad cargada"})
@@ -1370,6 +1371,23 @@ ok("dfe" in _f10 and _f10["dfe"]["veces"] == 2 and "2 corridas seguidas" in _f10
    "falla de la página: si al reintentar sigue fallando, se informa para buscar otra forma")
 escribir(f"{D}/{_C10}/corrida_todo_2026-11-30_diaria.json", {"fecha": "2026-11-30", "modo": "diaria", "dfe": {"ok": 1}, "errores": {}})
 ok("dfe" not in {f["parte"] for f in _dt3.fallas(_C10)}, "falla de la página: si después sale bien, desaparece")
+# 01/12/2026 (Gaby): falta de delegación solo si se repite; Cuentas Tributarias "no habilitado" con CT abierta = página;
+# "la clave entra como 30-…" = revisar el CUIT de la ficha
+_C11 = "20999999993"
+_ct = "RequiereIntervencion: El servicio 'cuentas_tributarias' no está habilitado para este contribuyente"
+escribir(f"{D}/{_C11}/corrida_todo_2026-11-28_diaria.json", {"fecha": "2026-11-28", "modo": "diaria", "f931": {"ok": 1},
+         "errores": {"mis_retenciones": "SinRepresentado: Mis Retenciones: 20-99999999-3 no figura en 'CUIT del retenido'",
+                     "saldos_compensables": _ct}})
+_f11 = {f["parte"]: f for f in _dt3.fallas(_C11)}
+ok("mis_retenciones" not in _f11 and "saldos_compensables" not in _f11, "delegación: una sola vez no se informa")
+escribir(f"{D}/{_C11}/corrida_todo_2026-11-29_completo.json", {"fecha": "2026-11-29", "modo": "completo",
+         "errores": {"mis_retenciones": "SinRepresentado: Mis Retenciones: 20-99999999-3 no figura en 'CUIT del retenido'",
+                     "saldos_compensables": _ct,
+                     "f931": "SinRepresentado: Declaración en línea: la clave entra como 30-71111111-2 y 20-99999999-3 no figura"}})
+_f11 = {f["parte"]: f for f in _dt3.fallas(_C11)}
+ok(_dt3.grupo_falla(_f11["mis_retenciones"]) == "delegacion" and _dt3.grupo_falla(_f11["saldos_compensables"]) == "pagina"
+   and _dt3.grupo_falla({"que_hacer": _dt3.que_hacer(_f11["f931"]["texto"])}) == "ficha" and "30-71111111-2" in _dt3.que_hacer(_f11["f931"]["texto"]),
+   "delegación: repetida se informa; CT abierta en la misma corrida = página; otra empresa = revisar CUIT de la ficha")
 _cz = _dt3.causas_fallas([{"grupo": "delegacion", "nombre": "Mis Retenciones", "texto": f"SinRepresentado: Mis Retenciones: {x} no figura en 'CUIT del retenido'",
                            "cuit": x.replace("-", ""), "parte": "mis_retenciones", "que_hacer": "revisar en ARCA"} for x in ("20-94567671-0", "30-71206588-1")]
                          + [{"grupo": "robot", "nombre": "Sistema Registral", "texto": "ErrorRobot: no apareció 'Impuestos y/o Aportes'", "cuit": "20111111112",
