@@ -149,6 +149,49 @@ def ingresar():
     return render_template("ingresar.html")
 
 
+@app.route("/olvide-clave", methods=["GET", "POST"])
+def olvide_clave():
+    """1/12/2026: solo para administradores. Manda al mail del usuario un link que vale 30 minutos y una sola vez."""
+    if request.method == "POST":
+        _controlar_csrf()
+        u = request.form.get("usuario", "")[:30]
+        r = usuarios.pedir_reset(u)
+        if r:
+            mail, token = r
+            link = "https://" + request.host + url_for("clave_nueva", token=token)   # la web siempre va por https (Caddy)
+            try:
+                pedidos.encolar_reset_clave(mail, link)
+                usuarios.registrar(u.strip().lower(), "pidió link para cambiar la clave", "", _ip())
+            except Exception:
+                pass
+        else:
+            usuarios.registrar(u.strip().lower(), "pedido de clave rechazado", "", _ip())
+        flash("Si el usuario es administrador y tiene mail cargado, en unos minutos le llega un link para poner una clave "
+              "nueva (vale 30 minutos). Si no llega, pedile a otro administrador que te la cambie.", "ok")
+        return redirect(url_for("ingresar"))
+    return render_template("olvide_clave.html")
+
+
+@app.route("/clave-nueva/<token>", methods=["GET", "POST"])
+def clave_nueva(token):
+    if not usuarios.usuario_de_reset(token):
+        flash("El link venció o ya se usó. Pedí uno nuevo.", "error")
+        return redirect(url_for("olvide_clave"))
+    if request.method == "POST":
+        _controlar_csrf()
+        if request.form.get("nueva") != request.form.get("repetir"):
+            flash("Las contraseñas no coinciden", "error")
+        else:
+            u, err = usuarios.usar_reset(token, request.form.get("nueva", ""))
+            if err:
+                flash(err, "error")
+            else:
+                usuarios.registrar(u, "cambió la clave con el link del mail", "", _ip())
+                flash("Clave cambiada. Ya podés ingresar.", "ok")
+                return redirect(url_for("ingresar"))
+    return render_template("clave_nueva.html", minimo=usuarios.MIN_LARGO)
+
+
 @app.route("/salir")
 def salir():
     if "usuario" in session:

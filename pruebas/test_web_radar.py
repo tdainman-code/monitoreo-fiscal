@@ -1444,6 +1444,22 @@ ok(not any(x["obligacion"] == "precios_transf" for x in _va.proximos(_pj, _dt2.d
 escribir(f"{D}/{_pj}/sistema_registral/2026-11-29.json", {"aduana": {"operador": "IMPORTADOR/EXPORTADOR"}})
 ok(any(x["obligacion"] == "precios_transf" for x in _va.proximos(_pj, _dt2.date(2026, 8, 1), 30)), "precios de transferencia: importador sí")
 _va.AGENDA[2026]["precios_transf"] = None
+# ¿Olvidaste tu clave? (solo administradores, 1/12/2026)
+ok(usuarios.pedir_reset("ana") is None, "olvidé mi clave: un usuario que no es admin no recibe link")
+usuarios.poner_email("gabriel", "gaby@estudio.com")
+_rr = usuarios.pedir_reset("Gabriel ")
+ok(_rr and _rr[0] == "gaby@estudio.com" and len(_rr[1]) > 30, "olvidé mi clave: admin con mail recibe link")
+_cn = app.test_client()
+_hl = _cn.get("/ingresar").text
+ok("¿Olvidaste tu clave?" in _hl, "olvidé mi clave: link en la pantalla de ingreso")
+_ho = _cn.get("/olvide-clave").text
+_ro = _cn.post("/olvide-clave", data={"csrf": token(_ho), "usuario": "gabriel"})
+ok(_ro.status_code == 302, "olvidé mi clave: el pedido vuelve al ingreso (mismo mensaje exista o no)")
+_hn = _cn.get(f"/clave-nueva/{_rr[1]}").text
+_cn.post(f"/clave-nueva/{_rr[1]}", data={"csrf": token(_hn), "nueva": "ClaveNueva2026!", "repetir": "ClaveNueva2026!"})
+ok(usuarios.verificar("gabriel", "ClaveNueva2026!")[0] is not None, "olvidé mi clave: con el link se pone la clave nueva")
+ok(usuarios.usuario_de_reset(_rr[1]) is None, "olvidé mi clave: el link sirve una sola vez")
+usuarios.cambiar_clave("gabriel", "claveadmin123")
 _ha = cl2.get("/alertas").text
 ok('id="b-buscar"' in _ha and ('data-buscar=' in _ha or "No hay alertas urgentes" in _ha), "alertas: buscador predictor arriba")
 if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: guarda las pantallas en HTML

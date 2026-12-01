@@ -7,5 +7,6 @@
   <label>Usuario<input name="usuario" autocomplete="username" autocapitalize="none" required autofocus></label>
   <label>Contraseña<input name="clave" type="password" autocomplete="current-password" required></label>
   <button>Ingresar</button>
+  <p class="sutil" style="text-align:center;margin-top:10px"><a href="{{ url_for('olvide_clave') }}">¿Olvidaste tu clave? (administradores)</a></p>
 </form>
 {% endblock %}

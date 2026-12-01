@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block titulo %}¿Olvidaste tu clave?{% endblock %}
+{% block cuerpo %}
+<form class="tarjeta login" method="post">
+  <h1>¿Olvidaste tu clave?</h1>
+  <p class="sutil">Solo para administradores: te mandamos al mail cargado en tu usuario un link para poner una clave nueva (vale 30 minutos).
+   Los demás usuarios le piden a un administrador que se la cambie (Más → Usuarios).</p>
+  <input type="hidden" name="csrf" value="{{ csrf() }}">
+  <label>Usuario<input name="usuario" autocomplete="username" autocapitalize="none" required autofocus></label>
+  <button>Mandarme el link</button>
+  <p><a href="{{ url_for('ingresar') }}">← Volver</a></p>
+</form>
+{% endblock %}

@@ -641,6 +641,18 @@ def escalar_borradores(p: dict) -> str:
     return f"OK {n} aviso(s)"
 
 
+def reset_clave(p: dict) -> str:
+    """Link para poner una clave nueva en la web (1/12/2026). Solo a mails de administradores (los publica la web)."""
+    cont = contactos()
+    if p.get("para") not in (cont.get("_admins") or []):
+        return "rechazado: el mail no es de un administrador"
+    encolar_mail([p["para"]], "Monitoreo fiscal: link para poner una clave nueva",
+                 "Pediste cambiar la clave del Monitoreo fiscal. Entrá a este link (vale 30 minutos y una sola vez):\n\n"
+                 f"{p['link']}\n\nSi no lo pediste vos, ignorá este mail y avisale a Tomás.", motivo="cambio de clave")
+    enviar_cola()
+    return "OK enviado"
+
+
 def aviso_vencimientos_anuales(p: dict) -> str:
     """Presentaciones anuales y regímenes de información (Gaby 30/11/2026): 20, 15 y 10 días antes al encargado; con 5
     días o menos y sin marcar presentada, también a los administradores y al supervisor."""

@@ -109,6 +109,69 @@ def cambiar_clave(usuario: str, nueva: str) -> str:
     return ""
 
 
+# ---------------------------------------------------------------- "¿Olvidaste tu clave?" (solo administradores, 1/12/2026)
+RESET_MIN = 30                 # el link vale 30 minutos y una sola vez
+RESET_POR_HORA = 3
+
+
+def _tabla_reset(con) -> None:
+    con.execute("CREATE TABLE IF NOT EXISTS reset_clave (token_hash TEXT PRIMARY KEY, usuario TEXT, creado TEXT, vence TEXT, usado INTEGER DEFAULT 0)")
+
+
+def pedir_reset(usuario: str) -> tuple[str, str] | None:
+    """(mail, token) si el usuario es administrador activo con mail cargado; None si no (sin decir por qué)."""
+    import hashlib
+    import secrets
+    con = conectar()
+    _tabla_reset(con)
+    f = con.execute("SELECT usuario, email FROM usuarios WHERE usuario=? AND activo=1 AND rol='admin'",
+                    ((usuario or "").strip().lower(),)).fetchone()
+    if not f or not EMAIL_RE.match(f[1] or ""):
+        con.close()
+        return None
+    hace_1h = (dt.datetime.now() - dt.timedelta(hours=1)).isoformat(timespec="seconds")
+    n = con.execute("SELECT COUNT(*) FROM reset_clave WHERE usuario=? AND creado>=?", (f[0], hace_1h)).fetchone()[0]
+    if n >= RESET_POR_HORA:
+        con.close()
+        return None
+    token = secrets.token_urlsafe(32)
+    vence = (dt.datetime.now() + dt.timedelta(minutes=RESET_MIN)).isoformat(timespec="seconds")
+    with con:
+        con.execute("INSERT INTO reset_clave (token_hash, usuario, creado, vence) VALUES (?,?,?,?)",
+                    (hashlib.sha256(token.encode()).hexdigest(), f[0], ahora(), vence))
+    con.close()
+    return f[1], token
+
+
+def usuario_de_reset(token: str) -> str | None:
+    import hashlib
+    con = conectar()
+    _tabla_reset(con)
+    f = con.execute("SELECT usuario, vence, usado FROM reset_clave WHERE token_hash=?",
+                    (hashlib.sha256((token or "").encode()).hexdigest(),)).fetchone()
+    con.close()
+    if not f or f[2] or f[1] < ahora():
+        return None
+    return f[0]
+
+
+def usar_reset(token: str, nueva: str) -> tuple[str | None, str]:
+    """(usuario, error). Cambia la clave, marca el link como usado y desbloquea el usuario."""
+    import hashlib
+    u = usuario_de_reset(token)
+    if not u:
+        return None, "El link venció o ya se usó. Pedí uno nuevo."
+    err = cambiar_clave(u, nueva)
+    if err:
+        return None, err
+    con = conectar()
+    with con:
+        con.execute("UPDATE reset_clave SET usado=1 WHERE token_hash=?", (hashlib.sha256(token.encode()).hexdigest(),))
+        con.execute("UPDATE usuarios SET fallos=0, bloqueado_hasta=NULL WHERE usuario=?", (u,))
+    con.close()
+    return u, ""
+
+
 USUARIO_RE = re.compile(r"^[a-z0-9._-]{2,30}$")
 
 

@@ -143,6 +143,14 @@ def encolar_aviso_venc_anuales(enc: list[dict], urg: list[dict]) -> str:
                       "cuit": "00000000000", "robot": "aviso_venc_anuales", "encargado": lim(enc), "urgentes": lim(urg)})
 
 
+def encolar_reset_clave(mail: str, link: str) -> str:
+    """Link para poner clave nueva (1/12/2026, solo administradores): lo manda el robot por mail."""
+    if not listo():
+        raise ErrorPedido("Los pedidos todavía no están habilitados en el servidor")
+    return _escribir({"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": "sistema",
+                      "cuit": "00000000000", "robot": "reset_clave", "para": mail[:120], "link": link[:400]})
+
+
 def encolar_reporte_revisiones(asunto: str, cuerpo: str) -> str:
     """Reporte de revisiones diarias (25/11/2026): el robot lo manda a la casilla fija de Tomás."""
     if not listo():
