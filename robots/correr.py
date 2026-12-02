@@ -219,11 +219,19 @@ def fallidos_recientes(dias: int = 7) -> set[str]:
                     e = json.loads(linea)
                 except ValueError:
                     continue
-                if e.get("cuit") and e.get("fecha", "") >= desde and isinstance(e.get("cuit"), str):
+                if e.get("fecha", "") < desde:
+                    continue
+                if e.get("cuit") and isinstance(e.get("cuit"), str):
                     ultimo[e["cuit"]] = e.get("estado", "")
+                elif str(e.get("estado", "")).startswith("Pendientes") and isinstance(e.get("cuits"), list):
+                    # 02/12/2026 (Gaby: "no corrieron todos el fin de semana"): los que quedaron sin correr porque se
+                    # terminó el tiempo de la corrida también entran al repechaje, si después no corrieron.
+                    for c in e["cuits"]:
+                        if isinstance(c, str):
+                            ultimo[c] = "Pendiente"
     except OSError:
         return set()
-    return {c for c, est in ultimo.items() if est in ("Error", "Requiere intervención")}
+    return {c for c, est in ultimo.items() if est in ("Error", "Requiere intervención", "Pendiente")}
 
 
 def registrar(evento: dict) -> None:

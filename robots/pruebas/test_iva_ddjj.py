@@ -97,5 +97,18 @@ d.update({"fecha": "2026-10-25", "formulario": "2051"})
 r._guardar(C, d)
 ok(not r.falta_leer(C, dt.date(2026, 10, 25)) and r._ya_leida(C, {"periodo": "2026-09", "fecha": "19/10/2026"})
    and not r._ya_leida(C, {"periodo": "2026-09", "fecha": "28/10/2026"}), "ya leída (una rectificativa nueva se vuelve a leer)")
+# repechaje: también los que quedaron pendientes por tiempo en la corrida del fin de semana (02/12/2026)
+import json as _j  # noqa: E402
+reg = os.path.join(os.environ["ROBOTS_DATOS"], "ejecuciones.jsonl")
+os.environ["ROBOTS_REGISTRO"] = reg
+from robots import correr  # noqa: E402
+correr.REGISTRO = reg
+ahora = dt.datetime.now().isoformat(timespec="seconds")
+with open(reg, "w") as f:
+    for e in ({"fecha": ahora, "cuit": "20111111112", "estado": "Error"}, {"fecha": ahora, "cuit": "20222222223", "estado": "OK"},
+              {"fecha": ahora, "estado": "Pendientes por tiempo", "cuits": ["20333333334", "20222222223"]},
+              {"fecha": ahora, "cuit": "20333333334", "estado": "OK"}):
+        f.write(_j.dumps(e) + "\n")
+ok(correr.fallidos_recientes() == {"20111111112", "20222222223"}, "repechaje: errores + pendientes por tiempo que no volvieron a correr")
 print("FALLAS:", fallas)
 sys.exit(1 if fallas else 0)
