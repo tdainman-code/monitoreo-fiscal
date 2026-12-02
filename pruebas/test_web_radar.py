@@ -1399,6 +1399,31 @@ _hf = cl2.get("/informes/faltas_presentacion")
 ok(_hf.status_code == 200 and "Faltas de presentación de declaraciones juradas" in _hf.text and cl.get("/informes/faltas_presentacion").status_code == 403,
    "reporte de faltas de presentación: admin sí, usuario común no")
 ok(cl2.get("/informes/faltas_presentacion?graves=1&enc=ana").status_code == 200, "reporte de faltas: filtros")
+# Gaby 02/12/2026: marcar DDJJ prescriptas
+C12 = "20999999994"
+_p1 = {"impuesto": "IVA", "concepto": "DDJJ", "periodo": "201905", "periodo_txt": "05/2019", "vencimiento": "2019-06-20"}
+_p2 = {"impuesto": "GANANCIAS", "concepto": "DDJJ", "periodo": "2024", "periodo_txt": "2024", "vencimiento": "2025-06-15"}
+escribir(f"{D}/{C12}/situacion/2026-12-01_0900/resultado.json",
+         {"fecha": "2026-12-01", "sct": {"deudas": [], "vencimientos": [], "totales_leidos": {"vencido": 0}, "ddjj_pendientes": [_p1, _p2]},
+          "alertas": [{"prioridad": "ALTA", "tipo": "Falta de presentación", "texto": "2 DDJJ pendientes: IVA 05/2019; GANANCIAS 2024"}]})
+_hf = cl2.get("/informes/faltas_presentacion").text
+ok(f'value="{C12}|IVA|DDJJ|201905"' in _hf and "Marcar las tildadas como prescriptas" in _hf, "prescriptas: casilla en el reporte de faltas")
+_r = cl2.post("/ddjj_prescriptas", data={"csrf": token(_hf), "accion": "marcar", "sel": [f"{C12}|IVA|DDJJ|201905"],
+                                         "volver": "/informes/faltas_presentacion"}, follow_redirects=True)
+_s12 = datos.situacion(C12)
+ok("1 DDJJ marcada" in _r.text and f'value="{C12}|IVA|DDJJ|201905"' not in _r.text
+   and [d["periodo"] for d in _s12["sct"]["ddjj_pendientes"]] == ["2024"] and _s12["ddjj"] == 1
+   and any(a["texto"] == "1 DDJJ pendientes: GANANCIAS 2024" for a in _s12["alertas"]) and len(_s12["ddjj_prescriptas"]) == 1,
+   "prescriptas: no se muestran más (reporte, ficha, alerta)")
+_hd = cl2.get(f"/cliente/{C12}/ddjj").text
+ok("Marcadas como prescriptas (1)" in _hd and "05/2019" in _hd, "prescriptas: se ven aparte en la ficha")
+ok(cl.post("/ddjj_prescriptas", data={"csrf": token(cl.get(f"/cliente/{C}").text), "accion": "marcar", "sel": [f"{C12}|GANANCIAS|DDJJ|2024"]}).status_code == 403,
+   "prescriptas: un colaborador no puede marcarlas")
+cl2.post("/ddjj_prescriptas", data={"csrf": token(_hd), "accion": "marcar", "sel": [f"{C12}|GANANCIAS|DDJJ|2024"]})
+_s12 = datos.situacion(C12)
+ok(_s12["ddjj"] == 0 and not any(a["tipo"] == "Falta de presentación" for a in _s12["alertas"]), "prescriptas: todas marcadas, sin alerta")
+cl2.post("/ddjj_prescriptas", data={"csrf": token(_hd), "accion": "desmarcar", "sel": [f"{C12}|IVA|DDJJ|201905", f"{C12}|GANANCIAS|DDJJ|2024"]})
+ok(datos.situacion(C12)["ddjj"] == 2, "prescriptas: se pueden volver a mostrar")
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)

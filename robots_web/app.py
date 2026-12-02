@@ -1203,7 +1203,7 @@ def _faltas_por_cliente(enc_filtro: str = "", solo_graves: bool = False) -> list
                 fv = date.fromisoformat(str(v)[:10]) if v else None
             except ValueError:
                 fv = None
-            filas.append({"impuesto": d.get("impuesto") or "", "concepto": d.get("concepto") or "", "subconcepto": d.get("subconcepto") or "",
+            filas.append({"item": datos.item_ddjj(d), "impuesto": d.get("impuesto") or "", "concepto": d.get("concepto") or "", "subconcepto": d.get("subconcepto") or "",
                           "periodo": d.get("periodo_txt") or d.get("periodo") or "", "vto": fv, "dias": (hoy - fv).days if fv else None,
                           "grave": id(d) in det})
         if filas:
@@ -1211,6 +1211,43 @@ def _faltas_por_cliente(enc_filtro: str = "", solo_graves: bool = False) -> list
             out.append({"cuit": cl["cuit"], "razon_social": cl.get("razon_social") or "", "encargado": nombres.get(enc.get(cl["cuit"], ""), enc.get(cl["cuit"], "")),
                         "leido": s_.get("fecha") or "", "filas": filas, "graves": sum(1 for f in filas if f["grave"])})
     return out
+
+
+@app.route("/ddjj_prescriptas", methods=["POST"])
+@requiere_login
+def ddjj_prescriptas():
+    """Gaby 02/12/2026: marcar DDJJ pendientes como prescriptas (no se muestran más) o volver a mostrarlas.
+    Administradores y supervisores. Cada valor de 'sel' es 'cuit|impuesto|concepto|período'."""
+    _controlar_csrf()
+    if not _ve_todos():
+        abort(403)
+    accion = request.form.get("accion", "")
+    por_cuit: dict = {}
+    for v in request.form.getlist("sel"):
+        cuit, _, item = v.partition("|")
+        if cuit.isdigit() and len(cuit) == 11 and item:
+            por_cuit.setdefault(cuit, []).append(item)
+    n = 0
+    for cuit, items in por_cuit.items():
+        _cliente_info(cuit)
+        if accion == "marcar":
+            pend = {datos.item_ddjj(d): d for d in ((datos.situacion(cuit).get("sct") or {}).get("ddjj_pendientes") or [])}
+            ok_ = [(i, " ".join(str(x) for x in (pend[i].get("impuesto"), pend[i].get("concepto"), pend[i].get("periodo_txt") or pend[i].get("periodo")) if x))
+                   for i in items if i in pend]
+            n += usuarios.marcar_prescriptas(cuit, ok_, session["usuario"], session.get("nombre", ""))
+            usuarios.registrar(session["usuario"], f"marcó {len(ok_)} DDJJ prescripta(s)", cuit, _ip())
+        elif accion == "desmarcar":
+            for i in items:
+                usuarios.desmarcar_prescripta(cuit, i)
+                n += 1
+            usuarios.registrar(session["usuario"], f"volvió a mostrar {len(items)} DDJJ (ya no prescriptas)", cuit, _ip())
+    if accion == "marcar":
+        flash(f"{n} DDJJ marcada(s) como prescriptas: no se muestran más como falta de presentación" if n else
+              "Marcá al menos una declaración", "ok" if n else "error")
+    else:
+        flash(f"{n} DDJJ vuelven a mostrarse como falta de presentación", "ok")
+    volver = request.form.get("volver", "")
+    return redirect(volver if volver.startswith("/") and not volver.startswith("//") else url_for("informe_faltas_presentacion"))
 
 
 @app.route("/informes/faltas_presentacion")

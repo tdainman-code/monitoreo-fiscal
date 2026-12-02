@@ -10,7 +10,8 @@
  th{background:#1F4E78;color:#fff;font-weight:bold}td.num{text-align:right;white-space:nowrap}
  tr.grave td{background:#fdecea}.resumen{margin:8px 0 4px}
  .barra{margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
- @media print{.barra{display:none}body{margin:10mm}th{-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.grave td,.cliente h2{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+ .marca{width:22px;text-align:center}.presc{margin:6px 0 0}
+ @media print{.barra,.marca,.presc{display:none}body{margin:10mm}th{-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.grave td,.cliente h2{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body>
 <form class="barra" method="get">
  <a href="/mas">← Volver</a>
@@ -20,14 +21,20 @@
  <button type="button" onclick="window.print()">🖨 Imprimir / guardar como PDF</button>
  <a href="{{ url_for('excel_ddjj_pendientes') }}">⬇ Excel</a>
 </form>
+{% for cat, m in get_flashed_messages(with_categories=true) %}<p class="barra" style="padding:6px 10px;background:{{ '#fdecea' if cat == 'error' else '#e8f5e9' }}">{{ m }}</p>{% endfor %}
 <h1>Faltas de presentación de declaraciones juradas</h1>
 <p class="sutil">Al {{ hoy.strftime('%d/%m/%Y') }} · según Cuentas Tributarias de ARCA (última lectura de cada cliente){% if enc %} · encargado: {{ nombres.get(enc, enc) }}{% endif %}{% if graves %} · solo determinativas{% endif %}</p>
 <p class="resumen"><b>{{ clientes|length }}</b> cliente(s) · <b>{{ total }}</b> declaración(es) sin presentar · <b>{{ total_graves }}</b> determinativa(s) (en rojo)</p>
+<form method="post" action="{{ url_for('ddjj_prescriptas') }}" id="f-presc"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<input type="hidden" name="accion" value="marcar"><input type="hidden" name="volver" value="{{ request.full_path }}">
+<p class="presc"><button type="submit">⏳ Marcar las tildadas como prescriptas</button> <span class="sutil">no se muestran más como falta de presentación</span></p>
 {% for c in clientes %}<div class="cliente">
  <h2>{{ c.razon_social or c.cuit }} <span class="sutil">· CUIT {{ c.cuit[:2] }}-{{ c.cuit[2:10] }}-{{ c.cuit[10] }}{% if c.encargado %} · {{ c.encargado }}{% endif %} · {{ c.filas|length }} falta(s){% if c.graves %}, {{ c.graves }} determinativa(s){% endif %}{% if c.leido %} · leído el {{ c.leido }}{% endif %}</span></h2>
- <table><thead><tr><th>Impuesto</th><th>Concepto</th><th>Subconcepto</th><th>Período</th><th>Vencimiento</th><th>Días vencida</th></tr></thead><tbody>
- {% for f in c.filas %}<tr class="{{ 'grave' if f.grave }}"><td>{{ f.impuesto }}</td><td>{{ f.concepto }}</td><td>{{ f.subconcepto }}</td><td>{{ f.periodo }}</td>
+ <table><thead><tr><th class="marca"><input type="checkbox" title="todas las del cliente" onclick="this.closest('table').querySelectorAll('tbody input').forEach(x=>x.checked=this.checked)"></th><th>Impuesto</th><th>Concepto</th><th>Subconcepto</th><th>Período</th><th>Vencimiento</th><th>Días vencida</th></tr></thead><tbody>
+ {% for f in c.filas %}<tr class="{{ 'grave' if f.grave }}"><td class="marca"><input type="checkbox" name="sel" value="{{ c.cuit }}|{{ f.item }}"></td><td>{{ f.impuesto }}</td><td>{{ f.concepto }}</td><td>{{ f.subconcepto }}</td><td>{{ f.periodo }}</td>
   <td>{{ f.vto.strftime('%d/%m/%Y') if f.vto else '' }}</td><td class="num">{{ f.dias if f.dias is not none else '' }}</td></tr>{% endfor %}
  </tbody></table></div>
 {% else %}<p>No hay faltas de presentación{% if enc or graves %} con este filtro{% endif %}.</p>{% endfor %}
+{% if clientes %}<p class="presc"><button type="submit">⏳ Marcar las tildadas como prescriptas</button></p>{% endif %}
+</form>
 </body></html>

@@ -394,6 +394,42 @@ def descartes_vigentes() -> dict:
     return r
 
 
+# ---------------------------------------------------------------- DDJJ prescriptas (Gaby 02/12/2026)
+def _tabla_prescriptas(con):
+    con.execute("CREATE TABLE IF NOT EXISTS ddjj_prescriptas (cuit TEXT, item TEXT, detalle TEXT, fecha TEXT, usuario TEXT, "
+                "nombre TEXT, PRIMARY KEY (cuit, item))")
+
+
+def marcar_prescriptas(cuit: str, items: list, usuario: str, nombre: str) -> int:
+    """items: [(item, detalle)]. item = 'impuesto|concepto|período' (como datos.item_ddjj). No se muestran más como falta."""
+    con = conectar()
+    with con:
+        _tabla_prescriptas(con)
+        for item, detalle in items:
+            con.execute("INSERT OR REPLACE INTO ddjj_prescriptas (cuit, item, detalle, fecha, usuario, nombre) VALUES (?,?,?,?,?,?)",
+                        (cuit, str(item)[:300], str(detalle)[:300], ahora(), usuario, nombre))
+    con.close()
+    return len(items)
+
+
+def desmarcar_prescripta(cuit: str, item: str) -> None:
+    con = conectar()
+    with con:
+        _tabla_prescriptas(con)
+        con.execute("DELETE FROM ddjj_prescriptas WHERE cuit=? AND item=?", (cuit, item))
+    con.close()
+
+
+def prescriptas(cuit: str) -> dict:
+    """item -> {detalle, fecha, usuario, nombre} de las DDJJ marcadas prescriptas de un cliente."""
+    con = conectar()
+    _tabla_prescriptas(con)
+    r = {f[0]: {"detalle": f[1], "fecha": f[2], "usuario": f[3], "nombre": f[4]}
+         for f in con.execute("SELECT item, detalle, fecha, usuario, nombre FROM ddjj_prescriptas WHERE cuit=?", (cuit,))}
+    con.close()
+    return r
+
+
 def informadas() -> dict:
     con = conectar()
     r = {f[0]: {"fecha": f[1], "nombre": f[2]} for f in con.execute("SELECT id, fecha, nombre FROM informadas")}

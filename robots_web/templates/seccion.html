@@ -98,12 +98,30 @@
   </tbody></table>
 
 {% elif sec == 'ddjj' %}
-  <table class="tabla"><thead><tr><th>Impuesto</th><th>Concepto</th><th>Subconcepto</th><th>Período</th><th>Vencimiento</th></tr></thead><tbody>
-  {% for d in (s.sct or {}).get('ddjj_pendientes', []) %}<tr class="fila-roja"><td>{{ d.impuesto }}</td><td data-l="Concepto">{{ d.concepto or '—' }}</td>
+  {% set puede_presc = session.rol in ('admin', 'supervisor') %}
+  <form method="post" action="{{ url_for('ddjj_prescriptas') }}"><input type="hidden" name="csrf" value="{{ csrf() }}">
+  <input type="hidden" name="volver" value="{{ request.path }}"><input type="hidden" name="accion" value="marcar">
+  <table class="tabla"><thead><tr>{% if puede_presc %}<th></th>{% endif %}<th>Impuesto</th><th>Concepto</th><th>Subconcepto</th><th>Período</th><th>Vencimiento</th></tr></thead><tbody>
+  {% for d in (s.sct or {}).get('ddjj_pendientes', []) %}<tr class="fila-roja">{% if puede_presc %}<td><input type="checkbox" name="sel" value="{{ c.cuit }}|{{ d.impuesto }}|{{ d.concepto or '' }}|{{ d.periodo }}" aria-label="marcar"></td>{% endif %}<td>{{ d.impuesto }}</td><td data-l="Concepto">{{ d.concepto or '—' }}</td>
     <td data-l="Subconcepto">{{ d.subconcepto or '—' }}</td>
     <td data-l="Período">{{ d.periodo_txt }}</td><td data-l="Vencimiento">{{ d.vencimiento|fecha }}</td></tr>
-  {% else %}<tr><td colspan="5" class="sutil">No hay DDJJ pendientes.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="6" class="sutil">No hay DDJJ pendientes.</td></tr>{% endfor %}
   </tbody></table>
+  {% if puede_presc and (s.sct or {}).get('ddjj_pendientes') %}<p><button type="submit" class="boton gris">⏳ Marcar las tildadas como prescriptas</button>
+   <span class="sutil">No se muestran más como falta de presentación (ficha, alertas, reportes y Excel).</span></p>{% endif %}
+  </form>
+  {% if s.ddjj_prescriptas %}
+  <details style="margin-top:14px"><summary>Marcadas como prescriptas ({{ s.ddjj_prescriptas|length }})</summary>
+   <form method="post" action="{{ url_for('ddjj_prescriptas') }}"><input type="hidden" name="csrf" value="{{ csrf() }}">
+   <input type="hidden" name="volver" value="{{ request.path }}"><input type="hidden" name="accion" value="desmarcar">
+   <table class="tabla"><thead><tr>{% if puede_presc %}<th></th>{% endif %}<th>Impuesto</th><th>Período</th><th>Vencimiento</th><th>Marcada por</th></tr></thead><tbody>
+   {% for d in s.ddjj_prescriptas %}<tr>{% if puede_presc %}<td><input type="checkbox" name="sel" value="{{ c.cuit }}|{{ d.item }}" aria-label="volver a mostrar"></td>{% endif %}
+    <td>{{ d.impuesto }}{% if d.concepto %} · {{ d.concepto }}{% endif %}</td><td>{{ d.periodo_txt }}</td><td>{{ d.vencimiento|fecha }}</td>
+    <td class="sutil">{{ d.nombre or d.usuario }} · {{ (d.fecha or '')[:10] }}</td></tr>{% endfor %}
+   </tbody></table>
+   {% if puede_presc %}<p><button type="submit" class="boton gris">↩ Volver a mostrar las tildadas</button></p>{% endif %}
+   </form>
+  </details>{% endif %}
 
 {% elif sec == 'notificaciones' %}
   <section class="botonera">

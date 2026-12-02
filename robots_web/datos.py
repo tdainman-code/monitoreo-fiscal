@@ -292,8 +292,29 @@ def situacion(cuit: str) -> dict:
     cm = _leer(_ultimo(os.path.join(base, "sifere_deuda", "*.json")))
     arba = _leer(_ultimo(os.path.join(base, "arba_dfe", "[0-9]*", "resultado.json")))
     sct, mf = sit.get("sct"), sit.get("mis_facilidades")
+    alertas_sit = list(sit.get("alertas") or [])
+    # Gaby 02/12/2026: las DDJJ marcadas "prescripta" no se muestran más como falta de presentación (en ningún lado)
+    presc_fuera = []
+    try:
+        from . import usuarios as _u
+        presc = _u.prescriptas(cuit) if sct and sct.get("ddjj_pendientes") else {}
+    except Exception:
+        presc = {}
+    if presc:
+        quedan = [d for d in sct["ddjj_pendientes"] if item_ddjj(d) not in presc]
+        presc_fuera = [{**d, "item": item_ddjj(d), **presc[item_ddjj(d)]} for d in sct["ddjj_pendientes"] if item_ddjj(d) in presc]
+        sct = {**sct, "ddjj_pendientes": quedan}
+        nuevas = []
+        for a in alertas_sit:
+            if str(a.get("tipo", "")).startswith("Falta de presentaci"):
+                if not quedan:
+                    continue
+                a = {**a, "texto": f"{len(quedan)} DDJJ pendientes: " + "; ".join(f"{d.get('impuesto')} {d.get('periodo_txt') or ''}".strip()
+                                                                                  for d in quedan[:10])}
+            nuevas.append(a)
+        alertas_sit = nuevas
     r = {"cuit": cuit, "fecha": sit.get("fecha"), "sct": sct, "mf": mf, "dfe": dfe, "corrida": corrida,
-         "alertas": (sit.get("alertas") or []) + ((dfe or {}).get("alertas") or [])}
+         "alertas": alertas_sit + ((dfe or {}).get("alertas") or []), "ddjj_prescriptas": presc_fuera}
     r["deuda_vencida"] = (sct or {}).get("totales_leidos", {}).get("vencido") if sct else None
     r["ddjj"] = len(sct["ddjj_pendientes"]) if sct else None
     r["ddjj_determinativas"] = ddjj_determinativas((sct or {}).get("ddjj_pendientes"))
@@ -1011,6 +1032,11 @@ def ficha(cuit: str) -> dict:
 def _anio(periodo) -> int | None:
     m = re.search(r"(?<!\d)(19\d{2}|20\d{2})", str(periodo or ""))
     return int(m[1]) if m else None
+
+
+def item_ddjj(d: dict) -> str:
+    """Identifica una DDJJ pendiente (igual que los períodos de la alerta 'Falta de presentación')."""
+    return f"{d.get('impuesto')}|{d.get('concepto') or ''}|{d.get('periodo')}"
 
 
 def items_alerta(f: dict, tipo: str) -> list[tuple]:
