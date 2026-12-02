@@ -1213,6 +1213,114 @@ def _faltas_por_cliente(enc_filtro: str = "", solo_graves: bool = False) -> list
     return out
 
 
+# ---------------------------------------------------------------- Proyección de IVA (Gaby 02/12/2026)
+TIPOS_AJUSTE_IVA = {"ticket_debito": ("Tickets (ventas)", "debito"), "ticket_credito": ("Tickets (compras)", "credito"),
+                    "despacho": ("Despacho de importación", "credito"), "otro_debito": ("Otro débito", "debito"),
+                    "otro_credito": ("Otro crédito", "credito")}
+
+
+def _meses_proy_iva(n: int = 12) -> list[str]:
+    hoy = date.today()
+    a, m = hoy.year, hoy.month
+    out = []
+    for _ in range(n):
+        out.append(f"{a}-{m:02d}")
+        a, m = (a - 1, 12) if m == 1 else (a, m - 1)
+    return out
+
+
+def _per_proy_iva() -> str:
+    per = request.values.get("per", "")
+    return per if per in _meses_proy_iva() else _meses_proy_iva()[0]
+
+
+def _importe(txt) -> float | None:
+    t = str(txt or "").strip().replace("$", "").replace(" ", "")
+    if not t:
+        return None
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    try:
+        return round(float(t), 2)
+    except ValueError:
+        return None
+
+
+@app.route("/proyeccion_iva")
+@requiere_login
+def proyeccion_iva():
+    per = _per_proy_iva()
+    targets = usuarios.iva_targets()
+    ajustes = usuarios.iva_ajustes(per)
+    filas, sin_datos, sin_saldo = [], [], 0
+    for c in datos.lista_clientes(_solo()):
+        dc = usuarios.datos_cliente(c["cuit"]) or {}
+        if (dc.get("condicion_iva") or "") != "Responsable inscripto":
+            continue
+        nombre = c.get("razon_social") or datos.cuit_fmt(c["cuit"])
+        try:
+            p = analisis.proyeccion_iva_mes(c["cuit"], per, ajustes.get(c["cuit"]))
+        except Exception:
+            p = None
+        if not p:
+            sin_datos.append({"cuit": c["cuit"], "nombre": nombre})
+            continue
+        if not p["saldo_ant_cargado"]:
+            sin_saldo += 1
+        t = targets.get(c["cuit"])
+        filas.append({"cuit": c["cuit"], "nombre": nombre, "p": p, "target": t,
+                      "dif": round(p["resultado"] - t, 2) if t is not None else None})
+    orden = request.args.get("orden", "pagar")
+    if orden == "nombre":
+        filas.sort(key=lambda x: x["nombre"].upper())
+    else:
+        filas.sort(key=lambda x: -x["p"]["resultado"])
+    usuarios.registrar(session["usuario"], "proyección de IVA", per, _ip())
+    return render_template("proyeccion_iva.html", per=per, meses=_meses_proy_iva(), filas=filas, sin_datos=sin_datos,
+                           sin_saldo=sin_saldo, orden=orden, periodo_txt=analisis.periodo_txt,
+                           total_pagar=round(sum(x["p"]["resultado"] for x in filas if x["p"]["resultado"] > 0), 2),
+                           total_favor=round(sum(x["p"]["resultado"] for x in filas if x["p"]["resultado"] < 0), 2))
+
+
+@app.route("/proyeccion_iva/<cuit>", methods=["GET", "POST"])
+@requiere_login
+def proyeccion_iva_cliente(cuit):
+    info = _cliente_info(cuit)
+    per = _per_proy_iva()
+    if request.method == "POST":
+        _controlar_csrf()
+        acc = request.form.get("accion", "")
+        if acc == "agregar":
+            tipo = request.form.get("tipo", "")
+            imp = _importe(request.form.get("importe"))
+            if tipo not in TIPOS_AJUSTE_IVA or imp is None or imp == 0:
+                flash("Elegí el tipo y poné el importe de IVA (por ejemplo 125430,50)", "error")
+            else:
+                nombre_t, lado = TIPOS_AJUSTE_IVA[tipo]
+                usuarios.agregar_iva_ajuste(cuit, per, nombre_t, lado, imp, request.form.get("detalle", "").strip(), session["usuario"])
+                usuarios.registrar(session["usuario"], f"proyección IVA {per}: agregó {nombre_t} {imp}", cuit, _ip())
+                flash(f"Agregado: {nombre_t} por $ {imp:,.2f}. Resultado recalculado.".replace(",", "X").replace(".", ",").replace("X", "."), "ok")
+        elif acc == "borrar":
+            usuarios.borrar_iva_ajuste(cuit, request.form.get("id", "0"))
+            usuarios.registrar(session["usuario"], f"proyección IVA {per}: borró un ajuste", cuit, _ip())
+            flash("Renglón borrado. Resultado recalculado.", "ok")
+        elif acc == "target":
+            txt = request.form.get("target", "").strip()
+            imp = _importe(txt)
+            if txt and imp is None:
+                flash("Target inválido", "error")
+            else:
+                usuarios.poner_iva_target(cuit, imp, session["usuario"])
+                usuarios.registrar(session["usuario"], f"proyección IVA: target {imp}", cuit, _ip())
+                flash("Target guardado" if imp is not None else "Target borrado", "ok")
+        return redirect(url_for("proyeccion_iva_cliente", cuit=cuit, per=per))
+    p = analisis.proyeccion_iva_mes(cuit, per, usuarios.iva_ajustes(per, cuit).get(cuit))
+    t = usuarios.iva_targets().get(cuit)
+    return render_template("proyeccion_iva_cliente.html", c=info, per=per, meses=_meses_proy_iva(), p=p, target=t,
+                           tipos=TIPOS_AJUSTE_IVA, periodo_txt=analisis.periodo_txt,
+                           dif=round(p["resultado"] - t, 2) if (p and t is not None) else None)
+
+
 @app.route("/ddjj_prescriptas", methods=["POST"])
 @requiere_login
 def ddjj_prescriptas():

@@ -790,6 +790,30 @@ _iv = cl.get(f"/cliente/{C2}/iva").text
 ok("Proyección de IVA" in _iv and "A pagar estimado" in _iv and "no se le manda al cliente" in _iv, "sección IVA: cuadro de proyección")
 _cv = cl.get("/cartera/iva_mes").text
 ok("IVA del mes en curso" in _cv and "a pagar" in _cv and "Total estimado a pagar" in _cv, "cartera: IVA del mes de todos los clientes")
+# solapa Proyección de IVA (Gaby 02/12/2026)
+usuarios.guardar_datos_cliente(C2, {**(usuarios.datos_cliente(C2) or {}), "condicion_iva": "Responsable inscripto"}, "gabriel")
+_pv = cl.get("/proyeccion_iva").text
+ok("Proyección de IVA" in _pv and f"/proyeccion_iva/{C2}?per={_hoy}" in _pv and "A pagar" in _pv and "910,00" in _pv,
+   "proyección de IVA: lista de inscriptos con el resultado (débito − crédito − saldos de la DDJJ anterior)")
+_pc = cl.get(f"/proyeccion_iva/{C2}?per={_hoy}").text
+ok("Saldo técnico a favor" in _pc and "Agregar y recalcular" in _pc and "todavía no está cargada" not in _pc, "proyección de IVA: detalle")
+cl.post(f"/proyeccion_iva/{C2}", data={"csrf": token(_pc), "accion": "agregar", "per": _hoy, "tipo": "despacho", "importe": "1.000,50", "detalle": "desp 1"})
+cl.post(f"/proyeccion_iva/{C2}", data={"csrf": token(_pc), "accion": "agregar", "per": _hoy, "tipo": "ticket_debito", "importe": "200"})
+cl.post(f"/proyeccion_iva/{C2}", data={"csrf": token(_pc), "accion": "target", "per": _hoy, "target": "100"})
+_p2 = _an.proyeccion_iva_mes(C2, _hoy, usuarios.iva_ajustes(_hoy, C2).get(C2))
+ok(_p2["debito"] == 2510.0 and _p2["credito"] == 2050.5 and _p2["resultado"] == round(2510 - 2050.5 - 350, 2) and usuarios.iva_targets()[C2] == 100.0,
+   f"proyección de IVA: tickets al débito, despachos al crédito, target ({_p2['resultado']})")
+_pv = cl.get(f"/proyeccion_iva?per={_hoy}").text
+ok("109,50" in _pv and "9,50 arriba" in _pv and "desp 1" in cl.get(f"/proyeccion_iva/{C2}?per={_hoy}").text, "proyección de IVA: recalcula y compara con el target")
+_aid = usuarios.iva_ajustes(_hoy, C2)[C2][0]["id"]
+cl.post(f"/proyeccion_iva/{C2}", data={"csrf": token(_pc), "accion": "borrar", "per": _hoy, "id": _aid})
+ok(len(usuarios.iva_ajustes(_hoy, C2)[C2]) == 1, "proyección de IVA: borrar un renglón cargado a mano")
+_mes_sin = (_ant.replace(day=1) - _dtm.timedelta(days=1)).strftime("%Y-%m")
+escribir(f"{D}/{C2}/{_ant.strftime('%Y-%m')}/resultado.json", {"fecha": _ant.isoformat(), "archivos": {"emitidos": {"resumen": {"Total IVA": 10.0}}}})
+ok("todavía no está cargada" in cl.get(f"/proyeccion_iva?per={_ant.strftime('%Y-%m')}").text
+   and "todavía no está cargada" in cl.get(f"/proyeccion_iva/{C2}?per={_ant.strftime('%Y-%m')}").text,
+   "proyección de IVA: cartel si la DDJJ del mes anterior no está cargada")
+ok(cl.get(f"/proyeccion_iva?per={_mes_sin}").status_code == 200, "proyección de IVA: mes sin datos")
 # baja de clientes en la web (25/11/2026)
 usuarios.guardar_datos_cliente("20999999990", {"encargado": "ana", "emails": "x@x.com"}, "gabriel")
 usuarios.descartar("20999999990", "Deuda vencida", "t", "Otro", "n", "gabriel", "G", [("IVA||201801", 2018)])

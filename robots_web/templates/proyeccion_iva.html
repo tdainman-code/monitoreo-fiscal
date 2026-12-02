@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% block titulo %}Proyección de IVA{% endblock %}
+{% set MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'] %}
+{% macro mes_txt(p) %}{{ MESES[p[5:7]|int - 1] }} {{ p[:4] }}{% endmacro %}
+{% block cuerpo %}
+<h1>Proyección de IVA</h1>
+<form method="get" class="filtros">
+ <label>Mes <select name="per" onchange="this.form.submit()">{% for m in meses %}<option value="{{ m }}" {{ 'selected' if m == per }}>{{ mes_txt(m) }}</option>{% endfor %}</select></label>
+ <label>Orden <select name="orden" onchange="this.form.submit()"><option value="pagar" {{ 'selected' if orden == 'pagar' }}>Más a pagar primero</option>
+  <option value="nombre" {{ 'selected' if orden == 'nombre' }}>Por nombre</option></select></label>
+</form>
+<p class="sutil">Responsables inscriptos. Débito y crédito de Mis Comprobantes (se actualiza en cada corrida diaria) + lo que el equipo carga a mano
+ (tickets, despachos), menos el saldo a favor de la DDJJ del mes anterior. Las facturas B emitidas se toman con el IVA contenido al 21%.</p>
+{% if sin_saldo %}<div class="aviso error">⚠ <b>{{ sin_saldo }} cliente(s) con saldo DDJJ anterior en cero porque todavía no está cargada</b>
+ (no figura en Cuentas Tributarias la DDJJ de IVA del mes anterior). Están marcados con ⚠ en la lista.</div>{% endif %}
+<div class="kpis totales">
+ <div class="kpi rojo"><span class="sutil">A pagar ({{ filas|selectattr('p.resultado', 'gt', 0)|list|length }})</span><b>{{ total_pagar|pesos }}</b></div>
+ <div class="kpi verde"><span class="sutil">A favor ({{ filas|selectattr('p.resultado', 'lt', 0)|list|length }})</span><b>{{ (-total_favor)|pesos }}</b></div>
+ <div class="kpi"><span class="sutil">Clientes con datos</span><b>{{ filas|length }}</b></div>
+ <div class="kpi amarillo"><span class="sutil">Sin datos del mes</span><b>{{ sin_datos|length }}</b></div>
+</div>
+<table class="tabla clientes"><thead><tr><th>Cliente</th><th class="num">IVA (débito − crédito)</th><th class="num">A pagar / a favor</th>
+ <th class="num">Target</th><th class="num">vs target</th><th>Última corrida</th></tr></thead><tbody>
+{% for x in filas %}{% set p = x.p %}
+<tr onclick="location.href='{{ url_for('proyeccion_iva_cliente', cuit=x.cuit, per=per) }}'">
+ <td><a href="{{ url_for('proyeccion_iva_cliente', cuit=x.cuit, per=per) }}">{{ x.nombre }}</a>
+  {% if not p.saldo_ant_cargado %} <span title="Saldo DDJJ anterior en cero porque todavía no está cargada">⚠</span>{% endif %}
+  {% if p.ajustes %} <span class="sutil" title="tiene tickets / despachos cargados a mano">✎</span>{% endif %}
+  {% if p.dj_presentada %} <span class="sutil">(DDJJ ya presentada)</span>{% endif %}</td>
+ <td class="num">{{ p.iva|pesos }}</td>
+ <td class="num" style="font-weight:600;color:{{ 'var(--rojo)' if p.resultado > 0 else 'var(--verde)' }}">
+  {% if p.resultado > 0 %}A pagar {{ p.resultado|pesos }}{% elif p.resultado < 0 %}A favor {{ (-p.resultado)|pesos }}{% else %}$ 0{% endif %}</td>
+ <td class="num">{{ (x.target|pesos) if x.target is not none else '—' }}</td>
+ <td class="num" style="color:{{ 'var(--rojo)' if x.dif is not none and x.dif > 0 else 'inherit' }}">{% if x.dif is none %}—{% elif x.dif > 0 %}+{{ x.dif|pesos }} arriba{% elif x.dif < 0 %}{{ (-x.dif)|pesos }} abajo{% else %}en el target{% endif %}</td>
+ <td>{{ p.corrida|fecha if p.corrida else '—' }}</td></tr>
+{% else %}<tr><td colspan="6" class="sutil">No hay datos de Mis Comprobantes de {{ mes_txt(per) }} para los responsables inscriptos.</td></tr>{% endfor %}
+</tbody></table>
+{% if sin_datos %}<details style="margin-top:14px"><summary>Responsables inscriptos sin datos de {{ mes_txt(per) }} ({{ sin_datos|length }})</summary>
+ <p class="sutil">La corrida todavía no bajó Mis Comprobantes de ese mes (o falló).</p>
+ <ul>{% for x in sin_datos %}<li><a href="{{ url_for('cliente', cuit=x.cuit) }}">{{ x.nombre }}</a></li>{% endfor %}</ul></details>{% endif %}
+{% endblock %}

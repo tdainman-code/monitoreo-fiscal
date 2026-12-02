@@ -394,6 +394,67 @@ def descartes_vigentes() -> dict:
     return r
 
 
+# ---------------------------------------------------------------- Proyección de IVA (Gaby 02/12/2026)
+def _tablas_proy_iva(con):
+    con.execute("CREATE TABLE IF NOT EXISTS iva_ajustes (id INTEGER PRIMARY KEY AUTOINCREMENT, cuit TEXT, periodo TEXT, tipo TEXT, "
+                "lado TEXT, importe REAL, detalle TEXT, usuario TEXT, fecha TEXT)")
+    con.execute("CREATE TABLE IF NOT EXISTS iva_target (cuit TEXT PRIMARY KEY, importe REAL, usuario TEXT, fecha TEXT)")
+
+
+def iva_ajustes(periodo: str, cuit: str | None = None) -> dict:
+    """cuit -> [ajustes del mes] (IVA de tickets y de despachos cargado a mano por el equipo)."""
+    con = conectar()
+    _tablas_proy_iva(con)
+    q = "SELECT id, cuit, tipo, lado, importe, detalle, usuario, fecha FROM iva_ajustes WHERE periodo=?"
+    args = [periodo]
+    if cuit:
+        q += " AND cuit=?"
+        args.append(cuit)
+    out: dict = {}
+    for f in con.execute(q + " ORDER BY id", args):
+        out.setdefault(f[1], []).append({"id": f[0], "tipo": f[2], "lado": f[3], "importe": f[4], "detalle": f[5],
+                                         "usuario": f[6], "fecha": f[7]})
+    con.close()
+    return out
+
+
+def agregar_iva_ajuste(cuit: str, periodo: str, tipo: str, lado: str, importe: float, detalle: str, usuario: str) -> None:
+    con = conectar()
+    with con:
+        _tablas_proy_iva(con)
+        con.execute("INSERT INTO iva_ajustes (cuit, periodo, tipo, lado, importe, detalle, usuario, fecha) VALUES (?,?,?,?,?,?,?,?)",
+                    (cuit, periodo, tipo, lado, float(importe), str(detalle)[:200], usuario, ahora()))
+    con.close()
+
+
+def borrar_iva_ajuste(cuit: str, id_: int) -> None:
+    con = conectar()
+    with con:
+        _tablas_proy_iva(con)
+        con.execute("DELETE FROM iva_ajustes WHERE id=? AND cuit=?", (int(id_), cuit))
+    con.close()
+
+
+def iva_targets() -> dict:
+    con = conectar()
+    _tablas_proy_iva(con)
+    r = {f[0]: f[1] for f in con.execute("SELECT cuit, importe FROM iva_target")}
+    con.close()
+    return r
+
+
+def poner_iva_target(cuit: str, importe: float | None, usuario: str) -> None:
+    con = conectar()
+    with con:
+        _tablas_proy_iva(con)
+        if importe is None:
+            con.execute("DELETE FROM iva_target WHERE cuit=?", (cuit,))
+        else:
+            con.execute("INSERT OR REPLACE INTO iva_target (cuit, importe, usuario, fecha) VALUES (?,?,?,?)",
+                        (cuit, float(importe), usuario, ahora()))
+    con.close()
+
+
 # ---------------------------------------------------------------- DDJJ prescriptas (Gaby 02/12/2026)
 def _tabla_prescriptas(con):
     con.execute("CREATE TABLE IF NOT EXISTS ddjj_prescriptas (cuit TEXT, item TEXT, detalle TEXT, fecha TEXT, usuario TEXT, "

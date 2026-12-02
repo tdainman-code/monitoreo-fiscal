@@ -170,6 +170,34 @@ def iva_en_curso(cuit: str, hoy=None) -> list[dict]:
     return out
 
 
+def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None) -> dict | None:
+    """02/12/2026 (Gaby, solapa "Proyección de IVA"): resultado del IVA de un mes con lo que baja la corrida diaria de Mis
+    Comprobantes, el saldo a favor de la DJ anterior (Cuentas Tributarias) y lo que carga el equipo a mano (IVA de tickets
+    y de despachos de importación, que no están en Mis Comprobantes). None si no hay datos del mes."""
+    d = _leer(os.path.join(datos.DATOS, cuit, per, "resultado.json"))
+    if not isinstance(d, dict):
+        return None
+    arch = d.get("archivos") or {}
+    em = (arch.get("emitidos") or {}).get("resumen") or {}
+    rc = (arch.get("recibidos") or {}).get("resumen") or {}
+    b_emit = _num(em.get("Comprobantes B/C (sin IVA discriminado)"))
+    deb_a, b_est, cred_a = _num(em.get("Total IVA")), round(b_emit * 21 / 121, 2), _num(rc.get("Total IVA"))
+    aj = list(ajustes or [])
+    deb_aj = round(sum(_num(a.get("importe")) for a in aj if a.get("lado") == "debito"), 2)
+    cred_aj = round(sum(_num(a.get("importe")) for a in aj if a.get("lado") != "debito"), 2)
+    deb, cred = round(deb_a + b_est + deb_aj, 2), round(cred_a + cred_aj, 2)
+    ant = _saldos_iva_anteriores(cuit, per)
+    st, sld = ant["saldo_tecnico"] or 0.0, ant["sld"] or 0.0
+    resultado = round(deb - cred - st - sld, 2)
+    return {"periodo": per, "corrida": d.get("fecha", ""), "debito_mc": round(deb_a, 2), "b_estimado": b_est,
+            "credito_mc": round(cred_a, 2), "debito_ajustes": deb_aj, "credito_ajustes": cred_aj, "ajustes": aj,
+            "debito": deb, "credito": cred, "iva": round(deb - cred, 2), "saldo_tecnico_ant": st, "sld_ant": sld,
+            "saldo_ant_cargado": ant["saldo_tecnico"] is not None or ant["sld"] is not None,
+            "saldo_ant_periodo": ant["periodo"], "saldo_ant_al": ant["al"],
+            "retenciones": _retenciones_iva_mes(cuit, per)["importe"], "resultado": resultado,
+            "dj_presentada": per in _meses(cuit, "libro_iva")}
+
+
 def _saldos_iva_anteriores(cuit: str, per: str) -> dict:
     """Saldo técnico a favor y saldo de libre disponibilidad de IVA del último período ANTERIOR a 'per', como los muestra
     Cuentas Tributarias (estado de cumplimiento, que refleja la DJ presentada): lo lee el robot de deuda histórica."""

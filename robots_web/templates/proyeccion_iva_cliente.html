@@ -1,0 +1,54 @@
+{% extends "base.html" %}{% block titulo %}Proyección de IVA · {{ c.razon_social or cuit_fmt(c.cuit) }}{% endblock %}
+{% set MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'] %}
+{% macro mes_txt(q) %}{{ MESES[q[5:7]|int - 1] }} {{ q[:4] }}{% endmacro %}
+{% block cuerpo %}
+<p><a href="{{ url_for('proyeccion_iva', per=per) }}">← Proyección de IVA</a> · <a href="{{ url_for('cliente', cuit=c.cuit) }}">ficha del cliente</a></p>
+<h1>{{ c.razon_social or cuit_fmt(c.cuit) }} <span class="sutil">{{ cuit_fmt(c.cuit) }}</span></h1>
+<form method="get" class="filtros"><label>Mes <select name="per" onchange="this.form.submit()">{% for m in meses %}<option value="{{ m }}" {{ 'selected' if m == per }}>{{ mes_txt(m) }}</option>{% endfor %}</select></label>
+ <a class="boton gris" href="{{ url_for('proyeccion_iva_cliente', cuit=c.cuit, per=per) }}">↻ Recalcular</a></form>
+{% if not p %}
+ <div class="aviso error">No hay datos de Mis Comprobantes de {{ mes_txt(per) }} para este cliente: la corrida todavía no los bajó (o falló).</div>
+{% else %}
+ {% if not p.saldo_ant_cargado %}<div class="aviso error">⚠ <b>Saldo DDJJ anterior en cero porque todavía no está cargada</b>
+  (Cuentas Tributarias no muestra la DDJJ de IVA del mes anterior). Cuando se presente y corra el robot, se suma sola.</div>{% endif %}
+ {% if p.dj_presentada %}<div class="aviso">La DDJJ de {{ mes_txt(per) }} ya está presentada: esto es la estimación con Mis Comprobantes, no la DDJJ.</div>{% endif %}
+ <table class="tabla" style="max-width:720px"><tbody>
+  <tr><th colspan="2">Débito fiscal</th></tr>
+  <tr><td>IVA facturas A emitidas (Mis Comprobantes)</td><td class="num">{{ p.debito_mc|pesos }}</td></tr>
+  <tr><td>IVA contenido en facturas B emitidas (al 21%)</td><td class="num">{{ p.b_estimado|pesos }}</td></tr>
+  {% for a in p.ajustes if a.lado == 'debito' %}<tr><td>{{ a.tipo }}{% if a.detalle %} · {{ a.detalle }}{% endif %} <span class="sutil">(cargado por {{ a.usuario }})</span></td><td class="num">{{ a.importe|pesos }}</td></tr>{% endfor %}
+  <tr><td><b>Total débito</b></td><td class="num"><b>{{ p.debito|pesos }}</b></td></tr>
+  <tr><th colspan="2">Crédito fiscal</th></tr>
+  <tr><td>IVA facturas A recibidas (Mis Comprobantes)</td><td class="num">{{ p.credito_mc|pesos }}</td></tr>
+  {% for a in p.ajustes if a.lado != 'debito' %}<tr><td>{{ a.tipo }}{% if a.detalle %} · {{ a.detalle }}{% endif %} <span class="sutil">(cargado por {{ a.usuario }})</span></td><td class="num">{{ a.importe|pesos }}</td></tr>{% endfor %}
+  <tr><td><b>Total crédito</b></td><td class="num"><b>{{ p.credito|pesos }}</b></td></tr>
+  <tr><td><b>IVA del mes (débito − crédito)</b></td><td class="num"><b>{{ p.iva|pesos }}</b></td></tr>
+  <tr><th colspan="2">Saldos a favor de la DDJJ anterior{% if p.saldo_ant_periodo %} ({{ mes_txt(p.saldo_ant_periodo) }}){% endif %}</th></tr>
+  <tr><td>Saldo técnico a favor</td><td class="num">− {{ p.saldo_tecnico_ant|pesos }}</td></tr>
+  <tr><td>Saldo de libre disponibilidad</td><td class="num">− {{ p.sld_ant|pesos }}</td></tr>
+  <tr style="font-size:1.1em"><td><b>Resultado</b></td><td class="num" style="font-weight:700;color:{{ 'var(--rojo)' if p.resultado > 0 else 'var(--verde)' }}">
+   {% if p.resultado > 0 %}A pagar {{ p.resultado|pesos }}{% elif p.resultado < 0 %}A favor {{ (-p.resultado)|pesos }}{% else %}$ 0{% endif %}</td></tr>
+  <tr><td>Target</td><td class="num">{{ (target|pesos) if target is not none else '—' }}{% if dif is not none %}
+   <span style="color:{{ 'var(--rojo)' if dif > 0 else 'inherit' }}"> ({% if dif > 0 %}{{ dif|pesos }} arriba{% elif dif < 0 %}{{ (-dif)|pesos }} abajo{% else %}en el target{% endif %})</span>{% endif %}</td></tr>
+  {% if p.retenciones %}<tr><td class="sutil">Retenciones y percepciones de IVA del mes (Mis Retenciones, no se restan)</td><td class="num sutil">{{ p.retenciones|pesos }}</td></tr>{% endif %}
+ </tbody></table>
+ <p class="sutil">Mis Comprobantes al {{ p.corrida|fecha if p.corrida else '—' }}{% if p.saldo_ant_al %} · Cuentas Tributarias al {{ p.saldo_ant_al|fecha }}{% endif %}.</p>
+{% endif %}
+
+<h2>Agregar IVA de tickets o despachos</h2>
+<form method="post" class="filtros"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="agregar"><input type="hidden" name="per" value="{{ per }}">
+ <label>Tipo <select name="tipo">{% for k, v in tipos.items() %}<option value="{{ k }}">{{ v[0] }} → {{ 'débito' if v[1] == 'debito' else 'crédito' }}</option>{% endfor %}</select></label>
+ <label>IVA $ <input name="importe" inputmode="decimal" placeholder="125430,50" required style="width:130px"></label>
+ <label>Detalle <input name="detalle" placeholder="ej. despacho 25001IC04…" style="width:220px"></label>
+ <button>Agregar y recalcular</button></form>
+{% if p and p.ajustes %}<table class="tabla" style="max-width:720px"><thead><tr><th>Tipo</th><th>Detalle</th><th class="num">IVA</th><th>Cargado por</th><th></th></tr></thead><tbody>
+ {% for a in p.ajustes %}<tr><td>{{ a.tipo }}</td><td>{{ a.detalle or '—' }}</td><td class="num">{{ a.importe|pesos }}</td><td class="sutil">{{ a.usuario }} · {{ (a.fecha or '')[:10] }}</td>
+  <td><form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="borrar"><input type="hidden" name="per" value="{{ per }}">
+  <input type="hidden" name="id" value="{{ a.id }}"><button class="gris chico">borrar</button></form></td></tr>{% endfor %}
+</tbody></table>{% endif %}
+
+<h2>Target</h2>
+<form method="post" class="filtros"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="target"><input type="hidden" name="per" value="{{ per }}">
+ <label>IVA objetivo a pagar por mes $ <input name="target" inputmode="decimal" value="{{ (target|dec) if target is not none else '' }}" placeholder="vacío = sin target" style="width:140px"></label>
+ <button>Guardar</button></form>
+{% endblock %}
