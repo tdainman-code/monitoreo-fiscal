@@ -11,6 +11,9 @@
 {% else %}
  {% if not p.saldo_ant_cargado %}<div class="aviso error">⚠ <b>Saldo DDJJ anterior en cero porque todavía no está cargada</b>
   (Cuentas Tributarias no muestra la DDJJ de IVA del mes anterior). Cuando se presente y corra el robot, se suma sola.</div>{% endif %}
+ {% if p.diferencia_sct %}<div class="aviso error">⚠ El saldo de la DDJJ anterior no coincide con Cuentas Tributarias
+  (al {{ p.diferencia_sct.al|fecha }}: técnico {{ p.diferencia_sct.sct_tecnico|pesos }}, libre disponibilidad {{ p.diferencia_sct.sct_sld|pesos }};
+  diferencia {{ p.diferencia_sct.importe|pesos }}). Revisar.</div>{% endif %}
  {% if p.dj_presentada %}<div class="aviso">La DDJJ de {{ mes_txt(per) }} ya está presentada: esto es la estimación con Mis Comprobantes, no la DDJJ.</div>{% endif %}
  <table class="tabla" style="max-width:720px"><tbody>
   <tr><th colspan="2">Débito fiscal</th></tr>
@@ -23,14 +26,14 @@
   {% for a in p.ajustes if a.lado != 'debito' %}<tr><td>{{ a.tipo }}{% if a.detalle %} · {{ a.detalle }}{% endif %} <span class="sutil">(cargado por {{ a.usuario }})</span></td><td class="num">{{ a.importe|pesos }}</td></tr>{% endfor %}
   <tr><td><b>Total crédito</b></td><td class="num"><b>{{ p.credito|pesos }}</b></td></tr>
   <tr><td><b>IVA del mes (débito − crédito)</b></td><td class="num"><b>{{ p.iva|pesos }}</b></td></tr>
-  <tr><th colspan="2">Saldos a favor de la DDJJ anterior{% if p.saldo_ant_periodo %} ({{ mes_txt(p.saldo_ant_periodo) }}){% endif %}</th></tr>
+  <tr><th colspan="2">Saldos a favor de la DDJJ anterior{% if p.saldo_ant_periodo %} ({{ mes_txt(p.saldo_ant_periodo) }}){% endif %}
+   <span class="sutil">· según {{ p.saldo_ant_fuente }}</span></th></tr>
   <tr><td>Saldo técnico a favor</td><td class="num">− {{ p.saldo_tecnico_ant|pesos }}</td></tr>
   <tr><td>Saldo de libre disponibilidad</td><td class="num">− {{ p.sld_ant|pesos }}</td></tr>
   <tr style="font-size:1.1em"><td><b>Resultado</b></td><td class="num" style="font-weight:700;color:{{ 'var(--rojo)' if p.resultado > 0 else 'var(--verde)' }}">
    {% if p.resultado > 0 %}A pagar {{ p.resultado|pesos }}{% elif p.resultado < 0 %}A favor {{ (-p.resultado)|pesos }}{% else %}$ 0{% endif %}</td></tr>
   <tr><td>Target</td><td class="num">{{ (target|pesos) if target is not none else '—' }}{% if dif is not none %}
    <span style="color:{{ 'var(--rojo)' if dif > 0 else 'inherit' }}"> ({% if dif > 0 %}{{ dif|pesos }} arriba{% elif dif < 0 %}{{ (-dif)|pesos }} abajo{% else %}en el target{% endif %})</span>{% endif %}</td></tr>
-  {% if p.retenciones %}<tr><td class="sutil">Retenciones y percepciones de IVA del mes (Mis Retenciones, no se restan)</td><td class="num sutil">{{ p.retenciones|pesos }}</td></tr>{% endif %}
  </tbody></table>
  <p class="sutil">Mis Comprobantes al {{ p.corrida|fecha if p.corrida else '—' }}{% if p.saldo_ant_al %} · Cuentas Tributarias al {{ p.saldo_ant_al|fecha }}{% endif %}.</p>
 {% endif %}

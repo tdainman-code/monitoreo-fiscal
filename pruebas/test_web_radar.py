@@ -808,6 +808,12 @@ ok("109,50" in _pv and "9,50 arriba" in _pv and "desp 1" in cl.get(f"/proyeccion
 _aid = usuarios.iva_ajustes(_hoy, C2)[C2][0]["id"]
 cl.post(f"/proyeccion_iva/{C2}", data={"csrf": token(_pc), "accion": "borrar", "per": _hoy, "id": _aid})
 ok(len(usuarios.iva_ajustes(_hoy, C2)[C2]) == 1, "proyección de IVA: borrar un renglón cargado a mano")
+escribir(f"{D}/{C2}/iva_ddjj/{_ant.strftime('%Y-%m')}.json", {"saldo_tecnico": 400.0, "sld": 50.0, "fecha": "2026-11-20"})
+_p3 = _an.proyeccion_iva_mes(C2, _hoy, usuarios.iva_ajustes(_hoy, C2).get(C2))
+ok(_p3["saldo_ant_fuente"] == "DDJJ" and _p3["saldo_tecnico_ant"] == 400.0 and _p3["diferencia_sct"]["importe"] == 100.0
+   and "no coincide con Cuentas Tributarias" in cl.get(f"/proyeccion_iva/{C2}?per={_hoy}").text and "Retenciones y percepciones de IVA del mes" not in cl.get(f"/proyeccion_iva/{C2}?per={_hoy}").text,
+   "proyección de IVA: saldo de la DDJJ anterior, contrastado con Cuentas Tributarias; sin retenciones")
+os.remove(f"{D}/{C2}/iva_ddjj/{_ant.strftime('%Y-%m')}.json")
 _mes_sin = (_ant.replace(day=1) - _dtm.timedelta(days=1)).strftime("%Y-%m")
 escribir(f"{D}/{C2}/{_ant.strftime('%Y-%m')}/resultado.json", {"fecha": _ant.isoformat(), "archivos": {"emitidos": {"resumen": {"Total IVA": 10.0}}}})
 ok("todavía no está cargada" in cl.get(f"/proyeccion_iva?per={_ant.strftime('%Y-%m')}").text

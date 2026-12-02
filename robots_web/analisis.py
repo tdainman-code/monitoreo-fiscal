@@ -186,16 +186,38 @@ def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None) -> dict
     deb_aj = round(sum(_num(a.get("importe")) for a in aj if a.get("lado") == "debito"), 2)
     cred_aj = round(sum(_num(a.get("importe")) for a in aj if a.get("lado") != "debito"), 2)
     deb, cred = round(deb_a + b_est + deb_aj, 2), round(cred_a + cred_aj, 2)
-    ant = _saldos_iva_anteriores(cuit, per)
+    # Gaby 02/12/2026: el saldo anterior se lee de la DDJJ de IVA del mes anterior (Portal IVA); Cuentas Tributarias
+    # (que el robot lee en la corrida semanal) sirve para contrastarlo. Mientras no haya DDJJ leída, se usa Cuentas Tributarias.
+    sct = _saldos_iva_anteriores(cuit, per)
+    dj = _saldos_iva_ddjj(cuit, per)
+    ant = dj or sct
     st, sld = ant["saldo_tecnico"] or 0.0, ant["sld"] or 0.0
+    diferencia_sct = None
+    if dj and sct["saldo_tecnico"] is not None:
+        dd = round((dj["saldo_tecnico"] or 0) + (dj["sld"] or 0) - (sct["saldo_tecnico"] or 0) - (sct["sld"] or 0), 2)
+        if abs(dd) >= 1:
+            diferencia_sct = {"importe": dd, "sct_tecnico": sct["saldo_tecnico"], "sct_sld": sct["sld"], "al": sct["al"]}
     resultado = round(deb - cred - st - sld, 2)
     return {"periodo": per, "corrida": d.get("fecha", ""), "debito_mc": round(deb_a, 2), "b_estimado": b_est,
             "credito_mc": round(cred_a, 2), "debito_ajustes": deb_aj, "credito_ajustes": cred_aj, "ajustes": aj,
             "debito": deb, "credito": cred, "iva": round(deb - cred, 2), "saldo_tecnico_ant": st, "sld_ant": sld,
             "saldo_ant_cargado": ant["saldo_tecnico"] is not None or ant["sld"] is not None,
             "saldo_ant_periodo": ant["periodo"], "saldo_ant_al": ant["al"],
-            "retenciones": _retenciones_iva_mes(cuit, per)["importe"], "resultado": resultado,
+            "saldo_ant_fuente": "DDJJ" if dj else "Cuentas Tributarias", "diferencia_sct": diferencia_sct,
+            "resultado": resultado,
             "dj_presentada": per in _meses(cuit, "libro_iva")}
+
+
+def _saldos_iva_ddjj(cuit: str, per: str) -> dict | None:
+    """Saldo técnico y de libre disponibilidad que arrastra la DDJJ de IVA del mes anterior a 'per' (Portal IVA, F.2002),
+    si el robot ya la leyó: DATOS/<cuit>/iva_ddjj/<AAAA-MM>.json {"saldo_tecnico", "sld", "presentada", "fecha"}."""
+    a, m_ = int(per[:4]), int(per[5:7])
+    ant = f"{a - (m_ == 1)}-{(m_ - 2) % 12 + 1:02d}"
+    d = _leer(os.path.join(datos.DATOS, cuit, "iva_ddjj", f"{ant}.json"))
+    if not isinstance(d, dict) or (d.get("saldo_tecnico") is None and d.get("sld") is None):
+        return None
+    return {"saldo_tecnico": round(_num(d.get("saldo_tecnico")), 2), "sld": round(_num(d.get("sld")), 2),
+            "periodo": ant, "al": d.get("fecha", "")}
 
 
 def _saldos_iva_anteriores(cuit: str, per: str) -> dict:

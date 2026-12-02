@@ -9,7 +9,8 @@
   <option value="nombre" {{ 'selected' if orden == 'nombre' }}>Por nombre</option></select></label>
 </form>
 <p class="sutil">Responsables inscriptos. Débito y crédito de Mis Comprobantes (se actualiza en cada corrida diaria) + lo que el equipo carga a mano
- (tickets, despachos), menos el saldo a favor de la DDJJ del mes anterior. Las facturas B emitidas se toman con el IVA contenido al 21%.</p>
+ (tickets, despachos), menos el saldo a favor de la DDJJ del mes anterior
+ (contrastado con Cuentas Tributarias; "≠ CT" = no coinciden). Las retenciones y percepciones del mes no se toman. Las facturas B emitidas se toman con el IVA contenido al 21%.</p>
 {% if sin_saldo %}<div class="aviso error">⚠ <b>{{ sin_saldo }} cliente(s) con saldo DDJJ anterior en cero porque todavía no está cargada</b>
  (no figura en Cuentas Tributarias la DDJJ de IVA del mes anterior). Están marcados con ⚠ en la lista.</div>{% endif %}
 <div class="kpis totales">
@@ -24,6 +25,7 @@
 <tr onclick="location.href='{{ url_for('proyeccion_iva_cliente', cuit=x.cuit, per=per) }}'">
  <td><a href="{{ url_for('proyeccion_iva_cliente', cuit=x.cuit, per=per) }}">{{ x.nombre }}</a>
   {% if not p.saldo_ant_cargado %} <span title="Saldo DDJJ anterior en cero porque todavía no está cargada">⚠</span>{% endif %}
+  {% if p.diferencia_sct %} <span title="el saldo de la DDJJ anterior no coincide con Cuentas Tributarias" style="color:var(--rojo)">≠ CT</span>{% endif %}
   {% if p.ajustes %} <span class="sutil" title="tiene tickets / despachos cargados a mano">✎</span>{% endif %}
   {% if p.dj_presentada %} <span class="sutil">(DDJJ ya presentada)</span>{% endif %}</td>
  <td class="num">{{ p.iva|pesos }}</td>
