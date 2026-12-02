@@ -1100,7 +1100,9 @@ def corrida_en_curso() -> dict | None:
         return None                                 # el proceso ya no existe: quedó el archivo de una corrida cortada
     except (PermissionError, ValueError, OSError):
         pass                                        # existe pero es de otro usuario (robot): está corriendo
-    if d.get("solo_fallidos"):
+    if d.get("robot") == "iva_ddjj":
+        d["nombre"] = "Lectura de DDJJ de IVA (Proyección de IVA)"
+    elif d.get("solo_fallidos"):
         d["nombre"] = "Repechaje (clientes con error en la semana)"
     elif d.get("fin_de_semana") or d.get("modo") == "completo":
         d["nombre"] = "Corrida completa de fin de semana"
