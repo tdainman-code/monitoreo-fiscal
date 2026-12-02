@@ -833,6 +833,9 @@ ok(_rm and min(_rm) >= "2025-08" and "2023-06" not in _rm, f"relación D/C: 12 m
 ok([m["periodo"] for m in _an.resultado_mensual(C13, 2023)] == ["2023-06", "2023-07"] and any(e["anio"] == 2023 for e in _an.ejercicios_resultado(C13)),
    "relación D/C: elegir el balance por año de cierre")
 ok("Balance que cierra en" in cl2.get(f"/cliente/{C13}/relacion").text, "relación D/C: selector de balance")
+usuarios.guardar_datos_cliente(C13, {"familia": "Bianchi"}, "gabriel")
+_lc = cl2.get("/clientes?familia=bianchi").text
+ok('<option selected>Bianchi</option>' in _lc and _lc.count('href="/cliente/') == 1, "clientes: familia de clientes y filtro")
 # baja de clientes en la web (25/11/2026)
 usuarios.guardar_datos_cliente("20999999990", {"encargado": "ana", "emails": "x@x.com"}, "gabriel")
 usuarios.descartar("20999999990", "Deuda vencida", "t", "Otro", "n", "gabriel", "G", [("IVA||201801", 2018)])

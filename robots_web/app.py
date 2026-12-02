@@ -928,6 +928,7 @@ CAMPOS_CLIENTE = {
     "agente": "Agente de retención / percepción", "mes_cierre": "Mes de cierre", "empleador": "Empleador",
     "convenios": "Convenios colectivos", "encargado": "Encargado del estudio (recibe los avisos)",
     "equipo": "También lo llevan (ven este cliente)",
+    "familia": "Familia de clientes (grupo que se atiende y se cobra junto, ej. Bianchi)",
     "contadores": "Contador/es a cargo", "emails": "Mails del cliente",
     "nombre_pila": "Nombre de pila del contacto (para los mails al cliente: \"¡Hola Juan!\")",
     "medios_vep": "Medios de pago del VEP (según sus bancos)",
@@ -1182,10 +1183,15 @@ def listado_clientes():
         arca = next((a for a in c.get("accesos") or [] if a.get("organismo") == "ARCA"), {})
         filas.append({**c, "condicion": dc.get("condicion_iva") or "", "iibb": " · ".join(x for x in (dc.get("regimen_iibb"), dc.get("jurisdicciones_iibb")) if x), "encargado": nombres.get(dc.get("encargado") or "", dc.get("encargado") or ""),
                       "equipo": ", ".join(nombres.get(x.strip(), x.strip()) for x in str(dc.get("equipo") or "").split(",") if x.strip()),
-                      "clave": arca.get("estado") or ("sin clave" if not arca else ""), "_dc": dc})
+                      "clave": arca.get("estado") or ("sin clave" if not arca else ""), "_dc": dc,
+                      "familia": (dc.get("familia") or "").strip()})
+    familias = sorted({f["familia"] for f in filas if f["familia"]}, key=str.upper)
+    fam = request.args.get("familia", "")
+    if fam:                                          # Gaby 02/12/2026: agrupar clientes por familia
+        filas = [f for f in filas if f["familia"].upper() == fam.upper()]
     if request.args.get("excel"):
         return _excel_clientes(filas, nombres)
-    return render_template("clientes.html", filas=filas, es_admin=session.get("rol") == "admin")
+    return render_template("clientes.html", filas=filas, es_admin=session.get("rol") == "admin", familias=familias, fam=fam)
 
 
 def _faltas_por_cliente(enc_filtro: str = "", solo_graves: bool = False) -> list[dict]:
