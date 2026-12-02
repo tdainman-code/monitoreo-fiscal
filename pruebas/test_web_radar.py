@@ -836,6 +836,12 @@ ok("Balance que cierra en" in cl2.get(f"/cliente/{C13}/relacion").text, "relaci√
 usuarios.guardar_datos_cliente(C13, {"familia": "Bianchi"}, "gabriel")
 _lc = cl2.get("/clientes?familia=bianchi").text
 ok('<option selected>Bianchi</option>' in _lc and _lc.count('href="/cliente/') == 1, "clientes: familia de clientes y filtro")
+# Libro IVA "no presentado" con DDJJ de IVA presentada = falla del robot (Gaby 02/12/2026, Maxifruit)
+escribir(f"{D}/{C13}/corrida_todo_2026-11-28_completo.json", {"fecha": "2026-11-28", "modo": "completo", "errores": {},
+         "libro_iva": {"2026-09": "no presentado", "2026-10": "no presentado", "2026-08": "ya bajado"}})
+escribir(f"{D}/{C13}/iva_ddjj/presentadas.json", [{"periodo": "2026-10"}, {"periodo": "2026-09"}, {"periodo": "2026-08"}])
+_fl = {f["parte"]: f for f in datos.fallas(C13)}
+ok("libro_iva" in _fl and "2026-09, 2026-10" in _fl["libro_iva"]["texto"], "Libro IVA no encontrado con DDJJ presentada: va a Para corregir")
 # baja de clientes en la web (25/11/2026)
 usuarios.guardar_datos_cliente("20999999990", {"encargado": "ana", "emails": "x@x.com"}, "gabriel")
 usuarios.descartar("20999999990", "Deuda vencida", "t", "Otro", "n", "gabriel", "G", [("IVA||201801", 2018)])

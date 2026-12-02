@@ -164,6 +164,14 @@ def paso(cuit: str, estado: dict, meses: int = 2):
                 vistos.add(f["periodo"])
                 filas.append(f)
         filas.sort(key=lambda f: f["periodo"], reverse=True)
+        try:                                           # lista completa: la web la cruza con el Libro IVA (02/12/2026)
+            carpeta = os.path.join(DATOS, cuit, "iva_ddjj")
+            os.makedirs(carpeta, exist_ok=True)
+            with open(os.path.join(carpeta, "presentadas.json"), "w", encoding="utf-8") as fh:
+                json.dump([{"periodo": f["periodo"], "fecha": f.get("fecha"), "formulario": f.get("formulario")} for f in filas],
+                          fh, ensure_ascii=False)
+        except OSError:
+            pass
         if not filas:
             estado["_servicio"] = "sin DDJJ de IVA presentadas"
         for f in filas[:meses]:

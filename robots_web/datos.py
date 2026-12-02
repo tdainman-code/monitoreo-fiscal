@@ -1319,6 +1319,22 @@ def fallas(cuit: str) -> list[dict]:
             estado["arba"] = (f, "sin CIT cargada")
         if str(d.get("agip", "")).startswith("sin Clave Ciudad"):
             estado["agip"] = (f, "sin Clave Ciudad cargada")
+    # 02/12/2026 (Gaby, Maxifruit): la DDJJ de IVA de un mes está presentada pero el robot de Libro IVA dijo "no
+    # presentado" (o "sin servicio"): no lo encontró en la lista. Era una falla silenciosa; ahora se avisa.
+    pres = {x.get("periodo") for x in (_leer(os.path.join(base, "iva_ddjj", "presentadas.json")) or []) if isinstance(x, dict)}
+    if pres and estado.get("libro_iva") is None:
+        ult_l = {}
+        for ruta in sorted(glob.glob(os.path.join(base, "corrida_todo_*.json")))[-12:]:
+            d = _leer(ruta) or {}
+            if isinstance(d.get("libro_iva"), dict) and d["libro_iva"]:
+                ult_l, f_l = d["libro_iva"], d.get("fecha") or ""
+        sin_libro = sorted(p for p, v in ult_l.items() if p in pres and re.match(r"no presentado|fuera de la lista", str(v)))
+        if not sin_libro and re.match(r"sin (servicio|Libro IVA)|Portal IVA sin ning", str(ult_l.get("_servicio") or "")):
+            sin_libro = sorted(p for p in pres if p)[-3:]
+        if sin_libro:
+            estado["libro_iva"] = (f_l, "ErrorRobot: Libro IVA: la DDJJ de IVA de " + ", ".join(sin_libro[-6:]) +
+                                   " está presentada pero el robot no encontró el Libro IVA en la lista de Libros IVA presentados")
+            veces["libro_iva"] = 2
     try:                                               # Convenio Multilateral: las DJ locales de ARBA no corresponden
         from . import usuarios as _u
         if "convenio" in str((_u.datos_cliente(cuit) or {}).get("regimen_iibb") or "").lower():
