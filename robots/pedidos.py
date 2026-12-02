@@ -54,6 +54,7 @@ ROBOTS_PERMITIDOS["vep_ccma"] = "VEP de autónomos / monotributo (CCMA)"
 ROBOTS_PERMITIDOS["mail_cliente"] = "Mail personalizado al cliente (aprobado en la web)"
 ROBOTS_PERMITIDOS["escalar_borradores"] = "Aviso de mails a clientes sin decidir"
 ROBOTS_PERMITIDOS["aviso_venc_anuales"] = "Aviso de vencimientos anuales"
+ROBOTS_PERMITIDOS["iva_ddjj_todos"] = "DDJJ de IVA de todos los inscriptos (saldos para la Proyección de IVA)"
 ROBOTS_PERMITIDOS["reset_clave"] = "Link para cambiar la clave (administradores)"
 ROBOTS_PERMITIDOS["vep_iva90"] = "VEP del IVA a 90 días (automático, 10 días antes del vencimiento)"
 MAX_ESTADO = 50
@@ -236,6 +237,10 @@ def procesar() -> int:
                 if p["robot"] in AVISOS:                     # aviso + VEP: entra a ARCA a generar el VEP
                     from . import avisos
                     res = avisos.accion_web(p["aviso"], con_vep=True, por=p.get("por") or "?")
+                elif p["robot"] == "iva_ddjj_todos":          # Gaby 02/12/2026: Proyección de IVA, ahora
+                    from .correr import main as _correr_main
+                    _correr_main(["iva_ddjj", "--todos", "--trabajadores", "4"])
+                    res = "OK DDJJ de IVA leídas (ver Proyección de IVA)"
                 elif p["robot"] == "vep_ccma":               # VEP de autónomos / monotributo (26/11/2026)
                     from . import robot_vep_ccma
                     v = robot_vep_ccma.correr(p["cuit"], p["medio"], p["secciones"], por=p.get("por") or "")

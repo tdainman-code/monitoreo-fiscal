@@ -11,6 +11,9 @@
 <p class="sutil">Responsables inscriptos. Débito y crédito de Mis Comprobantes (se actualiza en cada corrida diaria) + lo que el equipo carga a mano
  (tickets, despachos), menos el saldo a favor de la DDJJ del mes anterior
  (contrastado con Cuentas Tributarias; "≠ CT" = no coinciden). Las retenciones y percepciones del mes no se toman. Las facturas B emitidas se toman con el IVA contenido al 21%.</p>
+{% if session.rol in ('admin', 'supervisor') %}<form method="post" action="{{ url_for('proyeccion_iva_leer_ddjj') }}" style="margin:6px 0">
+ <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="per" value="{{ per }}">
+ <button class="gris" title="no espera a la corrida diaria">↻ Leer ahora las DDJJ de IVA que faltan</button></form>{% endif %}
 {% if sin_saldo %}<div class="aviso error">⚠ <b>{{ sin_saldo }} cliente(s) con saldo DDJJ anterior en cero porque todavía no está cargada</b>
  (no figura en Cuentas Tributarias la DDJJ de IVA del mes anterior). Están marcados con ⚠ en la lista.</div>{% endif %}
 <div class="kpis totales">

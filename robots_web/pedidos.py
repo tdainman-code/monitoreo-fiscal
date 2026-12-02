@@ -143,6 +143,16 @@ def encolar_aviso_venc_anuales(enc: list[dict], urg: list[dict]) -> str:
                       "cuit": "00000000000", "robot": "aviso_venc_anuales", "encargado": lim(enc), "urgentes": lim(urg)})
 
 
+def encolar_iva_ddjj_todos(por: str) -> str:
+    """Proyección de IVA (Gaby 02/12/2026): leer ya las DDJJ de IVA que faltan de todos los inscriptos."""
+    if not listo():
+        raise ErrorPedido("Los pedidos todavía no están habilitados en el servidor")
+    if any(p.get("robot") == "iva_ddjj_todos" for p in pendientes()):
+        raise ErrorPedido("Ya está pedida; arranca en un minuto (o cuando termine la corrida en curso)")
+    return _escribir({"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": por,
+                      "cuit": "00000000000", "robot": "iva_ddjj_todos"})
+
+
 def encolar_reset_clave(mail: str, link: str) -> str:
     """Link para poner clave nueva (1/12/2026, solo administradores): lo manda el robot por mail."""
     if not listo():

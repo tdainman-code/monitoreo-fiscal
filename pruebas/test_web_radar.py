@@ -814,6 +814,8 @@ ok(_p3["saldo_ant_fuente"] == "DDJJ" and _p3["saldo_tecnico_ant"] == 400.0 and _
    and "no coincide con Cuentas Tributarias" in cl.get(f"/proyeccion_iva/{C2}?per={_hoy}").text and "Retenciones y percepciones de IVA del mes" not in cl.get(f"/proyeccion_iva/{C2}?per={_hoy}").text,
    "proyección de IVA: saldo de la DDJJ anterior, contrastado con Cuentas Tributarias; sin retenciones")
 os.remove(f"{D}/{C2}/iva_ddjj/{_ant.strftime('%Y-%m')}.json")
+ok("Leer ahora las DDJJ de IVA" in cl2.get("/proyeccion_iva").text and "Leer ahora las DDJJ de IVA" not in cl.get("/proyeccion_iva").text,
+   "proyección de IVA: botón para leer ya las DDJJ (administradores)")
 _mes_sin = (_ant.replace(day=1) - _dtm.timedelta(days=1)).strftime("%Y-%m")
 escribir(f"{D}/{C2}/{_ant.strftime('%Y-%m')}/resultado.json", {"fecha": _ant.isoformat(), "archivos": {"emitidos": {"resumen": {"Total IVA": 10.0}}}})
 ok("todavía no está cargada" in cl.get(f"/proyeccion_iva?per={_ant.strftime('%Y-%m')}").text

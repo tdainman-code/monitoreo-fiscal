@@ -34,7 +34,7 @@ from contextlib import closing
 
 from . import almacen_claves as alm
 from . import arca, robot_agip, robot_arba, robot_arba_dfe, robot_arba_retenciones, robot_sistema_registral, robot_padron_cm, robot_pyme_iva, robot_planes_todos, robot_dfe, robot_f931, robot_libro_iva, robot_mis_comprobantes, robot_observados, robot_sifere, robot_situacion_fiscal, robot_todo
-from . import robot_ccma, robot_fiscalizaciones, robot_sct_historico, robot_mis_retenciones
+from . import robot_ccma, robot_fiscalizaciones, robot_sct_historico, robot_mis_retenciones, robot_iva_ddjj
 
 REGISTRO = os.environ.get("ROBOTS_REGISTRO", "/var/lib/robots/ejecuciones.jsonl")
 ROBOTS = {"mis_comprobantes": robot_mis_comprobantes, "situacion_fiscal": robot_situacion_fiscal,
@@ -43,7 +43,7 @@ ROBOTS = {"mis_comprobantes": robot_mis_comprobantes, "situacion_fiscal": robot_
           "agip": robot_agip, "fiscalizaciones": robot_fiscalizaciones, "ccma": robot_ccma, "sct_historico": robot_sct_historico,
           "mis_retenciones": robot_mis_retenciones, "arba_retenciones": robot_arba_retenciones,
           "sistema_registral": robot_sistema_registral, "padron_cm": robot_padron_cm, "pyme_iva": robot_pyme_iva, "planes_todos": robot_planes_todos,
-          "cruce_historico": robot_todo}
+          "cruce_historico": robot_todo, "iva_ddjj": robot_iva_ddjj}
 
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
@@ -489,6 +489,10 @@ def main(argv=None):
     if a.todos and a.historico_pendientes:
         cuits = historico_pendientes(cuits)
         print(f"Cruce histórico de percepciones (5 años): {len(cuits)} cliente(s) pendiente(s)")
+    if a.todos and a.robot == "iva_ddjj":
+        # Gaby 02/12/2026: leer ya las DDJJ de IVA que faltan para la Proyección de IVA del mes anterior
+        cuits = robot_iva_ddjj.pendientes(cuits)
+        print(f"DDJJ de IVA: {len(cuits)} inscripto(s) sin la DDJJ que arma el saldo del mes anterior")
     if a.urgentes_primero:
         cuits = urgentes_primero(cuits)
     if a.todos and a.solo_fallidos:

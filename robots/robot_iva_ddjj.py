@@ -199,3 +199,20 @@ def paso(cuit: str, estado: dict, meses: int = 2):
         page.close()
         return dict(estado)
     return fn
+
+
+def pendientes(cuits: list[str], hoy=None) -> list[str]:
+    """Inscriptos a los que les falta leer la DDJJ del mes ANTERIOR al anterior (la que arma el saldo del mes anterior
+    en la Proyección de IVA; p. ej. en diciembre, la de octubre para proyectar noviembre). Gaby 02/12/2026."""
+    import datetime as _dt
+    hoy = hoy or _dt.date.today()
+    ant = hoy.replace(day=1) - _dt.timedelta(days=1)
+    ant2 = (ant.replace(day=1) - _dt.timedelta(days=1)).strftime("%Y-%m")
+    return [c for c in cuits if prioridad(c) != 3 and not os.path.exists(os.path.join(DATOS, c, "iva_ddjj", f"{ant2}.json"))]
+
+
+def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, **_):
+    estado: dict = {}
+    r = arca.ejecutar(usuario, clave, [("iva_ddjj", paso(cuit, estado))], os.path.join(DATOS, cuit, "capturas"), visible)
+    return {"cuit": cuit, "iva_ddjj": estado, "archivos": {"iva_ddjj": {"alertas": []}},
+            "errores": (r or {}).get("_errores") if isinstance(r, dict) else {}}

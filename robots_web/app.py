@@ -1283,6 +1283,23 @@ def proyeccion_iva():
                            total_favor=round(sum(x["p"]["resultado"] for x in filas if x["p"]["resultado"] < 0), 2))
 
 
+@app.route("/proyeccion_iva/leer_ddjj", methods=["POST"])
+@requiere_login
+def proyeccion_iva_leer_ddjj():
+    """Gaby 02/12/2026: que el robot lea YA las DDJJ de IVA que faltan (no esperar a la corrida diaria)."""
+    _controlar_csrf()
+    if not _ve_todos():
+        abort(403)
+    try:
+        pedidos.encolar_iva_ddjj_todos(session["usuario"])
+        usuarios.registrar(session["usuario"], "pidió leer las DDJJ de IVA de todos", "", _ip())
+        flash("Pedido enviado: el robot lee las DDJJ de IVA que faltan de todos los inscriptos (4 a la vez). Arranca en un "
+              "minuto o cuando termine la corrida en curso; se ve avanzar en Más → Robots.", "ok")
+    except pedidos.ErrorPedido as e:
+        flash(str(e), "error")
+    return redirect(url_for("proyeccion_iva", per=request.form.get("per", "")))
+
+
 @app.route("/proyeccion_iva/<cuit>", methods=["GET", "POST"])
 @requiere_login
 def proyeccion_iva_cliente(cuit):
