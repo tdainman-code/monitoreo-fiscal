@@ -355,7 +355,51 @@ def _iibb(cuit: str) -> dict[str, float]:
     return out
 
 
-def resultado_mensual(cuit: str) -> list[dict]:
+def _mes_cierre_cliente(cuit: str) -> int:
+    try:
+        from . import venc_anuales
+        return venc_anuales._mes_cierre(cuit) or 12
+    except Exception:
+        return 12
+
+
+def _mas_meses(per: str, n: int) -> str:
+    a, m = int(per[:4]), int(per[5:7]) + n
+    while m > 12:
+        a, m = a + 1, m - 12
+    while m < 1:
+        a, m = a - 1, m + 12
+    return f"{a}-{m:02d}"
+
+
+def ventana_resultado(cuit: str, disponibles: list[str], ejercicio: int | None = None) -> list[str]:
+    """Meses SEGUIDOS a mirar (Gaby 02/12/2026: no saltar de 2023 a 2026). Sin ejercicio: los 12 meses calendario
+    que terminan en el último mes con datos. Con ejercicio: el balance que cierra en el mes de cierre de ese año."""
+    if ejercicio:
+        fin = f"{int(ejercicio)}-{_mes_cierre_cliente(cuit):02d}"
+    elif disponibles:
+        fin = max(disponibles)
+    else:
+        return []
+    return [_mas_meses(fin, -k) for k in range(REGLAS["meses"] - 1, -1, -1)]
+
+
+def ejercicios_resultado(cuit: str) -> list[dict]:
+    """Balances (ejercicios) con algún dato, según el mes de cierre de la ficha: [{anio, desde, hasta, texto}]."""
+    mc = _mes_cierre_cliente(cuit)
+    disp = set(_meses(cuit, "libro_iva"))
+    try:
+        from . import asientos
+        disp |= set(asientos.f931_con_manual(cuit))
+    except Exception:
+        pass
+    anios = sorted({int(p[:4]) + (1 if int(p[5:7]) > mc else 0) for p in disp if _PER.match(p)}, reverse=True)
+    meses_txt = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+    return [{"anio": a, "desde": _mas_meses(f"{a}-{mc:02d}", -11), "hasta": f"{a}-{mc:02d}",
+             "texto": f"Balance que cierra en {meses_txt[mc - 1]}-{a}"} for a in anios]
+
+
+def resultado_mensual(cuit: str, ejercicio: int | None = None) -> list[dict]:
     """Relación débito/crédito con las MISMAS fórmulas que el Excel del robot (informe_cliente.relacion_dc):
     erogaciones = compras + (remuneraciones + cargas sociales) + IIBB determinado;
     saldo = ventas − erogaciones; índice = erogaciones / ventas; margen = 1 − índice; y sus acumulados.
@@ -373,7 +417,9 @@ def resultado_mensual(cuit: str) -> list[dict]:
     hay_iibb = bool(iibb) or os.path.isdir(os.path.join(datos.DATOS, cuit, "sifere"))
     out = []
     acum_v = acum_e = acum_s = 0.0
-    for per in sorted(set(liva) | set(f931))[-REGLAS["meses"]:]:
+    disponibles = sorted(set(liva) | set(f931))
+    ventana = set(ventana_resultado(cuit, disponibles, ejercicio))
+    for per in [p for p in disponibles if p in ventana]:
         faltan = []
         l, f = liva.get(per), f931.get(per)
         if l:

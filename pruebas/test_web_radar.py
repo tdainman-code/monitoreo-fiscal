@@ -822,6 +822,17 @@ ok("todavía no está cargada" in cl.get(f"/proyeccion_iva?per={_ant.strftime('%
    and "todavía no está cargada" in cl.get(f"/proyeccion_iva/{C2}?per={_ant.strftime('%Y-%m')}").text,
    "proyección de IVA: cartel si la DDJJ del mes anterior no está cargada")
 ok(cl.get(f"/proyeccion_iva?per={_mes_sin}").status_code == 200, "proyección de IVA: mes sin datos")
+# relación D/C sin saltos (Gaby 02/12/2026): Libro IVA viejo de 2023 + F.931 de 2026 -> 12 meses seguidos al último
+C13 = "30999999995"
+for _p in ("2023-06", "2023-07"):
+    escribir(f"{D}/{C13}/libro_iva/{_p}.json", {"ventas": {"Neto gravado total": 100.0}, "compras": {}})
+for _p in ("2025-12", "2026-01", "2026-07"):
+    escribir(f"{D}/{C13}/f931/{_p}.json", {"Remuneración total (Rem. 1)": 10.0})
+_rm = [m["periodo"] for m in _an.resultado_mensual(C13)]
+ok(_rm and min(_rm) >= "2025-08" and "2023-06" not in _rm, f"relación D/C: 12 meses seguidos, sin saltar a 2023 ({_rm})")
+ok([m["periodo"] for m in _an.resultado_mensual(C13, 2023)] == ["2023-06", "2023-07"] and any(e["anio"] == 2023 for e in _an.ejercicios_resultado(C13)),
+   "relación D/C: elegir el balance por año de cierre")
+ok("Balance que cierra en" in cl2.get(f"/cliente/{C13}/relacion").text, "relación D/C: selector de balance")
 # baja de clientes en la web (25/11/2026)
 usuarios.guardar_datos_cliente("20999999990", {"encargado": "ana", "emails": "x@x.com"}, "gabriel")
 usuarios.descartar("20999999990", "Deuda vencida", "t", "Otro", "n", "gabriel", "G", [("IVA||201801", 2018)])
@@ -1102,14 +1113,14 @@ _dj = _ls.leer_sct({"deudas": {"encabezados": ["Establecimiento", "Impuesto", "C
 ok(_dj["ddjj_pendientes"][0]["subconcepto"].startswith("855") and _dj["ddjj_pendientes"][0]["concepto"].startswith("855"),
    "DDJJ pendientes: concepto y subconcepto (régimen de información 103)")
 # VEP de autónomos / monotributo desde la CCMA (Gaby 26/11/2026)
-escribir(f"{D}/{C2}/ccma/2026-11-26.json", {"cuit": C2, "fecha": "2026-11-26", "totales": {"deudor": 11952.06, "deudor_obligacion": 10985.35, "deudor_accesorios": 966.71, "acreedor": 4247.33}, "periodos": [],
+escribir(f"{D}/{C3}/ccma/2026-11-26.json", {"cuit": C3, "fecha": "2026-11-26", "totales": {"deudor": 11952.06, "deudor_obligacion": 10985.35, "deudor_accesorios": 966.71, "acreedor": 4247.33}, "periodos": [],
          "impagos": [{"periodo": "08/2026"}], "deuda_impaga": 10985.35, "movimientos": []})
-_vc = cl.get(f"/cliente/{C2}/ccma")
+_vc = cl2.get(f"/cliente/{C3}/ccma")
 ok("Generar VEP de lo impago" in _vc.text, "CCMA: formulario para generar el VEP de autónomos / monotributo")
 for _n in os.listdir(os.path.join(BANDEJA, "pedidos")):
     if _n.endswith(".json"):
         os.remove(os.path.join(BANDEJA, "pedidos", _n))
-cl.post(f"/cliente/{C2}/vep_ccma", data={"csrf": token(_vc.text), "medio": "Pago Mis Cuentas (Banelco)",
+cl2.post(f"/cliente/{C3}/vep_ccma", data={"csrf": token(_vc.text), "medio": "Pago Mis Cuentas (Banelco)",
                                          "seccion": ["autonomo", "monotributo", "intereses"]})
 _pj = [json.load(open(os.path.join(BANDEJA, "pedidos", n))) for n in os.listdir(os.path.join(BANDEJA, "pedidos")) if n.endswith(".json")]
 from robots import pedidos as _rp2
@@ -1118,6 +1129,10 @@ ok(any(x["robot"] == "vep_ccma" and x["secciones"] == ["autonomo", "monotributo"
 for _n in os.listdir(os.path.join(BANDEJA, "pedidos")):
     if _n.endswith(".json"):
         os.remove(os.path.join(BANDEJA, "pedidos", _n))
+os.remove(f"{D}/{C3}/ccma/2026-11-26.json")
+escribir(f"{D}/{C2}/ccma/2026-11-26.json", {"cuit": C2, "fecha": "2026-11-26", "impagos": [{"periodo": "08/2026"}], "deuda_impaga": 5.0})
+ok(datos.situacion(C2).get("ccma") is None and f'/cliente/{C2}/ccma"' not in cl.get(f"/cliente/{C2}").text,
+   "sociedad: no muestra Autónomos / Monotributo (Gaby 02/12/2026)")
 os.remove(f"{D}/{C2}/ccma/2026-11-26.json")
 ok(all("En rojo por:" in (b.get("sub2") or "") for b in datos.ficha(C2).get("botones", []) if b.get("id") == "relacion" and b.get("color") == "rojo"),
    "Relación débito crédito: si está en rojo dice por qué")

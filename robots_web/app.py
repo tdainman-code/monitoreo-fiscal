@@ -443,6 +443,12 @@ def cliente_seccion(cuit, seccion):
     graf = analisis.grafico_iva(s.get("iva") or [], s.get("proyeccion")) if seccion == "iva" else ""
     if seccion == "deuda":
         s = {**s, "dc": usuarios.datos_cliente(cuit)}
+    if seccion in ("resultado", "relacion"):
+        # Gaby 02/12/2026: elegir el balance (ejercicio según el mes de cierre de la ficha) o los últimos 12 meses seguidos
+        ej = request.args.get("ej", "")
+        s = {**s, "ejercicios": analisis.ejercicios_resultado(cuit), "ej": ej}
+        if ej.isdigit():
+            s["resultado"] = analisis.analizar_resultado(analisis.resultado_mensual(cuit, int(ej)))
     if seccion == "ventas_bancos":
         s = {**s, "vb": _ventas_bancos(cuit)[0], "vb_periodos": sorted(analisis._meses(cuit, "libro_iva"))}
     return render_template("seccion.html", c=info, s=s, sec=seccion, hoy_iso=date.today().isoformat(), titulo=SECCIONES[seccion], org=org,

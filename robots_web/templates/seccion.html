@@ -304,6 +304,10 @@
 
 {% elif sec == 'resultado' or sec == 'relacion' %}
   {% set a = s.resultado %}
+  <form method="get" class="filtros"><label>Período <select name="ej" onchange="this.form.submit()">
+   <option value="">Últimos 12 meses seguidos</option>
+   {% for e in s.ejercicios or [] %}<option value="{{ e.anio }}" {{ 'selected' if s.ej == e.anio|string }}>{{ e.texto }} ({{ periodo_txt(e.desde) }} a {{ periodo_txt(e.hasta) }})</option>{% endfor %}
+  </select></label> <span class="sutil">el mes de cierre sale de la ficha del cliente (Sistema Registral); si no está, diciembre</span></form>
   {% if a %}
   <div class="tarjetas">
     <div class="tarjeta"><span class="sutil">Ventas netas</span><b>{{ a.total.ventas|pesos }}</b></div>

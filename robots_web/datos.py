@@ -335,6 +335,8 @@ def situacion(cuit: str) -> dict:
     fisc = _leer(_ultimo(os.path.join(base, "fiscalizaciones", "*.json")))
     r["agip"], r["fisc"] = agip, fisc
     ccma = _leer(_ultimo(os.path.join(base, "ccma", "*.json")))   # autónomos / monotributo (17/11/2026)
+    if cuit.startswith("3"):
+        ccma = None                                  # sociedad: autónomos / monotributo no corresponde (02/12/2026)
     scth = _leer(_ultimo(os.path.join(base, "sct_historico", "*.json")))   # deuda histórica SCT (17/11/2026)
     perc = _leer(os.path.join(base, "conciliacion", "percepciones.json"))   # percepciones vs Libro IVA (21/11/2026)
     r.update(a_favor_detalle(cuit, scth))
@@ -968,7 +970,7 @@ def ficha(cuit: str) -> dict:
                   "sub": (f"{len(s['revisar'])} para revisar (encargado)" if s["revisar"] else "revisada por el encargado"
                           if s["revisiones"] else "sin deuda") + " · estado de cumplimiento",
                   "color": "rojo" if s["revisar"] else "amarillo" if s["revisiones"] else "verde"})
-    if s["ccma"]:
+    if s["ccma"] and not cuit.startswith("3"):            # sociedades: no corresponde (Gaby 02/12/2026)
         cm_ = s["ccma"]
         b.append({"id": "ccma", "titulo": "Autónomos / Monotributo", "valor": s["ccma_deuda"] or (0 if not cm_.get("sin_ccma") else None),
                   "pesos": bool(s["ccma_deuda"]),
@@ -1017,6 +1019,8 @@ def ficha(cuit: str) -> dict:
         if id_ not in hay:
             # pedido 20/11/2026: lo que no está configurado va en ROJO y dice "Pendiente de configurar"
             b.append({"id": id_, "titulo": tit, "valor": "Pendiente de configurar", "sub": sub, "color": "rojo", "vacia": True})
+    if cuit.startswith("3"):
+        b = [x for x in b if x["id"] != "ccma"]        # Gaby 02/12/2026: sociedad -> no se muestra Autónomos / Monotributo
     orden = ["deuda", "por_vencer", "planes", "vencimientos", "ddjj", "notificaciones", "iibb", "compras", "iva", "relacion",
              "fiscalizaciones", "historica", "ccma", "agip", "ventas_bancos", "informes"]
     b.sort(key=lambda x: orden.index(x["id"]) if x["id"] in orden else len(orden))
@@ -1300,6 +1304,8 @@ def fallas(cuit: str) -> list[dict]:
                 estado[k] = None
                 veces[k] = 0
         for k, v in err.items():
+            if k == "ccma" and cuit.startswith("3"):
+                continue                                    # Gaby 02/12/2026: sociedad -> autónomos/monotributo no corresponde
             v = str(v)
             # 01/12/2026 (Gaby: "agarro un par y el servicio SÍ está delegado"): corridas viejas dijeron "'cuentas_tributarias'
             # no está habilitado" en Compensaciones / pagos / deuda histórica aunque Cuentas Tributarias se abrió bien en la
