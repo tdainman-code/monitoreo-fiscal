@@ -21,7 +21,7 @@ import os
 import glob
 from datetime import date, timedelta
 
-from . import arca, robot_agip, robot_ccma, robot_mis_retenciones, robot_sct_historico, robot_arba, robot_ddjj_presentadas, robot_fiscalizaciones, robot_dfe, robot_f931, robot_libro_iva, robot_mis_comprobantes, robot_observados, robot_sifere, robot_sistema_registral, robot_padron_cm, robot_pyme_iva, robot_planes_todos, robot_saldos_compensables
+from . import arca, robot_agip, robot_ccma, robot_mis_retenciones, robot_sct_historico, robot_arba, robot_ddjj_presentadas, robot_fiscalizaciones, robot_dfe, robot_f931, robot_libro_iva, robot_mis_comprobantes, robot_observados, robot_sifere, robot_sistema_registral, robot_padron_cm, robot_pyme_iva, robot_planes_todos, robot_saldos_compensables, robot_iva_ddjj
 from . import robot_situacion_fiscal as rsf
 
 DATOS = os.environ.get("ROBOTS_DATOS", "/var/lib/robots/datos")
@@ -49,7 +49,7 @@ def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses
     rsf.USUARIO_ACTUAL["cuit"], rsf.USUARIO_ACTUAL["cliente"] = usuario, cuit
     sit = {"cuit": cuit, "fecha": hoy.isoformat(), "alertas": [], "archivos": {}, "reingresos": 0}
     avance_mf: dict = {}
-    est = {"mc": {}, "f931": {}, "sifere": {}, "dfe": {}, "arba": {}, "presentadas": {}, "liva": {}, "obs": {}, "arba_dfe": {}, "agip": {}, "fisc": {}, "ccma": {}, "scth": {}, "mret": {}, "sreg": {}, "pcm": {}, "pyme": {}, "ptodos": {}}
+    est = {"mc": {}, "f931": {}, "sifere": {}, "dfe": {}, "arba": {}, "presentadas": {}, "liva": {}, "obs": {}, "arba_dfe": {}, "agip": {}, "fisc": {}, "ccma": {}, "scth": {}, "mret": {}, "sreg": {}, "pcm": {}, "pyme": {}, "ptodos": {}, "ivadj": {}}
 
     def p_sct(ctx, portal):
         sit["sct"] = rsf.leer_cuentas_tributarias(ctx, portal, cuit, destino, hoy, delegacion)
@@ -67,6 +67,7 @@ def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses
              ("sifere", robot_sifere.paso(cuit, periodos, est["sifere"], forzar)),
              ("f931", robot_f931.paso(cuit, periodos, est["f931"], forzar)),
              ("libro_iva", robot_libro_iva.paso(cuit, periodos_cruce, est["liva"], forzar)),
+             ("iva_ddjj", robot_iva_ddjj.paso(cuit, est["ivadj"])),           # saldos de la DDJJ de IVA (02/12/2026)
              ("mis_retenciones", robot_mis_retenciones.paso(cuit, est["mret"], meses=m_hist)),
              ("sistema_registral", robot_sistema_registral.paso(cuit, est["sreg"])),   # ficha del cliente (25/11/2026)
              ("padron_cm", robot_padron_cm.paso(cuit, est["pcm"])),                    # constancia CM y jurisdicciones
@@ -99,6 +100,11 @@ def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses
         pasos = [p for p in pasos if p[0] != "mis_comprobantes"] + [
             ("mis_comprobantes", robot_mis_comprobantes.paso_periodos(cuit, en_curso, est["mc"], forzar=True))]
     elegir = {"diaria": {"cuentas_tributarias", "dfe", "mis_comprobantes"}, "planes": {"mis_facilidades", "ccma"}}.get(modo)
+    if modo == "diaria" and robot_iva_ddjj.falta_leer(cuit, hoy):
+        # Gaby 02/12/2026 (Proyección de IVA): la diaria entra al Portal IVA solo hasta leer la DDJJ del mes anterior
+        elegir = elegir | {"iva_ddjj"}
+    if modo != "diaria" and robot_libro_iva.prioridad(cuit) == 3:
+        pasos = [p for p in pasos if p[0] != "iva_ddjj"]            # monotributo / exento: no tiene DDJJ de IVA
     if elegir:
         pasos = [p for p in pasos if p[0] in elegir]
         if modo in ("diaria", "planes"):

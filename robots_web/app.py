@@ -1219,7 +1219,8 @@ TIPOS_AJUSTE_IVA = {"ticket_debito": ("Tickets (ventas)", "debito"), "ticket_cre
                     "otro_credito": ("Otro crédito", "credito")}
 
 
-def _meses_proy_iva(n: int = 12) -> list[str]:
+def _meses_proy_iva(n: int = 2) -> list[str]:
+    """Gaby 02/12/2026: solo el mes en curso y el anterior (los demás ya están liquidados)."""
     hoy = date.today()
     a, m = hoy.year, hoy.month
     out = []
