@@ -244,34 +244,88 @@ def _lista_vacia(page) -> bool:
 
 
 def _esperar_lista(page, seg: int) -> bool:
-    limite = time.time() + seg
+    limite, inicio = time.time() + seg, time.time()
     while time.time() < limite:
         if _hay_filas(page) or _lista_vacia(page):
             return True
+        if time.time() - inicio > 20 and arca._hay_texto(page, r"Declaraci[oó]n Jurada de IVA") \
+                and not page.locator("[data-robot-dj]").count() and not arca._hay_texto(page, r"cargando|aguard"):
+            return True                                # título de la lista y ninguna fila: no hay DDJJ presentadas
         page.wait_for_timeout(1000)
     return False
 
 
+JS_UI = r"""() => ({
+  hash: (location.hash || '').split('?')[0],
+  titulos: [...document.querySelectorAll('h1,h2,h3,h4,.card-title,.panel-title')].map(e => (e.innerText || '').trim()).filter(t => t && t.length < 60).slice(0, 30),
+  botones: [...document.querySelectorAll('button,a,[role=button]')].map(e => ((e.innerText || '').trim() || e.title || e.getAttribute('aria-label') || '').trim())
+              .filter(t => t && t.length < 40).slice(0, 60)
+})"""
+
+
+def ui(page) -> dict:
+    """Títulos y botones de la pantalla (sin datos del cliente: la web solo publica los que se repiten en varios)."""
+    try:
+        return page.evaluate(JS_UI)
+    except Exception:
+        return {}
+
+
+TARJETAS_DJ = (r"Declaraci[oó]n(es)?\s+[Jj]urada(s)?(\s+(de\s+)?IVA)?", r"DD\.?JJ\.?(\s+(de\s+)?IVA)?",
+               r"(F\.?\s*)?2051.*|IVA\s+Simple.*|Declaraci[oó]n(es)?\s+[Jj]urada(s)?\s+(mensual(es)?|del?\s+IVA).*")
+
+
+def _click_tarjeta_dj(page) -> bool:
+    """En "Declaraciones juradas presentadas" (#/anteriores): CONSULTAR de la tarjeta de la DDJJ de IVA. Si el título no
+    es ninguno de los conocidos, la tarjeta con CONSULTAR que NO es la del Libro IVA."""
+    from .robot_libro_iva import _boton_en_tarjeta, _xp_texto
+    limite = time.time() + 40                          # las tarjetas tardan en dibujarse
+    while time.time() < limite and not any(page.get_by_text(re.compile(rf"^\s*{t}\s*$", re.I)).count() for t in TARJETAS_DJ):
+        if page.locator(f"xpath=//{_xp_texto('consultar')}").count() >= 2:
+            break
+        page.wait_for_timeout(1000)
+    for t in TARJETAS_DJ:
+        loc = page.get_by_text(re.compile(rf"^\s*{t}\s*$", re.I))
+        if loc.count():
+            try:
+                _boton_en_tarjeta(page, t).click()
+                return True
+            except Exception:
+                pass
+    cons = page.locator(f"xpath=//{_xp_texto('consultar')}")
+    for k in range(cons.count()):
+        b = cons.nth(k)
+        try:
+            tarjeta = b.locator("xpath=ancestor::*[contains(@class,'card') or contains(@class,'panel') or self::li][1]")
+            txt = tarjeta.inner_text(timeout=2000) if tarjeta.count() else ""
+        except Exception:
+            txt = ""
+        if txt and not re.search(r"Libro\s+IVA|presentadas", txt, re.I):
+            b.click()
+            return True
+    return False
+
+
 def _ir_a_lista(page, base: str) -> None:
-    """Lista "Declaración Jurada de IVA". Primero por la dirección directa (#/declaraciones.anteriores, la que se vio
-    con Gaby); si no aparece, por las tarjetas como el Libro IVA: "Declaraciones juradas presentadas" -> CONSULTAR ->
-    tarjeta de la DDJJ -> CONSULTAR."""
+    """Lista "Declaración Jurada de IVA". Como el Libro IVA, que anda en producción: inicio -> "Declaraciones juradas
+    presentadas" -> CONSULTAR de la tarjeta de la DDJJ. Si no, la dirección directa (#/declaraciones.anteriores, la
+    que se vio con Gaby). Lista con el título y sin filas durante 20 s = sin DDJJ presentadas (como en el Libro IVA)."""
     if _hay_filas(page):
         return
-    page.goto(base + "#/declaraciones.anteriores", wait_until="domcontentloaded")
-    if _esperar_lista(page, 25):
-        return
     from .robot_libro_iva import _boton_en_tarjeta
-    page.goto(base + "#/", wait_until="domcontentloaded")
-    arca.pausa(1.0, 2.0)
     try:
         if not re.search(r"#/anteriores", page.url):
+            if "#/" not in page.url or re.search(r"#/(changeRelation|declaraciones|livas)", page.url):
+                page.goto(base + "#/", wait_until="domcontentloaded")
+                arca.pausa(1.0, 2.0)
             _boton_en_tarjeta(page, "Declaraciones juradas presentadas").click()
             arca.pausa(1.0, 2.0)
-        _boton_en_tarjeta(page, r"Declaraci[oó]n(es)?\s+[Jj]urada(s)?(\s+(de\s+)?IVA)?").click()
-    except Exception as e:
-        raise arca.ErrorRobot(f"Portal IVA: no se llegó a la lista de DDJJ de IVA presentadas ({type(e).__name__})")
-    if _esperar_lista(page, 60):
+        if _click_tarjeta_dj(page) and _esperar_lista(page, 45):
+            return
+    except Exception:
+        pass
+    page.goto(base + "#/declaraciones.anteriores", wait_until="domcontentloaded")
+    if _esperar_lista(page, 30):
         return
     raise arca.ErrorRobot("Portal IVA: no apareció la lista de declaraciones juradas de IVA presentadas")
 
@@ -357,7 +411,7 @@ def paso(cuit: str, estado: dict, meses: int = 2):
         try:
             _ir_a_lista(page, base)
         except arca.ErrorRobot as e:
-            _estado(cuit, estado="error", error=str(e), url=page.url, texto=_texto(page)[:3000])
+            _estado(cuit, estado="error", error=str(e), url=page.url, texto=_texto(page)[:3000], ui=ui(page))
             raise
         filas = _filas(page)
         try:                                           # lista completa: la web la cruza con el Libro IVA (02/12/2026)
@@ -410,7 +464,7 @@ def paso(cuit: str, estado: dict, meses: int = 2):
                 try:
                     arca.capturar(ctx, os.path.join(DATOS, cuit, "capturas"), f"iva_ddjj_{per}")
                     _estado(cuit, estado="error", error=msg, periodo=per, url=page.url, texto=_texto(page)[:3000],
-                            botones=f.get("botones"))
+                            botones=f.get("botones"), ui=ui(page))
                     _volver(ctx, page, None, base, cuit)
                 except Exception:
                     break
@@ -490,7 +544,7 @@ def toca_automatica(hoy=None) -> bool:
         with open(os.path.join(DATOS, "_iva_ddjj_lectura.json"), encoding="utf-8") as fh:
             ult = json.load(fh)
         fin = _dt.datetime.fromisoformat(ult.get("fin") or ult.get("inicio"))
-        if (ahora - fin).total_seconds() < 3 * 3600:
+        if (ahora - fin).total_seconds() < 1.5 * 3600:
             return False
     except (OSError, ValueError, TypeError):
         pass
@@ -500,7 +554,7 @@ def toca_automatica(hoy=None) -> bool:
             hechas = json.load(fh)
     except (OSError, ValueError):
         hechas = {}
-    if hechas.get(ahora.date().isoformat(), 0) >= 3:
+    if hechas.get(ahora.date().isoformat(), 0) >= 6:
         return False
     from .correr import clientes_arca
     if not pendientes(clientes_arca(), ahora.date()):

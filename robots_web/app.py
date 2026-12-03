@@ -652,9 +652,29 @@ def _resumen_iva_ddjj(per: str | None = None) -> dict:
             lec = json.load(f)
     except (OSError, ValueError):
         lec = {}
+    # 03/12/2026: qué pantalla vio el robot cuando falló (títulos y botones que se repiten en 3 o más clientes: así no
+    # sale ningún nombre ni CUIT), para corregir sin tener que entrar a mirar
+    vistos: dict = {}
+    nfall = 0
+    for ruta in glob.glob(os.path.join(datos.DATOS, "*", "iva_ddjj", "_estado.json")):
+        try:
+            with open(ruta, encoding="utf-8") as f:
+                e = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if e.get("estado") != "error" or not isinstance(e.get("ui"), dict):
+            continue
+        nfall += 1
+        u = e["ui"]
+        cosas = {"pantalla " + str(u.get("hash") or "")} | {"título: " + re.sub(r"\d", "#", t) for t in u.get("titulos") or []} \
+            | {"botón: " + re.sub(r"\d", "#", t) for t in u.get("botones") or []}
+        for k in cosas:
+            vistos[k] = vistos.get(k, 0) + 1
+    diag = {k: v for k, v in sorted(vistos.items(), key=lambda x: -x[1]) if v >= 3}
     cur = datos.corrida_en_curso() or {}
     return {"proyeccion": per, "ddjj": ant, "inscriptos": ri, "con_ddjj_leida": con, "sin_ddjj_leida": ri - con,
             "por_que_faltan": dict(sorted(faltan.items(), key=lambda x: -x[1])),
+            "pantalla_al_fallar": {"clientes_con_error": nfall, "se_repite": dict(list(diag.items())[:40])},
             "corrida_en_curso": {k: cur.get(k) for k in ("nombre", "inicio", "i", "total")} if cur else None,
             "ultima_lectura": {k: lec.get(k) for k in ("inicio", "fin", "pendientes_antes", "leidas", "sin_leer")},
             "motivos": lec.get("motivos") or {}}

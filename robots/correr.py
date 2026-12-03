@@ -687,7 +687,9 @@ def _recorrer(a, cuits, partes, inicio, seguidos):
         r = correr_uno(a.robot, cuit, a.periodo, a.ver, partes, a.meses, a.forzar, a.modo)
         print(r)
         # freno (20/11/2026): si ARCA empieza a pedir captcha o a rechazar seguido, no insistir esa noche
-        seguidos = seguidos + 1 if r.startswith("ERROR") else 0
+        # 03/12/2026: en la lectura de DDJJ de IVA un error de pantalla de UN cliente no es ARCA rechazando: no frena
+        # al resto (el freno dejaba sin intentar a la mayoría de los clientes)
+        seguidos = seguidos + 1 if r.startswith("ERROR") and a.robot != "iva_ddjj" else 0
         if "captcha" in r.lower() or seguidos >= FRENO_ERRORES_SEGUIDOS:
             pend = cuits[i:]
             motivo = "ARCA pidió captcha" if "captcha" in r.lower() else f"{seguidos} errores seguidos de ARCA"
