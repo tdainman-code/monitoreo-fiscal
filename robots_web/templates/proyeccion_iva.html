@@ -14,6 +14,9 @@
 {% if session.rol in ('admin', 'supervisor') %}<form method="post" action="{{ url_for('proyeccion_iva_leer_ddjj') }}" style="margin:6px 0">
  <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="per" value="{{ per }}">
  <button class="gris" title="no espera a la corrida diaria">↻ Leer ahora las DDJJ de IVA que faltan</button></form>{% endif %}
+{% if lectura %}<p class="sutil">Última lectura de DDJJ de IVA ({{ lectura.por or 'pedido' }}): {{ (lectura.fin or '')[:16]|replace('T', ' ') }} ·
+ leídas {{ lectura.leidas }} de {{ lectura.pendientes_antes }} que faltaban{% if lectura.sin_leer %} · <b>sin leer {{ lectura.sin_leer }}</b>:
+ {% for m, n in (lectura.motivos or {}).items() %}{{ n }} {{ m }}{{ '; ' if not loop.last }}{% endfor %}{% endif %}</p>{% endif %}
 {% if sin_saldo %}<div class="aviso error">⚠ <b>{{ sin_saldo }} cliente(s) con saldo DDJJ anterior en cero porque todavía no está cargada</b>
  (no figura en Cuentas Tributarias la DDJJ de IVA del mes anterior). Están marcados con ⚠ en la lista.</div>{% endif %}
 <div class="kpis totales">
@@ -27,7 +30,7 @@
 {% for x in filas %}{% set p = x.p %}
 <tr onclick="location.href='{{ url_for('proyeccion_iva_cliente', cuit=x.cuit, per=per) }}'">
  <td><a href="{{ url_for('proyeccion_iva_cliente', cuit=x.cuit, per=per) }}">{{ x.nombre }}</a>
-  {% if not p.saldo_ant_cargado %} <span title="Saldo DDJJ anterior en cero porque todavía no está cargada">⚠</span>{% endif %}
+  {% if not p.saldo_ant_cargado %} <span title="Saldo DDJJ anterior en cero porque todavía no está cargada · {{ p.motivo }}">⚠</span>{% endif %}
   {% if p.diferencia_sct %} <span title="el saldo de la DDJJ anterior no coincide con Cuentas Tributarias" style="color:var(--rojo)">≠ CT</span>{% endif %}
   {% if p.ajustes %} <span class="sutil" title="tiene tickets / despachos cargados a mano">✎</span>{% endif %}
   {% if p.dj_presentada %} <span class="sutil">(DDJJ ya presentada)</span>{% endif %}</td>

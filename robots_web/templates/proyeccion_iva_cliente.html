@@ -10,7 +10,8 @@
  <div class="aviso error">No hay datos de Mis Comprobantes de {{ mes_txt(per) }} para este cliente: la corrida todavía no los bajó (o falló).</div>
 {% else %}
  {% if not p.saldo_ant_cargado %}<div class="aviso error">⚠ <b>Saldo DDJJ anterior en cero porque todavía no está cargada</b>
-  (Cuentas Tributarias no muestra la DDJJ de IVA del mes anterior). Cuando se presente y corra el robot, se suma sola.</div>{% endif %}
+  (Cuentas Tributarias no muestra la DDJJ de IVA del mes anterior). Cuando se presente y corra el robot, se suma sola.
+  <br><span class="sutil">Robot: {{ p.motivo }}</span></div>{% endif %}
  {% if p.diferencia_sct %}<div class="aviso error">⚠ El saldo de la DDJJ anterior no coincide con Cuentas Tributarias
   (al {{ p.diferencia_sct.al|fecha }}: técnico {{ p.diferencia_sct.sct_tecnico|pesos }}, libre disponibilidad {{ p.diferencia_sct.sct_sld|pesos }};
   diferencia {{ p.diferencia_sct.importe|pesos }}). Revisar.</div>{% endif %}

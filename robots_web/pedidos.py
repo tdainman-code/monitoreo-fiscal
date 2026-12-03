@@ -17,6 +17,7 @@ BANDEJA = os.environ.get("ROBOTS_BANDEJA", "/var/lib/robots-bandeja")
 PEDIDOS = os.path.join(BANDEJA, "pedidos")
 ROBOTS = {
     "todo": "Todo (ARCA + ARBA + AGIP + informes)",
+    "todo_rapida": "Corrida rápida (deuda, notificaciones, Mis Comprobantes y DDJJ de IVA)",
     "situacion_fiscal": "Deuda y planes",
     "dfe": "Domicilio fiscal electrónico ARCA",
     "libro_iva": "Libro IVA (débito / crédito)",

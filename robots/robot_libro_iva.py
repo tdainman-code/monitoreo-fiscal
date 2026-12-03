@@ -309,6 +309,13 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
         try:
             page = arca.abrir_servicio(ctx, portal, "portal_iva")
         except arca.RequiereIntervencion:
+            # 03/12/2026 (Maxifruit / Proyección de IVA): si el Sistema Registral dice IVA activo, que no aparezca el
+            # Portal IVA NO es "monotributo": es delegación o la página. Antes quedaba "sin servicio" en silencio y el
+            # cliente pasaba a la categoría de monotributo para siempre.
+            from .robot_iva_ddjj import iva_activo_registral
+            if iva_activo_registral(cuit):
+                raise arca.ErrorRobot("Portal IVA no aparece en Mis servicios aunque el Sistema Registral dice IVA activo "
+                                      "(falta delegar PORTAL IVA o falla de la página)")
             estado["_servicio"] = "sin servicio (sin Portal IVA: monotributo o exento)"
             guardar_categoria(cuit, "sin Portal IVA (monotributo/exento)")
             return dict(estado)

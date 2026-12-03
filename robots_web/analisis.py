@@ -613,3 +613,13 @@ def alicuotas_iibb(cuits_nombres: list[tuple[str, str]]) -> list[dict]:
         f["ahorro_mes"] = round((f["base"] or 0) * f["diferencia"] / 100, 2)
     filas.sort(key=lambda f: (-f["ahorro_mes"], f["nombre"].upper(), f["jur"], f["codigo"]))
     return filas
+
+
+def motivo_iva_ddjj(cuit: str) -> str:
+    """Por qué no está leída la DDJJ de IVA anterior (último intento del robot), para mostrarlo en la Proyección."""
+    d = _leer(os.path.join(datos.DATOS, cuit, "iva_ddjj", "_estado.json"))
+    if not isinstance(d, dict):
+        return "el robot todavía no intentó leerla"
+    if d.get("estado") == "ok":
+        return f"el {str(d.get('fecha', ''))[:10]} el robot leyó las DDJJ presentadas y la del mes todavía no estaba presentada"
+    return f"último intento {str(d.get('fecha', ''))[:16].replace('T', ' ')}: {d.get('error') or d.get('estado')}"

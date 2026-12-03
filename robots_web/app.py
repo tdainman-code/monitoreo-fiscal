@@ -601,6 +601,37 @@ def cartera(vista):
                            pct=analisis.pct, periodo_txt=analisis.periodo_txt, reglas=analisis.REGLAS)
 
 
+def _resumen_iva_ddjj(per: str | None = None) -> dict:
+    """Cuántos inscriptos tienen leída la DDJJ que arma el saldo anterior de la Proyección de IVA (solo cantidades)."""
+    import glob as _g
+    per = per or _meses_proy_iva()[1]
+    a, m_ = int(per[:4]), int(per[5:7])
+    ant = f"{a - (m_ == 1)}-{(m_ - 2) % 12 + 1:02d}"
+    ri = con = 0
+    for c in datos.lista_clientes(None):
+        if ((usuarios.datos_cliente(c["cuit"]) or {}).get("condicion_iva") or "") != "Responsable inscripto":
+            continue
+        ri += 1
+        con += os.path.exists(os.path.join(datos.DATOS, c["cuit"], "iva_ddjj", f"{ant}.json"))
+    try:
+        with open(os.path.join(datos.DATOS, "_iva_ddjj_lectura.json"), encoding="utf-8") as f:
+            lec = json.load(f)
+    except (OSError, ValueError):
+        lec = {}
+    return {"proyeccion": per, "ddjj": ant, "inscriptos": ri, "con_ddjj_leida": con, "sin_ddjj_leida": ri - con,
+            "ultima_lectura": {k: lec.get(k) for k in ("inicio", "fin", "pendientes_antes", "leidas", "sin_leer")},
+            "motivos": lec.get("motivos") or {}}
+
+
+@app.route("/estado/iva_ddjj")
+def estado_iva_ddjj_publico():
+    """03/12/2026: solo cantidades (sin nombres ni CUIT), para controlar de afuera que se leyeron las DDJJ de IVA."""
+    from flask import jsonify
+    r = _resumen_iva_ddjj()
+    r["motivos"] = {re.sub(r"\d", "#", k)[:100]: v for k, v in list(r["motivos"].items())[:8]}
+    return jsonify(r)
+
+
 @app.route("/version")
 def version_publica():
     """29/11/2026 (Gaby): versión instalada (solo número y fechas, sin datos de nadie) para que la máquina de la
@@ -1280,6 +1311,7 @@ def proyeccion_iva():
             continue
         if not p["saldo_ant_cargado"]:
             sin_saldo += 1
+            p["motivo"] = analisis.motivo_iva_ddjj(c["cuit"])
         t = targets.get(c["cuit"])
         filas.append({"cuit": c["cuit"], "nombre": nombre, "p": p, "target": t,
                       "dif": round(p["resultado"] - t, 2) if t is not None else None})
@@ -1289,7 +1321,12 @@ def proyeccion_iva():
     else:
         filas.sort(key=lambda x: -x["p"]["resultado"])
     usuarios.registrar(session["usuario"], "proyección de IVA", per, _ip())
-    return render_template("proyeccion_iva.html", per=per, meses=_meses_proy_iva(), filas=filas, sin_datos=sin_datos,
+    try:
+        with open(os.path.join(datos.DATOS, "_iva_ddjj_lectura.json"), encoding="utf-8") as f:
+            lectura = json.load(f)
+    except (OSError, ValueError):
+        lectura = None
+    return render_template("proyeccion_iva.html", per=per, meses=_meses_proy_iva(), filas=filas, sin_datos=sin_datos, lectura=lectura,
                            sin_saldo=sin_saldo, orden=orden, periodo_txt=analisis.periodo_txt,
                            total_pagar=round(sum(x["p"]["resultado"] for x in filas if x["p"]["resultado"] > 0), 2),
                            total_favor=round(sum(x["p"]["resultado"] for x in filas if x["p"]["resultado"] < 0), 2))
@@ -1364,6 +1401,8 @@ def proyeccion_iva_cliente(cuit):
                 flash("Target guardado" if imp is not None else "Target borrado", "ok")
         return redirect(url_for("proyeccion_iva_cliente", cuit=cuit, per=per))
     p = analisis.proyeccion_iva_mes(cuit, per, usuarios.iva_ajustes(per, cuit).get(cuit))
+    if p and not p["saldo_ant_cargado"]:
+        p["motivo"] = analisis.motivo_iva_ddjj(cuit)
     t = usuarios.iva_targets().get(cuit)
     return render_template("proyeccion_iva_cliente.html", c=info, per=per, meses=_meses_proy_iva(), p=p, target=t,
                            tipos=TIPOS_AJUSTE_IVA, periodo_txt=analisis.periodo_txt,

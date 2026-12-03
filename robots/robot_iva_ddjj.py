@@ -42,22 +42,39 @@ RENGLONES = {
     "saldo_impuesto_arca": r"Saldo (de|del) impuesto a favor de (ARCA|AFIP)",
 }
 
+# Botones de cada fila (título / aria-label / tooltip / texto): el de "Descargar formulario" (el F.2051 en pantalla) y,
+# de respaldo, el "ojo" (Ver declaración jurada). Las filas se ubican subiendo desde CUALQUIER botón de la fila hasta el
+# primer contenedor que muestra un período MM/AAAA (igual que el Libro IVA, que anda). 03/12/2026: antes se buscaba solo
+# [title='Descargar formulario'] y, si el botón tenía el nombre por otro lado, la lista "no aparecía".
 JS_FILAS = r"""() => {
-  const out = [];
-  const tit = b => ((b.getAttribute('title') || '') + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.innerText || '')).trim();
+  const etiqueta = b => ['innerText', 'title'].map(k => b[k] || '').concat(['aria-label', 'data-original-title',
+      'uib-tooltip', 'tooltip', 'mattooltip', 'ng-reflect-message', 'alt'].map(a => b.getAttribute(a) || ''))
+      .concat([...b.querySelectorAll('[title],[aria-label],[alt]')].map(x => (x.getAttribute('title') || '') + ' ' +
+               (x.getAttribute('aria-label') || '') + ' ' + (x.getAttribute('alt') || ''))).join(' ').replace(/\s+/g, ' ').trim();
   const reP = /(?<![\d\/])(\d{2})\/(\d{4})(?![\d\/])/;
-  [...document.querySelectorAll('button, a')].filter(b => /descargar formulario/i.test(tit(b))).forEach((b, i) => {
+  const botones = [...document.querySelectorAll('button, a, [role=button]')]
+      .filter(b => /formulario|declaraci[oó]n jurada|acuse|rectificar|vep/i.test(etiqueta(b)));
+  const filas = [];
+  botones.forEach(b => {
     let e = b.parentElement;
     while (e && !reP.test(e.innerText || '')) e = e.parentElement;
-    if (!e) return;
-    b.setAttribute('data-robot-form', String(i));
+    if (!e || filas.includes(e)) return;
+    filas.push(e);
+  });
+  return filas.map((e, i) => {
+    e.setAttribute('data-robot-dj', String(i));
     const t = (e.innerText || '').replace(/\s+/g, ' ');
     const m = t.match(reP), f = t.match(/(\d{2}\/\d{2}\/\d{4})/), fo = t.match(/\b(2051|2002)\b/);
-    out.push({boton: String(i), periodo: m ? m[2] + '-' + m[1] : null, fecha: f ? f[1] : null,
-              formulario: fo ? fo[1] : '', secuencia: (t.match(/DJ\s+[^\d\/]*?(Original|\d+\s*°?\s*rectificativa)/i) || ['', ''])[1],
-              texto: t.slice(0, 160)});
+    const bs = [...e.querySelectorAll('button, a, [role=button]')];
+    const lab = bs.map(etiqueta);
+    let k = lab.findIndex(x => /descargar formulario|formulario/i.test(x) && !/vep|rectific/i.test(x));
+    let via = 'formulario';
+    if (k < 0) { k = lab.findIndex(x => /ver declaraci[oó]n|^ver$|visualizar/i.test(x)); via = 'ver'; }
+    if (k >= 0) bs[k].setAttribute('data-robot-form', String(i));
+    return {fila: String(i), boton: k >= 0 ? String(i) : null, via: via, periodo: m ? m[2] + '-' + m[1] : null,
+            fecha: f ? f[1] : null, formulario: fo ? fo[1] : '', botones: lab, texto: t.slice(0, 200),
+            secuencia: (t.match(/(\d+)\s*°?\s*rectificativa/i) || [0, 0])[1] | 0};
   });
-  return out;
 }"""
 
 
@@ -76,16 +93,22 @@ def leer_comprobante(texto: str) -> dict:
     """Lee la pantalla 'Comprobante Declaración Jurada' del F.2051 (texto de la página). Cada renglón es un rótulo y,
     en la línea siguiente (o en la misma), el importe '$ 1.234,56'."""
     m = re.search(r"Comprobante Declaraci[oó]n Jurada\s*\|\s*(\d{2})/(\d{4})", texto)
-    texto = texto[m.start():] if m else texto           # el encabezado tiene el CUIT del usuario que ingresó
+    m2 = m or re.search(r"Determinaci[oó]n del impuesto", texto, re.I)
+    texto = texto[m2.start():] if m and m2 else texto   # el encabezado tiene el CUIT del usuario que ingresó
     lineas = [x.strip() for x in texto.splitlines() if x.strip()]
     out: dict = {}
-    out["periodo"] = f"{m[2]}-{m[1]}" if m else ""
-    m = re.search(r"Fecha de Presentaci[oó]n\s*(\d{2}/\d{2}/\d{4})", texto)
-    out["fecha_presentacion"] = m[1] if m else ""
-    m = re.search(r"Secuencia\s*\n?\s*([^\n]+)", texto)
-    out["secuencia"] = m[1].strip() if m else ""
-    m = re.search(r"CUIT\s*\n?\s*(\d{2}-\d{8}-\d)", texto)
-    out["cuit"] = m[1] if m else ""
+    if m:
+        out["periodo"] = f"{m[2]}-{m[1]}"
+    else:
+        mp = re.search(r"Per[ií]odo(?: Fiscal)?\s*\n?\s*(\d{4})(\d{2})\b", texto) or None
+        mq = re.search(r"Per[ií]odo(?: Fiscal)?\s*\n?\s*(\d{2})/(\d{4})", texto)
+        out["periodo"] = f"{mp[1]}-{mp[2]}" if mp else (f"{mq[2]}-{mq[1]}" if mq else "")
+    mf = re.search(r"Fecha de Presentaci[oó]n\s*\n?\s*(\d{2}/\d{2}/\d{4})", texto)
+    out["fecha_presentacion"] = mf[1] if mf else ""
+    ms = re.search(r"Secuencia\s*\n?\s*([^\n]+)", texto)
+    out["secuencia"] = ms[1].strip() if ms else ""
+    mc = re.search(r"CUIT\s*\n?\s*(\d{2}-\d{8}-\d)", texto)
+    out["cuit"] = mc[1] if mc else ""
     for i, ln in enumerate(lineas):
         imp = re.search(r"-?\$\s*-?[\d.]+,\d{2}", ln)
         rotulo = ln[:imp.start()].strip() if imp else ln
@@ -102,11 +125,31 @@ def leer_comprobante(texto: str) -> dict:
     return out
 
 
+def completo(d: dict) -> bool:
+    """¿Se leyó la liquidación? Alcanza con algún renglón conocido; lo que no figura vale 0 (por ejemplo, con saldo a
+    pagar no hay saldo técnico a favor del contribuyente). 03/12/2026: antes se exigía 'saldo técnico a favor del
+    contribuyente' y una DDJJ con otro formato quedaba sin leer."""
+    return any(k in d for k in ("debito", "credito", "saldo_tecnico", "saldo_tecnico_arca", "sld", "saldo_impuesto_arca"))
+
+
 def _guardar(cuit: str, d: dict) -> None:
     carpeta = os.path.join(DATOS, cuit, "iva_ddjj")
     os.makedirs(carpeta, exist_ok=True)
+    d = {**d, "saldo_tecnico": d.get("saldo_tecnico", 0.0), "sld": d.get("sld", 0.0)}
     with open(os.path.join(carpeta, f"{d['periodo']}.json"), "w", encoding="utf-8") as fh:
         json.dump(d, fh, ensure_ascii=False, indent=1)
+
+
+def _estado(cuit: str, **kw) -> None:
+    """Último resultado por cliente (la web lo muestra: por qué no se leyó)."""
+    import datetime as _dt
+    carpeta = os.path.join(DATOS, cuit, "iva_ddjj")
+    try:
+        os.makedirs(carpeta, exist_ok=True)
+        with open(os.path.join(carpeta, "_estado.json"), "w", encoding="utf-8") as fh:
+            json.dump({"fecha": _dt.datetime.now().isoformat(timespec="seconds"), **kw}, fh, ensure_ascii=False, indent=1)
+    except OSError:
+        pass
 
 
 def _ya_leida(cuit: str, f: dict) -> bool:
@@ -121,49 +164,184 @@ def _ya_leida(cuit: str, f: dict) -> bool:
     return d.get("fecha_presentacion") == f.get("fecha")
 
 
+def iva_activo_registral(cuit: str):
+    """True / False según el Sistema Registral (impuesto 30 IVA ACTIVO); None si no hay lectura."""
+    import glob as _g
+    rutas = sorted(_g.glob(os.path.join(DATOS, cuit, "sistema_registral", "*.json")))
+    if not rutas:
+        return None
+    try:
+        with open(rutas[-1], encoding="utf-8") as fh:
+            imp = json.load(fh).get("impuestos") or []
+    except (OSError, ValueError):
+        return None
+    if not imp:
+        return None
+    return any(str(i.get("codigo")) == "30" and re.match(r"ACTIVO", str(i.get("estado") or ""), re.I) for i in imp)
+
+
+def es_inscripto(cuit: str) -> bool:
+    """¿Tiene DDJJ de IVA? 03/12/2026: antes se usaba solo la 'categoría' que deja el robot de Libro IVA, y un cliente al
+    que una vez no le apareció el botón del Portal IVA (falla de la página) quedaba como 'monotributo' para siempre."""
+    reg = iva_activo_registral(cuit)
+    if reg is not None:
+        return reg
+    if prioridad(cuit) != 3:
+        return True
+    from .robot_libro_iva import _es_monotributista
+    return not _es_monotributista(cuit)
+
+
+def _mes_antes(per: str) -> str:
+    a, m = int(per[:4]), int(per[5:7])
+    return f"{a - 1}-12" if m == 1 else f"{a}-{m - 1:02d}"
+
+
 def falta_leer(cuit: str, hoy=None) -> bool:
-    """¿Hay que entrar? Solo inscriptos, y solo si todavía no está leída la DDJJ del mes anterior (la que arrastra el
-    saldo al mes en curso). Una vez leída, no se vuelve a entrar en la diaria."""
+    """¿Hay que entrar en la diaria? Inscriptos a los que les falta la DDJJ del mes anterior o la del anterior a ese
+    (las dos que usa la Proyección de IVA: mes en curso y mes anterior)."""
     import datetime as _dt
     hoy = hoy or _dt.date.today()
-    if prioridad(cuit) == 3:
+    if not es_inscripto(cuit):
         return False
     ant = (hoy.replace(day=1) - _dt.timedelta(days=1)).strftime("%Y-%m")
-    return not os.path.exists(os.path.join(DATOS, cuit, "iva_ddjj", f"{ant}.json"))
+    return any(not os.path.exists(os.path.join(DATOS, cuit, "iva_ddjj", f"{p}.json")) for p in (ant, _mes_antes(ant)))
+
+
+def _es_fila_dj(f: dict) -> bool:
+    """Fila de DDJJ de IVA (F.2051 / F.2002), no del Libro IVA (F2083) que tiene botones parecidos."""
+    return bool(f.get("periodo")) and not re.search(r"\bF?2083\b", f.get("texto") or "")
+
+
+def _hay_filas(page) -> bool:
+    try:
+        return any(_es_fila_dj(f) for f in page.evaluate(JS_FILAS))
+    except Exception:
+        return False
+
+
+def _lista_vacia(page) -> bool:
+    return arca._hay_texto(page, r"no (hay|se encontraron|existen|registra|ten[eé]s)") and \
+        arca._hay_texto(page, r"Declaraci[oó]n(es)? [Jj]urada")
+
+
+def _esperar_lista(page, seg: int) -> bool:
+    limite = time.time() + seg
+    while time.time() < limite:
+        if _hay_filas(page) or _lista_vacia(page):
+            return True
+        page.wait_for_timeout(1000)
+    return False
 
 
 def _ir_a_lista(page, base: str) -> None:
+    """Lista "Declaración Jurada de IVA". Primero por la dirección directa (#/declaraciones.anteriores, la que se vio
+    con Gaby); si no aparece, por las tarjetas como el Libro IVA: "Declaraciones juradas presentadas" -> CONSULTAR ->
+    tarjeta de la DDJJ -> CONSULTAR."""
+    if _hay_filas(page):
+        return
     page.goto(base + "#/declaraciones.anteriores", wait_until="domcontentloaded")
-    limite = time.time() + 60
-    while time.time() < limite:
-        if page.locator("[title='Descargar formulario'], [aria-label='Descargar formulario']").count():
-            return
-        if time.time() > limite - 40 and arca._hay_texto(page, r"Declaraci[oó]n Jurada de IVA") \
-                and arca._hay_texto(page, r"no (hay|se encontraron|existen|registra)"):
-            return
-        page.wait_for_timeout(1000)
+    if _esperar_lista(page, 25):
+        return
+    from .robot_libro_iva import _boton_en_tarjeta
+    page.goto(base + "#/", wait_until="domcontentloaded")
+    arca.pausa(1.0, 2.0)
+    try:
+        if not re.search(r"#/anteriores", page.url):
+            _boton_en_tarjeta(page, "Declaraciones juradas presentadas").click()
+            arca.pausa(1.0, 2.0)
+        _boton_en_tarjeta(page, r"Declaraci[oó]n(es)?\s+[Jj]urada(s)?(\s+(de\s+)?IVA)?").click()
+    except Exception as e:
+        raise arca.ErrorRobot(f"Portal IVA: no se llegó a la lista de DDJJ de IVA presentadas ({type(e).__name__})")
+    if _esperar_lista(page, 60):
+        return
     raise arca.ErrorRobot("Portal IVA: no apareció la lista de declaraciones juradas de IVA presentadas")
 
 
+def _filas(page) -> list[dict]:
+    filas, vistos = [], set()
+    for f in page.evaluate(JS_FILAS):              # la primera de cada período es la última presentación
+        if _es_fila_dj(f) and f["periodo"] not in vistos:
+            vistos.add(f["periodo"])
+            filas.append(f)
+    filas.sort(key=lambda f: f["periodo"], reverse=True)
+    return filas
+
+
+def _abrir_y_leer(ctx, page, f: dict) -> tuple[dict, object]:
+    """Toca "Descargar formulario" (o el ojo) de la fila y lee la DDJJ, sea en la misma pestaña o en una nueva."""
+    b = page.locator(f"[data-robot-form='{f['boton']}']").first
+    etiqueta = " ".join(x for x in f.get("botones") or [] if x)
+    lab = b.evaluate("e => [e.innerText, e.title, e.getAttribute('aria-label')].join(' ')") or ""
+    if PROHIBIDO.search(lab) and not re.search(r"formulario|ver declaraci", lab, re.I):
+        raise arca.ErrorRobot(f"DDJJ IVA: el botón '{lab}' no es de consulta; no se tocó")
+    antes = set(ctx.pages)
+    b.click()
+    limite = time.time() + 90
+    tp = None
+    while time.time() < limite:
+        nuevas = [p for p in ctx.pages if p not in antes]
+        for cand in nuevas + [page]:
+            try:
+                t = _texto(cand)
+            except Exception:
+                continue
+            if re.search(r"Determinaci[oó]n del impuesto|Comprobante Declaraci[oó]n Jurada\s*\|", t, re.I):
+                tp = cand
+                break
+        if tp:
+            break
+        page.wait_for_timeout(1000)
+    if tp is None:
+        raise arca.ErrorRobot(f"DDJJ IVA {f['periodo']}: tocando '{etiqueta[:80]}' no apareció la declaración")
+    tp.wait_for_timeout(1500)
+    return leer_comprobante(_texto(tp)), tp
+
+
+def _volver(ctx, page, tp, base: str, cuit: str) -> None:
+    """Vuelve a la lista: cierra la pestaña de la DDJJ (si abrió aparte) y, como en el Libro IVA, vuelve a elegir la
+    empresa (el Portal IVA puede volver representando al propio usuario)."""
+    for extra in [x for x in ctx.pages if x is not page and (tp is None or x is tp)]:
+        if extra.url.startswith(("https://portalcf", "https://auth")):
+            continue                                   # el portal de ARCA (Mis servicios) no se cierra
+        try:
+            extra.close()
+        except Exception:
+            pass
+    if tp is page or tp is None or "siapweb.cloud" not in page.url:
+        page.goto(base + "#/", wait_until="domcontentloaded")
+    arca.pausa(1.0, 2.0)
+    if "changeRelation" in page.url:
+        page.goto(base + "#/", wait_until="domcontentloaded")
+    elegir_representado(page, cuit)
+    _controlar_cuit(page, cuit, "Portal IVA")
+    _ir_a_lista(page, base)
+
+
 def paso(cuit: str, estado: dict, meses: int = 2):
-    """Lee las últimas `meses` DDJJ de IVA presentadas que todavía no estén leídas."""
+    """Lee las últimas `meses` DDJJ de IVA presentadas que todavía no estén leídas. Cada mes que falla queda anotado
+    (con la pantalla) y no frena los demás."""
     def fn(ctx, portal):
         try:
             page = arca.abrir_servicio(ctx, portal, "portal_iva")
         except arca.RequiereIntervencion:
+            if iva_activo_registral(cuit):
+                _estado(cuit, estado="error", error="El Portal IVA no aparece en Mis servicios y el Sistema Registral dice IVA activo")
+                raise arca.ErrorRobot("Portal IVA no aparece en Mis servicios aunque tiene IVA activo (falta delegar PORTAL IVA "
+                                      "o falla de la página)")
             estado["_servicio"] = "sin servicio (sin Portal IVA: monotributo o exento)"
+            _estado(cuit, estado="sin servicio", error="sin Portal IVA (monotributo o exento)")
             return dict(estado)
         page.wait_for_load_state("domcontentloaded")
         base = page.url.split("#")[0]
         elegir_representado(page, cuit)
         _controlar_cuit(page, cuit, "Portal IVA")
-        _ir_a_lista(page, base)
-        filas, vistos = [], set()
-        for f in page.evaluate(JS_FILAS):              # la primera de cada período es la última presentación
-            if f.get("periodo") and f["periodo"] not in vistos:
-                vistos.add(f["periodo"])
-                filas.append(f)
-        filas.sort(key=lambda f: f["periodo"], reverse=True)
+        try:
+            _ir_a_lista(page, base)
+        except arca.ErrorRobot as e:
+            _estado(cuit, estado="error", error=str(e), url=page.url, texto=_texto(page)[:3000])
+            raise
+        filas = _filas(page)
         try:                                           # lista completa: la web la cruza con el Libro IVA (02/12/2026)
             carpeta = os.path.join(DATOS, cuit, "iva_ddjj")
             os.makedirs(carpeta, exist_ok=True)
@@ -174,53 +352,139 @@ def paso(cuit: str, estado: dict, meses: int = 2):
             pass
         if not filas:
             estado["_servicio"] = "sin DDJJ de IVA presentadas"
+            _estado(cuit, estado="sin DDJJ", error="la lista de DDJJ de IVA presentadas está vacía", texto=_texto(page)[:2000])
+        errores = []
         for f in filas[:meses]:
             per = f["periodo"]
             if _ya_leida(cuit, f):
                 estado[per] = "ya leída"
                 continue
-            if f.get("formulario") and f["formulario"] != "2051":
-                estado[per] = f"formulario {f['formulario']}: no se lee (solo F.2051 IVA Simple)"
+            if f.get("formulario") == "2002":
+                estado[per] = "formulario 2002: no se lee (solo F.2051 IVA Simple)"
                 continue
-            b = page.locator(f"[data-robot-form='{f['boton']}']").first
-            etiqueta = " ".join(filter(None, [b.get_attribute("title") or "", b.get_attribute("aria-label") or ""]))
-            if PROHIBIDO.search(etiqueta) and not re.search(r"descargar formulario", etiqueta, re.I):
-                raise arca.ErrorRobot(f"DDJJ IVA: el botón '{etiqueta}' no es 'Descargar formulario'")
-            b.click()
-            limite = time.time() + 60
-            while time.time() < limite and not arca._hay_texto(page, r"Comprobante Declaraci[oó]n Jurada\s*\|"):
-                page.wait_for_timeout(1000)
-            page.wait_for_timeout(1500)
-            d = leer_comprobante(_texto(page))
-            if re.sub(r"\D", "", d.get("cuit", "")) != re.sub(r"\D", "", cuit):
-                raise arca.CuitEquivocado(f"DDJJ IVA {per}: el comprobante es de {d.get('cuit') or '¿?'} y no de {arca.cuit_fmt(cuit)}")
-            if d.get("periodo") != per or "saldo_tecnico" not in d:
-                raise arca.ErrorRobot(f"DDJJ IVA {per}: no se pudo leer el comprobante (salió {d.get('periodo') or 'otra pantalla'})")
-            import datetime as _dt
-            d.update({"formulario": "2051", "fecha": _dt.date.today().isoformat(), "fecha_presentacion": f.get("fecha") or d["fecha_presentacion"]})
-            _guardar(cuit, d)
-            estado[per] = f"OK (saldo técnico {d.get('saldo_tecnico', 0):,.2f}, libre disp. {d.get('sld', 0):,.2f})"
-            _ir_a_lista(page, base)
-            elegir_representado(page, cuit)
-            _controlar_cuit(page, cuit, "Portal IVA")
-            _ir_a_lista(page, base)
+            try:
+                f = next((x for x in _filas(page) if x["periodo"] == per), f)     # la lista se regenera
+                if not f.get("boton"):
+                    raise arca.ErrorRobot(f"DDJJ IVA {per}: la fila no tiene botón 'Descargar formulario' ni 'Ver' "
+                                          f"(botones: {f.get('botones')})")
+                d, tp = _abrir_y_leer(ctx, page, f)
+                c = re.sub(r"\D", "", d.get("cuit", ""))
+                if c and c != re.sub(r"\D", "", cuit):
+                    raise arca.CuitEquivocado(f"DDJJ IVA {per}: el comprobante es de {d.get('cuit')} y no de {arca.cuit_fmt(cuit)}")
+                if not c:
+                    _controlar_cuit(tp, cuit, "DDJJ IVA")
+                if d.get("periodo") and d["periodo"] != per:
+                    raise arca.ErrorRobot(f"DDJJ IVA {per}: la pantalla es de {d['periodo']}")
+                if not completo(d):
+                    raise arca.ErrorRobot(f"DDJJ IVA {per}: se abrió la declaración pero no se reconocieron los renglones")
+                import datetime as _dt
+                d.update({"periodo": per, "formulario": f.get("formulario") or "2051", "fecha": _dt.date.today().isoformat(),
+                          "fecha_presentacion": f.get("fecha") or d.get("fecha_presentacion", ""), "via": f.get("via")})
+                _guardar(cuit, d)
+                estado[per] = f"OK (saldo técnico {d.get('saldo_tecnico', 0):,.2f}, libre disp. {d.get('sld', 0):,.2f})"
+                _volver(ctx, page, tp, base, cuit)
+            except (arca.SesionPerdida, arca.ClaveInvalida):
+                raise
+            except Exception as e:
+                msg = f"{type(e).__name__}: {str(e).splitlines()[0][:200]}"
+                estado[per] = "ERROR " + msg
+                errores.append(msg)
+                try:
+                    arca.capturar(ctx, os.path.join(DATOS, cuit, "capturas"), f"iva_ddjj_{per}")
+                    _estado(cuit, estado="error", error=msg, periodo=per, url=page.url, texto=_texto(page)[:3000],
+                            botones=f.get("botones"))
+                    _volver(ctx, page, None, base, cuit)
+                except Exception:
+                    break
+        if not errores and filas:
+            _estado(cuit, estado="ok", leidas=[p for p, v in estado.items() if str(v).startswith(("OK", "ya"))])
         page.close()
+        if errores and not any(str(v).startswith("OK") or v == "ya leída" for v in estado.values()):
+            raise arca.ErrorRobot(errores[0])
         return dict(estado)
     return fn
 
 
 def pendientes(cuits: list[str], hoy=None) -> list[str]:
-    """Inscriptos a los que les falta leer la DDJJ del mes ANTERIOR al anterior (la que arma el saldo del mes anterior
-    en la Proyección de IVA; p. ej. en diciembre, la de octubre para proyectar noviembre). Gaby 02/12/2026."""
-    import datetime as _dt
-    hoy = hoy or _dt.date.today()
-    ant = hoy.replace(day=1) - _dt.timedelta(days=1)
-    ant2 = (ant.replace(day=1) - _dt.timedelta(days=1)).strftime("%Y-%m")
-    return [c for c in cuits if prioridad(c) != 3 and not os.path.exists(os.path.join(DATOS, c, "iva_ddjj", f"{ant2}.json"))]
+    """Inscriptos a los que les falta alguna de las dos DDJJ que usa la Proyección de IVA (mes anterior y el anterior a
+    ese; p. ej. en diciembre, noviembre y octubre). 03/12/2026: con es_inscripto, no con la 'categoría'."""
+    return [c for c in cuits if falta_leer(c, hoy)]
 
 
 def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, **_):
     estado: dict = {}
     r = arca.ejecutar(usuario, clave, [("iva_ddjj", paso(cuit, estado))], os.path.join(DATOS, cuit, "capturas"), visible)
-    return {"cuit": cuit, "iva_ddjj": estado, "archivos": {"iva_ddjj": {"alertas": []}},
-            "errores": (r or {}).get("_errores") if isinstance(r, dict) else {}}
+    errores = (r or {}).get("_errores") if isinstance(r, dict) else {}
+    if errores:
+        _estado(cuit, estado="error", error=str(list(errores.values())[0])[:300])
+    return {"cuit": cuit, "iva_ddjj": estado, "archivos": {"iva_ddjj": {"alertas": []}}, "errores": errores or {}}
+
+
+def leer_todos(trabajadores: int = 4, por: str = "") -> str:
+    """Lee ya las DDJJ que faltan de todos los inscriptos (pedido de la web o automático). Dos pasadas: la segunda
+    reintenta los que fallaron. Deja un resumen para la web (DATOS/_iva_ddjj_lectura.json) y lo devuelve."""
+    import datetime as _dt
+    from .correr import clientes_arca, main as _main
+    inicio = _dt.datetime.now().isoformat(timespec="seconds")
+    antes = pendientes(clientes_arca())
+    for _ in range(2):
+        if not pendientes(clientes_arca()):
+            break
+        _main(["iva_ddjj", "--todos", "--trabajadores", str(trabajadores)])
+    quedan = pendientes(clientes_arca())
+    motivos: dict = {}
+    for c in quedan:
+        try:
+            with open(os.path.join(DATOS, c, "iva_ddjj", "_estado.json"), encoding="utf-8") as fh:
+                e = json.load(fh)
+            m = re.sub(r"\d{2}-?\d{8}-?\d|\d{4}-\d{2}|\d{2}/\d{4}", "…", str(e.get("error") or e.get("estado") or "sin dato"))[:120]
+        except (OSError, ValueError):
+            m = "no se llegó a entrar (sin clave de ARCA utilizable o no corrió)"
+        motivos[m] = motivos.get(m, 0) + 1
+    res = {"inicio": inicio, "fin": _dt.datetime.now().isoformat(timespec="seconds"), "por": por,
+           "pendientes_antes": len(antes), "leidas": len(antes) - len(quedan), "sin_leer": len(quedan),
+           "motivos": dict(sorted(motivos.items(), key=lambda x: -x[1]))}
+    try:
+        with open(os.path.join(DATOS, "_iva_ddjj_lectura.json"), "w", encoding="utf-8") as fh:
+            json.dump(res, fh, ensure_ascii=False, indent=1)
+    except OSError:
+        pass
+    txt = f"DDJJ de IVA: se leyeron {res['leidas']} de {res['pendientes_antes']} clientes que faltaban"
+    if quedan:
+        txt += f"; sin leer {len(quedan)} (" + "; ".join(f"{n}: {m}" for m, n in list(res["motivos"].items())[:4]) + ")"
+    return ("OK " if not quedan else "") + txt
+
+
+def toca_automatica(hoy=None) -> bool:
+    """03/12/2026 (Gaby): que no dependa de un botón. Entre las 6 y las 17, si hay inscriptos sin las DDJJ y la última
+    lectura terminó hace más de 3 horas, se lee sola (como mucho 3 veces por día)."""
+    import datetime as _dt
+    ahora = hoy or _dt.datetime.now()
+    if not 6 <= ahora.hour < 17:
+        return False
+    try:
+        with open(os.path.join(DATOS, "_iva_ddjj_lectura.json"), encoding="utf-8") as fh:
+            ult = json.load(fh)
+        fin = _dt.datetime.fromisoformat(ult.get("fin") or ult.get("inicio"))
+        if (ahora - fin).total_seconds() < 3 * 3600:
+            return False
+    except (OSError, ValueError, TypeError):
+        pass
+    ruta = os.path.join(DATOS, "_iva_ddjj_automaticas.json")
+    try:
+        with open(ruta, encoding="utf-8") as fh:
+            hechas = json.load(fh)
+    except (OSError, ValueError):
+        hechas = {}
+    if hechas.get(ahora.date().isoformat(), 0) >= 3:
+        return False
+    from .correr import clientes_arca
+    if not pendientes(clientes_arca(), ahora.date()):
+        return False
+    hechas = {ahora.date().isoformat(): hechas.get(ahora.date().isoformat(), 0) + 1}
+    try:
+        with open(ruta, "w", encoding="utf-8") as fh:
+            json.dump(hechas, fh)
+    except OSError:
+        pass
+    return True

@@ -103,7 +103,7 @@ def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses
     if modo == "diaria" and robot_iva_ddjj.falta_leer(cuit, hoy):
         # Gaby 02/12/2026 (Proyección de IVA): la diaria entra al Portal IVA solo hasta leer la DDJJ del mes anterior
         elegir = elegir | {"iva_ddjj"}
-    if modo != "diaria" and robot_libro_iva.prioridad(cuit) == 3:
+    if modo != "diaria" and not robot_iva_ddjj.es_inscripto(cuit):
         pasos = [p for p in pasos if p[0] != "iva_ddjj"]            # monotributo / exento: no tiene DDJJ de IVA
     if elegir:
         pasos = [p for p in pasos if p[0] in elegir]

@@ -849,6 +849,12 @@ escribir(f"{D}/{C2}/sifere/2026-10.json", {"periodo": "2026-10", "jurisdicciones
 _ia = cl2.get("/iibb_alicuotas?solo=1").text
 ok("461011" in _ia and "20.000,00" in _ia and "IIBB: revisión de alícuotas" in cl2.get("/mas").text,
    "IIBB: alícuota mayor que la de otro cliente con la misma actividad -> posible ahorro")
+# 03/12/2026: estado público (solo cantidades) y motivo por cliente de la DDJJ de IVA no leída
+import flask as _fl  # noqa: E402
+_ep = _app.app.test_client().get("/estado/iva_ddjj")
+ok(_ep.status_code == 200 and "inscriptos" in _ep.get_json() and "30" not in json.dumps(_ep.get_json().get("motivos")), "estado público de DDJJ de IVA (sin datos de clientes)")
+escribir(f"{D}/{C2}/iva_ddjj/_estado.json", {"fecha": "2026-12-03T02:00:00", "estado": "error", "error": "ErrorRobot: prueba"})
+ok("ErrorRobot: prueba" in _an.motivo_iva_ddjj(C2), "motivo de la DDJJ no leída")
 # baja de clientes en la web (25/11/2026)
 usuarios.guardar_datos_cliente("20999999990", {"encargado": "ana", "emails": "x@x.com"}, "gabriel")
 usuarios.descartar("20999999990", "Deuda vencida", "t", "Otro", "n", "gabriel", "G", [("IVA||201801", 2018)])

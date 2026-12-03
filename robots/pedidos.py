@@ -25,6 +25,7 @@ PUBLICO = os.environ.get("ROBOTS_PUBLICO", "/var/lib/robots/publico")
 CANDADO = os.environ.get("ROBOTS_CANDADO", "/tmp/robots_todo.lock")
 ROBOTS_PERMITIDOS = {
     "todo": "Todo (ARCA + ARBA + AGIP + informes)",
+    "todo_rapida": "Corrida rápida (deuda, notificaciones, Mis Comprobantes y DDJJ de IVA)",
     "situacion_fiscal": "Deuda y planes (Cuentas Tributarias + Mis Facilidades)",
     "dfe": "Domicilio fiscal electrónico ARCA",
     "libro_iva": "Libro IVA (débito / crédito)",
@@ -204,6 +205,32 @@ def _limpiar_cortados() -> None:
         _estado_guardar(lista)
 
 
+def _iva_ddjj_automatica() -> None:
+    """03/12/2026: lectura automática de las DDJJ de IVA que faltan (Proyección de IVA), sin esperar un botón.
+    Corre con el candado tomado (no se pisa con las corridas) y queda anotada como un pedido más."""
+    from . import robot_iva_ddjj
+    try:
+        if not robot_iva_ddjj.toca_automatica():
+            return
+    except Exception:
+        return
+    import datetime as _dt
+    import uuid as _uuid
+    p = {"id": _uuid.uuid4().hex, "fecha": _dt.datetime.now().isoformat(timespec="seconds"), "por": "automático",
+         "cuit": "00000000000", "robot": "iva_ddjj_todos"}
+    _anotar(p, "corriendo")
+    try:
+        res = robot_iva_ddjj.leer_todos(4, "automático")
+        _anotar(p, "terminado" if res.startswith("OK") else "con problemas", res)
+    except Exception as e:
+        _anotar(p, "error", f"{type(e).__name__}: {e}")
+    try:
+        from .correr import _publicar
+        _publicar()
+    except Exception:
+        pass
+
+
 def procesar() -> int:
     lista = _procesar_avisos(pendientes())
     try:                                                     # mails a clientes que ya llegaron a su hora (28/11/2026)
@@ -216,6 +243,7 @@ def procesar() -> int:
             with open(CANDADO, "a") as candado:
                 fcntl.flock(candado, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 _limpiar_cortados()
+                _iva_ddjj_automatica()
         except (BlockingIOError, OSError):
             pass
         return 0
@@ -238,9 +266,8 @@ def procesar() -> int:
                     from . import avisos
                     res = avisos.accion_web(p["aviso"], con_vep=True, por=p.get("por") or "?")
                 elif p["robot"] == "iva_ddjj_todos":          # Gaby 02/12/2026: Proyección de IVA, ahora
-                    from .correr import main as _correr_main
-                    _correr_main(["iva_ddjj", "--todos", "--trabajadores", "4"])
-                    res = "OK DDJJ de IVA leídas (ver Proyección de IVA)"
+                    from . import robot_iva_ddjj               # 03/12/2026: resultado real (antes decía OK siempre)
+                    res = robot_iva_ddjj.leer_todos(4, p.get("por") or "")
                 elif p["robot"] == "vep_ccma":               # VEP de autónomos / monotributo (26/11/2026)
                     from . import robot_vep_ccma
                     v = robot_vep_ccma.correr(p["cuit"], p["medio"], p["secciones"], por=p.get("por") or "")
@@ -256,6 +283,8 @@ def procesar() -> int:
                            .replace(",", "X").replace(".", ",").replace("X", "."))
                     if p.get("enviar"):
                         res += " · " + avisos.mail_vep_deuda(p["cuit"], v, p.get("por") or "?")
+                elif p["robot"] == "todo_rapida":             # Gaby 02/12/2026: botón al lado de "datos al"
+                    res = correr_uno("todo", p["cuit"], None, visible=False, modo="diaria")
                 else:
                     res = correr_uno(p["robot"], p["cuit"], None, visible=False, modo="completo",
                                      fecha_cierre=p.get("fecha_cierre") or "")
