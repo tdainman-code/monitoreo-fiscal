@@ -1295,6 +1295,25 @@ def proyeccion_iva():
                            total_favor=round(sum(x["p"]["resultado"] for x in filas if x["p"]["resultado"] < 0), 2))
 
 
+@app.route("/iibb_alicuotas")
+@requiere_login
+def iibb_alicuotas():
+    """Gaby 02/12/2026: revisión de alícuotas de IIBB por actividad (ver si es posible bajarlas)."""
+    clientes = [(c["cuit"], c.get("razon_social") or datos.cuit_fmt(c["cuit"])) for c in datos.lista_clientes(_solo())]
+    filas = analisis.alicuotas_iibb(clientes)
+    jur = request.args.get("jur", "")
+    solo = request.args.get("solo") == "1"
+    jurs = sorted({f["jur"] for f in filas})
+    if jur:
+        filas = [f for f in filas if f["jur"] == jur]
+    if solo:
+        filas = [f for f in filas if f["diferencia"] > 0]
+    usuarios.registrar(session["usuario"], "revisión de alícuotas IIBB", jur, _ip())
+    return render_template("iibb_alicuotas.html", filas=filas, jurs=jurs, jur=jur, solo=solo, nombres_jur=datos.JUR_CM,
+                           periodo_txt=analisis.periodo_txt, n_clientes=len({f["cuit"] for f in filas}),
+                           ahorro=round(sum(f["ahorro_mes"] for f in filas), 2))
+
+
 @app.route("/proyeccion_iva/leer_ddjj", methods=["POST"])
 @requiere_login
 def proyeccion_iva_leer_ddjj():

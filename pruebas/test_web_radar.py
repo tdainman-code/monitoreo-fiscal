@@ -842,6 +842,13 @@ escribir(f"{D}/{C13}/corrida_todo_2026-11-28_completo.json", {"fecha": "2026-11-
 escribir(f"{D}/{C13}/iva_ddjj/presentadas.json", [{"periodo": "2026-10"}, {"periodo": "2026-09"}, {"periodo": "2026-08"}])
 _fl = {f["parte"]: f for f in datos.fallas(C13)}
 ok("libro_iva" in _fl and "2026-09, 2026-10" in _fl["libro_iva"]["texto"], "Libro IVA no encontrado con DDJJ presentada: va a Para corregir")
+# revisión de alícuotas de IIBB (Gaby 02/12/2026)
+_act = lambda al, base: {"901": {"determinado": 1.0, "actividades": [{"codigo": "461011", "descripcion": "Venta x", "alicuota": al, "base_imponible": base}]}}
+escribir(f"{D}/{C13}/sifere/2026-10.json", {"periodo": "2026-10", "jurisdicciones": _act(5.0, 1000000.0)})
+escribir(f"{D}/{C2}/sifere/2026-10.json", {"periodo": "2026-10", "jurisdicciones": _act(3.0, 500000.0)})
+_ia = cl2.get("/iibb_alicuotas?solo=1").text
+ok("461011" in _ia and "20.000,00" in _ia and "IIBB: revisión de alícuotas" in cl2.get("/mas").text,
+   "IIBB: alícuota mayor que la de otro cliente con la misma actividad -> posible ahorro")
 # baja de clientes en la web (25/11/2026)
 usuarios.guardar_datos_cliente("20999999990", {"encargado": "ana", "emails": "x@x.com"}, "gabriel")
 usuarios.descartar("20999999990", "Deuda vencida", "t", "Otro", "n", "gabriel", "G", [("IVA||201801", 2018)])

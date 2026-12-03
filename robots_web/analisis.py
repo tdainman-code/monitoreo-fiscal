@@ -576,3 +576,40 @@ def _corto(v: float) -> str:
     if v >= 1e3:
         return f"{v / 1e3:.0f} mil"
     return f"{v:.0f}"
+
+
+def alicuotas_iibb(cuits_nombres: list[tuple[str, str]]) -> list[dict]:
+    """Gaby 02/12/2026: revisión de alícuotas de IIBB. Última DDJJ de Convenio (SIFERE CM03) de cada cliente con sus
+    actividades por jurisdicción (código, alícuota, base). Se compara cada alícuota con la MENOR que declaran otros
+    clientes del estudio para el mismo código y jurisdicción: si es mayor, puede haber una alícuota reducida o un
+    encuadre distinto (industria, PyME, otra actividad) -> posible ahorro = base del mes × diferencia."""
+    filas = []
+    for cuit, nombre in cuits_nombres:
+        rutas = sorted(glob.glob(os.path.join(datos.DATOS, cuit, "sifere", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")))
+        for ruta in reversed(rutas):
+            d = _leer(ruta)
+            jurs = (d or {}).get("jurisdicciones") or {}
+            if any((v or {}).get("actividades") for v in jurs.values()):
+                for j, v in jurs.items():
+                    for a in (v or {}).get("actividades") or []:
+                        if a.get("alicuota") is None:
+                            continue
+                        filas.append({"cuit": cuit, "nombre": nombre, "periodo": d.get("periodo", ""), "jur": j,
+                                      "codigo": str(a.get("codigo") or ""), "descripcion": a.get("descripcion") or "",
+                                      "alicuota": float(a["alicuota"]), "base": a.get("base_imponible") or 0.0,
+                                      "impuesto": a.get("impuesto")})
+                break
+    minimo: dict = {}
+    for f in filas:
+        k = (f["jur"], f["codigo"])
+        if f["alicuota"] > 0 and (k not in minimo or f["alicuota"] < minimo[k][0]):
+            minimo[k] = (f["alicuota"], f["nombre"])
+    for f in filas:
+        m = minimo.get((f["jur"], f["codigo"]))
+        f["minima"], f["minima_de"] = (m if m else (None, ""))
+        f["otros"] = sum(1 for g in filas if (g["jur"], g["codigo"]) == (f["jur"], f["codigo"]) and g["cuit"] != f["cuit"])
+        dif = (f["alicuota"] - m[0]) if m and m[1] != f["nombre"] else 0.0
+        f["diferencia"] = round(dif, 4) if dif > 0 else 0.0
+        f["ahorro_mes"] = round((f["base"] or 0) * f["diferencia"] / 100, 2)
+    filas.sort(key=lambda f: (-f["ahorro_mes"], f["nombre"].upper(), f["jur"], f["codigo"]))
+    return filas

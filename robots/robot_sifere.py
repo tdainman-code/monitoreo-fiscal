@@ -257,6 +257,43 @@ def leer_liquidacion(texto: str) -> dict:
     return {k: v for k, v in out.items()}
 
 
+def leer_actividades(tablas: list[list[list[str]]]) -> list[dict]:
+    """Tabla de actividades del detalle de la jurisdicción (CM03): la que tiene una columna de alícuota.
+    Se ubican las columnas por el encabezado (código, descripción, base imponible, alícuota, impuesto) y se guarda
+    también la fila cruda, por si SIFERE cambia las columnas."""
+    out = []
+    for t in tablas:
+        if not t or len(t) < 2:
+            continue
+        hi = next((i for i, f in enumerate(t[:3]) if any(re.search(r"al[ií]cuota", c, re.I) for c in f)), None)
+        if hi is None:
+            continue
+        enc = [c.lower() for c in t[hi]]
+        col = lambda *rx: next((i for i, c in enumerate(enc) if any(re.search(r, c) for r in rx)), None)
+        i_al = col(r"al[ií]cuota")
+        i_cod = col(r"c[oó]d", r"actividad$", r"^actividad")
+        i_desc = col(r"descrip")
+        i_base = col(r"base")
+        i_imp = col(r"impuesto", r"determinado")
+        for f in t[hi + 1:]:
+            if len(f) <= i_al or not re.search(r"\d", f[i_al] or ""):
+                continue
+            cod_txt = f[i_cod] if i_cod is not None and i_cod < len(f) else ""
+            m = re.search(r"\d{5,6}", cod_txt) or re.search(r"\d{5,6}", " ".join(f))
+            if not m and re.search(r"total", " ".join(f), re.I):
+                continue
+            out.append({"codigo": m[0] if m else cod_txt.strip(),
+                        "descripcion": (f[i_desc] if i_desc is not None and i_desc < len(f) else
+                                        re.sub(r"^\s*\d{5,6}\s*-?\s*", "", cod_txt)).strip()[:150],
+                        "alicuota": importe(f[i_al]),
+                        "base_imponible": importe(f[i_base]) if i_base is not None and i_base < len(f) else None,
+                        "impuesto": importe(f[i_imp]) if i_imp is not None and i_imp < len(f) else None,
+                        "fila": f[:12]})
+        if out:
+            break
+    return out
+
+
 def _liquidaciones(page, d: dict, cuit: str, http_comarb: list[str]) -> None:
     """Abre el detalle de cada jurisdicción de la DDJJ (ícono de la fila) y guarda la liquidación en
     d['jurisdicciones'][j]['liquidacion']. Un error en una jurisdicción no frena las demás ni lo ya leído."""
@@ -276,6 +313,10 @@ def _liquidaciones(page, d: dict, cuit: str, http_comarb: list[str]) -> None:
             if tit and tit.group(1) != j:
                 raise arca.ErrorRobot(f"se pidió la jurisdicción {j} y la pantalla muestra {tit.group(1)}")
             d["jurisdicciones"][j]["liquidacion"] = leer_liquidacion(texto)
+            try:                                    # actividades, códigos y alícuotas (Gaby 02/12/2026)
+                d["jurisdicciones"][j]["actividades"] = leer_actividades(page.evaluate(JS_FILAS))
+            except Exception as e:
+                d["jurisdicciones"][j]["actividades_error"] = f"{type(e).__name__}: {str(e)[:120]}"
         except Exception as e:
             d["jurisdicciones"][j]["liquidacion_error"] = f"{type(e).__name__}: {str(e).splitlines()[0][:150]}"
         arca.pausa(0.8, 1.6)
@@ -403,7 +444,10 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
                     previo = json.load(f)
                 # se vuelve a leer una vez si le falta la liquidación por jurisdicción (asientos, 19/11/2026)
                 # (hasta 3 intentos si la pantalla de detalle falla, para no repetirlo en cada corrida)
-                if previo.get("rectificativa") == rect and (all(
+                # 02/12/2026: los dos últimos meses se vuelven a leer una vez si les faltan las actividades y alícuotas
+                sin_act = per in sorted(periodos)[-2:] and not previo.get("actividades_intento") and any(
+                    "actividades" not in (v or {}) for v in (previo.get("jurisdicciones") or {}).values())
+                if previo.get("rectificativa") == rect and not sin_act and (all(
                         "liquidacion" in (v or {}) for v in (previo.get("jurisdicciones") or {}).values())
                         or previo.get("liquidacion_intentos", 0) >= 3):
                     estado[per] = "ya bajado"
@@ -426,7 +470,7 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
             _navegar(page, lambda: fila.first.locator("a").first.click(), http_comarb)
             _controlar_cuit(page, cuit)
             d = _detalle(page)
-            d.update({"cuit": cuit, "periodo": per, "rectificativa": rect})
+            d.update({"cuit": cuit, "periodo": per, "rectificativa": rect, "actividades_intento": True})
             _liquidaciones(page, d, cuit, http_comarb)
             if any("liquidacion_error" in (v or {}) for v in d["jurisdicciones"].values()):
                 prev_int = previo.get("liquidacion_intentos", 0) if os.path.exists(ruta) and previo.get("rectificativa") == rect else 0
