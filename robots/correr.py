@@ -611,11 +611,33 @@ def trabajadores_posibles(pedidos: int, mem_mb: int | None = None) -> int:
     return max(1, min(pedidos, (mem_mb - 1500) // MEMORIA_POR_NAVEGADOR_MB, por_cpu))
 
 
+def _usuarios_arca() -> dict:
+    """CUIT del cliente -> CUIT con el que se ingresa a ARCA (el del apoderado si entra con la clave de otro)."""
+    try:
+        with closing(alm.conectar()) as con:
+            return {c: u for c, u in con.execute("SELECT cuit, usuario FROM accesos WHERE organismo='ARCA'")}
+    except Exception:
+        return {}
+
+
+def repartir(cuits: list[str], n: int, usuario_de: dict) -> list[list[str]]:
+    """03/12/2026: los clientes que entran con la MISMA clave (un apoderado con varias empresas) van al mismo trabajador,
+    uno después del otro: si dos navegadores entran a la vez con el mismo usuario, ARCA corta una de las sesiones.
+    Se respeta el orden (los primeros siguen siendo los primeros) y se equilibra la cantidad por trabajador."""
+    grupos: dict = {}
+    for c in cuits:
+        grupos.setdefault(usuario_de.get(c) or c, []).append(c)
+    partes_ = [[] for _ in range(n)]
+    for g in grupos.values():                      # en el orden en que aparece el primero de cada grupo
+        min(partes_, key=len).extend(g)
+    return [p for p in partes_ if p] or [[]]
+
+
 def _en_paralelo(a, cuits: list[str], n: int) -> None:
     """Reparte los clientes (en el orden que traen: urgentes primero) entre N procesos, cada uno con su navegador y
     su log (~/logs/trabajador_<k>_<fecha>.log). El candado de la corrida lo sigue teniendo este proceso."""
     import subprocess
-    partes_ = [cuits[k::n] for k in range(n)]
+    partes_ = repartir(cuits, n, _usuarios_arca())
     extra = ["--modo", a.modo]
     for opt, val in (("--hasta", a.hasta), ("--horas", a.horas), ("--periodo", a.periodo), ("--meses", a.meses),
                      ("--solo", a.solo)):

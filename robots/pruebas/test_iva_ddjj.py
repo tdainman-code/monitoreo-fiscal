@@ -100,6 +100,17 @@ r._guardar(C, d)
 r._guardar(C, {**d, "periodo": "2026-08"})
 ok(not r.falta_leer(C, dt.date(2026, 10, 25)) and r._ya_leida(C, {"periodo": "2026-09", "fecha": "19/10/2026"})
    and not r._ya_leida(C, {"periodo": "2026-09", "fecha": "28/10/2026"}), "ya leída (una rectificativa nueva se vuelve a leer)")
+import json  # noqa: E402
+# 03/12/2026: el mes que hoy no figura en la lista de presentadas no es pendiente hasta mañana
+C2 = "30888888885"
+os.makedirs(os.path.join(os.environ["ROBOTS_DATOS"], C2, "libro_iva"))
+open(os.path.join(os.environ["ROBOTS_DATOS"], C2, "libro_iva", "2026-08.json"), "w").write("{}")
+r._guardar(C2, {**d, "periodo": "2026-10"})
+ok(r.falta_leer(C2, dt.date(2026, 12, 3)), "sin la lista de hoy, noviembre cuenta como pendiente")
+json.dump([{"periodo": "2026-10"}], open(os.path.join(os.environ["ROBOTS_DATOS"], C2, "iva_ddjj", "presentadas.json"), "w"))
+json.dump({"fecha": dt.date.today().isoformat() + "T08:00:00", "estado": "ok"}, open(os.path.join(os.environ["ROBOTS_DATOS"], C2, "iva_ddjj", "_estado.json"), "w"))
+ok(not r._necesita(C2, "2026-11", dt.date.today()) and r._necesita(C2, "2026-11", dt.date.today() + dt.timedelta(days=1)),
+   "noviembre no presentado según la lista de hoy: no es pendiente hasta mañana")
 # repechaje: también los que quedaron pendientes por tiempo en la corrida del fin de semana (02/12/2026)
 import json as _j  # noqa: E402
 reg = os.path.join(os.environ["ROBOTS_DATOS"], "ejecuciones.jsonl")
@@ -113,5 +124,8 @@ with open(reg, "w") as f:
               {"fecha": ahora, "cuit": "20333333334", "estado": "OK"}):
         f.write(_j.dumps(e) + "\n")
 ok(correr.fallidos_recientes() == {"20111111112", "20222222223"}, "repechaje: errores + pendientes por tiempo que no volvieron a correr")
+rp = correr.repartir(["a1", "b", "a2", "c", "d", "a3"], 2, {"a1": "U", "a2": "U", "a3": "U"})
+ok(any(set(p) >= {"a1", "a2", "a3"} for p in rp) and sorted(sum(rp, [])) == sorted(["a1", "b", "a2", "c", "d", "a3"]),
+   f"paralelo: los que entran con la misma clave van al mismo trabajador ({rp})")
 print("FALLAS:", fallas)
 sys.exit(1 if fallas else 0)

@@ -205,7 +205,25 @@ def falta_leer(cuit: str, hoy=None) -> bool:
     if not es_inscripto(cuit):
         return False
     ant = (hoy.replace(day=1) - _dt.timedelta(days=1)).strftime("%Y-%m")
-    return any(not os.path.exists(os.path.join(DATOS, cuit, "iva_ddjj", f"{p}.json")) for p in (ant, _mes_antes(ant)))
+    return any(_necesita(cuit, p, hoy) for p in (ant, _mes_antes(ant)))
+
+
+def _necesita(cuit: str, per: str, hoy) -> bool:
+    """¿Falta leer la DDJJ de 'per'? 03/12/2026: si hoy el robot ya leyó la lista de presentadas y ese mes no estaba
+    (por ejemplo noviembre, que vence a mediados de diciembre), no cuenta como pendiente hasta mañana. Antes contaba y
+    la lectura automática volvía a entrar a todos los inscriptos."""
+    if os.path.exists(os.path.join(DATOS, cuit, "iva_ddjj", f"{per}.json")):
+        return False
+    try:
+        with open(os.path.join(DATOS, cuit, "iva_ddjj", "_estado.json"), encoding="utf-8") as fh:
+            est = json.load(fh)
+        with open(os.path.join(DATOS, cuit, "iva_ddjj", "presentadas.json"), encoding="utf-8") as fh:
+            pres = {x.get("periodo") for x in json.load(fh)}
+    except (OSError, ValueError, TypeError):
+        return True
+    if str(est.get("fecha", ""))[:10] == hoy.isoformat() and est.get("estado") in ("ok", "sin DDJJ") and per not in pres:
+        return False
+    return True
 
 
 def _es_fila_dj(f: dict) -> bool:
