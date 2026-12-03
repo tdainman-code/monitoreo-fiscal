@@ -59,6 +59,9 @@ ROBOTS_PERMITIDOS["iva_ddjj_todos"] = "DDJJ de IVA de todos los inscriptos (sald
 ROBOTS_PERMITIDOS["reset_clave"] = "Link para cambiar la clave (administradores)"
 ROBOTS_PERMITIDOS["vep_iva90"] = "VEP del IVA a 90 días (automático, 10 días antes del vencimiento)"
 MAX_ESTADO = 50
+ROBOTS_PERMITIDOS["sifere"] = "Ingresos Brutos Convenio Multilateral (SIFERE)"
+ROBOTS_PERMITIDOS["arba"] = "Ingresos Brutos ARBA (DDJJ régimen local)"
+ROBOTS_PERMITIDOS["observados"] = "Compras: proveedores observados (APOC)"
 ROBOTS_PERMITIDOS["proyeccion_iva"] = "Proyección de IVA de un cliente (Mis Comprobantes del mes + DDJJ anterior)"
 ROBOTS_PERMITIDOS["proyeccion_iva_todos"] = "Proyección de IVA: Mis Comprobantes y DDJJ anterior de todos los inscriptos"
 # Corridas programadas desde el repo (una sola vez cada una): arrancan a su hora, o apenas se libere el candado si a
@@ -329,53 +332,81 @@ def procesar() -> int:
         try:
             fcntl.flock(candado, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            for _, p in lista:
-                if not any(x.get("id") == p["id"] and x.get("estado") == "en espera" for x in _estado_leer()):
-                    _anotar(p, "en espera", "hay otra corrida en curso; se toma apenas termine")
-            return 0
+            return _carril_rapido(lista)
         _limpiar_cortados()
-        from .correr import _publicar, correr_uno
-        hechos = 0
-        for ruta, p in lista:
+        return _correr_lista(lista)
+    return 0
+
+
+# 03/12/2026 (Gaby): "que una corrida de una proyección no tarde dos horas". Mientras hay una corrida larga, los pedidos
+# de UN cliente van por el carril rápido: un navegador reservado (correr.RESERVA_PEDIDOS), sin esperar el candado
+# general. Para que ARCA no corte sesiones, cada ingreso toma el candado de su clave (correr.candado_arca): si la
+# corrida larga está justo con un cliente de ese mismo apoderado, el pedido espera a que termine ese cliente.
+LARGOS = {"iva_ddjj_todos", "proyeccion_iva_todos", "cruce_historico"}
+
+
+def _carril_rapido(lista) -> int:
+    rapidos = [(r, p) for r, p in lista if p["robot"] not in LARGOS]
+    for _, p in lista:
+        if p["robot"] in LARGOS and not any(x.get("id") == p["id"] and x.get("estado") == "en espera" for x in _estado_leer()):
+            _anotar(p, "en espera", "hay otra corrida en curso; se toma apenas termine")
+    return _correr_lista(rapidos, rapido=True) if rapidos else 0
+
+
+def _correr_lista(lista, rapido: bool = False) -> int:
+    from .correr import _publicar, candado_cliente, correr_uno
+    hechos = 0
+    for ruta, p in lista:
+        try:
             os.remove(ruta)                                  # se saca de la bandeja ANTES de correr (no repetir)
-            _anotar(p, "corriendo")
-            try:
-                if p["robot"] in AVISOS:                     # aviso + VEP: entra a ARCA a generar el VEP
-                    from . import avisos
+        except FileNotFoundError:
+            continue
+        _anotar(p, "corriendo", "carril rápido (hay una corrida larga en curso)" if rapido else "")
+        try:
+            if p["robot"] in AVISOS:                         # aviso + VEP: entra a ARCA a generar el VEP
+                from . import avisos
+                with candado_cliente(p["cuit"]):
                     res = avisos.accion_web(p["aviso"], con_vep=True, por=p.get("por") or "?")
-                elif p["robot"] == "iva_ddjj_todos":          # Gaby 02/12/2026: Proyección de IVA, ahora
-                    from . import robot_iva_ddjj               # 03/12/2026: resultado real (antes decía OK siempre)
-                    res = robot_iva_ddjj.leer_todos(4, p.get("por") or "")
-                elif p["robot"] == "vep_ccma":               # VEP de autónomos / monotributo (26/11/2026)
-                    from . import robot_vep_ccma
+            elif p["robot"] == "iva_ddjj_todos":              # Gaby 02/12/2026: Proyección de IVA, ahora
+                from . import robot_iva_ddjj                   # 03/12/2026: resultado real (antes decía OK siempre)
+                res = robot_iva_ddjj.leer_todos(4, p.get("por") or "")
+            elif p["robot"] == "vep_ccma":                   # VEP de autónomos / monotributo (26/11/2026)
+                from . import robot_vep_ccma
+                with candado_cliente(p["cuit"]):
                     v = robot_vep_ccma.correr(p["cuit"], p["medio"], p["secciones"], por=p.get("por") or "")
-                    res = (f"OK VEP {v['vep']} por $ {v.get('importe') or 0:,.2f} ({p['medio']}), autónomos / monotributo"
-                           .replace(",", "X").replace(".", ",").replace("X", "."))
-                elif p["robot"] == "vep_iva90":              # VEP del IVA a 90 días (26/11/2026)
-                    from . import avisos
+                res = (f"OK VEP {v['vep']} por $ {v.get('importe') or 0:,.2f} ({p['medio']}), autónomos / monotributo"
+                       .replace(",", "X").replace(".", ",").replace("X", "."))
+            elif p["robot"] == "vep_iva90":                  # VEP del IVA a 90 días (26/11/2026)
+                from . import avisos
+                with candado_cliente(p["cuit"]):
                     res = avisos.vep_iva90(p)
-                elif p["robot"] == "vep_deuda":              # VEP de deuda pedido desde la web (20/11/2026)
-                    from . import avisos, robot_vep_deuda
+            elif p["robot"] == "vep_deuda":                  # VEP de deuda pedido desde la web (20/11/2026)
+                from . import avisos, robot_vep_deuda
+                with candado_cliente(p["cuit"]):
                     v = robot_vep_deuda.correr(p["cuit"], p["conceptos"], p["medio"], por=p.get("por") or "")
-                    res = (f"OK VEP {v['vep']} por $ {v.get('importe') or 0:,.2f} ({p['medio']}), vence hoy a la medianoche"
-                           .replace(",", "X").replace(".", ",").replace("X", "."))
-                    if p.get("enviar"):
-                        res += " · " + avisos.mail_vep_deuda(p["cuit"], v, p.get("por") or "?")
-                elif p["robot"] == "proyeccion_iva_todos":    # botón de Guido2 (03/12/2026), a las 6:00
-                    res = _proyeccion_iva_todos(p.get("periodo") or "")
-                elif p["robot"] == "proyeccion_iva":          # botón de cada fila de la Proyección de IVA (03/12/2026)
-                    res = correr_uno("todo", p["cuit"], p.get("periodo") or None, visible=False, modo="proyeccion")
-                elif p["robot"] == "todo_rapida":             # Gaby 02/12/2026: botón al lado de "datos al"
-                    res = correr_uno("todo", p["cuit"], None, visible=False, modo="diaria")
-                else:
-                    res = correr_uno(p["robot"], p["cuit"], None, visible=False, modo="completo",
-                                     fecha_cierre=p.get("fecha_cierre") or "")
-                _anotar(p, "terminado" if res.startswith("OK") else "con problemas", res)
-            except Exception as e:                           # nunca dejar la tarea trabada
-                _anotar(p, "error", f"{type(e).__name__}: {e}")
-            hechos += 1
+                res = (f"OK VEP {v['vep']} por $ {v.get('importe') or 0:,.2f} ({p['medio']}), vence hoy a la medianoche"
+                       .replace(",", "X").replace(".", ",").replace("X", "."))
+                if p.get("enviar"):
+                    res += " · " + avisos.mail_vep_deuda(p["cuit"], v, p.get("por") or "?")
+            elif p["robot"] == "proyeccion_iva_todos":        # botón de Guido2 (03/12/2026), a las 6:00
+                res = _proyeccion_iva_todos(p.get("periodo") or "")
+            elif p["robot"] == "proyeccion_iva":              # botón de cada fila de la Proyección de IVA (03/12/2026)
+                res = correr_uno("todo", p["cuit"], p.get("periodo") or None, visible=False, modo="proyeccion")
+            elif p["robot"] == "todo_rapida":                 # Gaby 02/12/2026: botón al lado de "datos al"
+                res = correr_uno("todo", p["cuit"], None, visible=False, modo="diaria")
+            else:
+                res = correr_uno(p["robot"], p["cuit"], None, visible=False, modo="completo",
+                                 fecha_cierre=p.get("fecha_cierre") or "")
+            _anotar(p, "terminado" if res.startswith("OK") else "con problemas",
+                    res + (" · por el carril rápido (había una corrida larga en curso)" if rapido else ""))
+        except Exception as e:                               # nunca dejar la tarea trabada
+            _anotar(p, "error", f"{type(e).__name__}: {e}")
+        hechos += 1
+    try:
         _publicar()
-        return hechos
+    except Exception:
+        pass
+    return hechos
 
 
 if __name__ == "__main__":

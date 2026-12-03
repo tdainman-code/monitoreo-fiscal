@@ -479,10 +479,24 @@ import fcntl  # noqa: E402
 
 open(os.path.join(BANDEJA, "pedidos", "x_12345678.json"), "w").write(json.dumps(
     {"id": "1234567890ab", "cuit": C, "robot": "todo", "fecha": "2026-11-17T10:00:00", "por": "ana"}))
+open(os.path.join(BANDEJA, "pedidos", "y_12345678.json"), "w").write(json.dumps(
+    {"id": "1234567890ac", "cuit": "00000000000", "robot": "iva_ddjj_todos", "fecha": "2026-11-17T10:01:00", "por": "ana"}))
+import robots.robot_iva_ddjj as _rid  # noqa: E402
+_leer_todos_orig, _ll_todos = _rid.leer_todos, []
+_rid.leer_todos = lambda *a, **k: _ll_todos.append(1) or "OK"
+llamados.clear()
+os.environ["ROBOTS_CANDADOS_ARCA"] = os.path.join(R, "candados_arca")
+rc.CANDADOS_ARCA = os.environ["ROBOTS_CANDADOS_ARCA"]
 with open(rp.CANDADO, "a") as f:
     fcntl.flock(f, fcntl.LOCK_EX)
-    ok(rp.procesar() == 0 and len([n for n in os.listdir(rp.PEDIDOS) if n.endswith(".json")]) == 1, "con una corrida en curso el pedido espera")
-ok("en espera" in cl.get("/robots").text, "estado 'en espera' visible")
+    _n = rp.procesar()
+    _quedan = [json.load(open(os.path.join(rp.PEDIDOS, n)))["robot"] for n in os.listdir(rp.PEDIDOS) if n.endswith(".json")]
+    ok(_n == 1 and llamados == [("todo", C)] and _quedan == ["iva_ddjj_todos"] and not _ll_todos,
+       "con una corrida larga en curso: el pedido de un cliente va por el carril rápido y el de todos espera")
+ok("en espera" in rp._estado_leer()[1]["estado"] and "carril rápido" in cl.get("/robots").text, "estado 'en espera' y 'carril rápido' visibles")
+rp.procesar()
+ok(_ll_todos == [1], "el pedido de todos se toma cuando termina la corrida larga")
+_rid.leer_todos = _leer_todos_orig
 # Deuda fiscal al cierre a una fecha elegida (Gaby 26/11/2026: Nabajuma al 31/12/2024)
 _r = cl.get(f"/cliente/{C2}")
 ok('name="fecha_cierre"' in _r.text, "pedido de deuda al cierre: casilla de fecha")
@@ -1559,6 +1573,23 @@ _kp = []
 rc.correr_uno = lambda robot, cuit, per, *a, **k: _kp.append((robot, cuit, per, k.get("modo"))) or "OK"
 rp.procesar()
 ok(("todo", _m[1], _per, "proyeccion") in _kp, "el robot corre la proyección de ese cliente en modo proyección")
+
+# cada pantalla del cliente actualiza solo lo suyo (03/12/2026)
+_rs = cl2.get(f"/cliente/{C2}/relacion").text
+ok('name="robot" value="libro_iva"' in _rs and "Actualizar" in _rs, "relación D/C: botón para actualizar solo el Libro IVA")
+_rs2 = cl2.post(f"/cliente/{C2}/pedir", data={"csrf": token(_rs), "robot": "libro_iva", "volver": f"/cliente/{C2}/relacion?ej="})
+_pp = [json.load(open(os.path.join(rp.PEDIDOS, n))) for n in os.listdir(rp.PEDIDOS) if n.endswith(".json")]
+ok(_rs2.status_code == 302 and f"/cliente/{C2}/relacion" in _rs2.headers["Location"]
+   and any(x["robot"] == "libro_iva" and x["cuit"] == C2 for x in _pp), "el botón pide solo ese robot y vuelve a la pantalla")
+ok("en cola" in cl2.get(f"/cliente/{C2}/relacion").text, "la pantalla muestra el pedido en cola")
+ok('value="sifere"' in cl2.get(f"/cliente/{C2}/iibb").text and 'value="dfe"' in cl2.get(f"/cliente/{C2}/notificaciones").text
+   and 'value="situacion_fiscal"' in cl2.get(f"/cliente/{C2}/deuda").text, "IIBB, notificaciones y deuda tienen su botón")
+ok(all(r in rp.ROBOTS_PERMITIDOS for rs in __import__("robots_web.app", fromlist=["x"]).SECCION_ROBOTS.values() for r in rs),
+   "todos los robots de las pantallas están permitidos en el servidor")
+_ks = []
+rc.correr_uno = lambda robot, cuit, *a, **k: _ks.append((robot, cuit)) or "OK"
+rp.procesar()
+ok(("libro_iva", C2) in _ks, "el robot corre solo el Libro IVA de ese cliente")
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)

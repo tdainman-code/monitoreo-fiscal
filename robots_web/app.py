@@ -313,6 +313,15 @@ SECCIONES = {"deuda": "Deuda ARCA (vencida)", "por_vencer": "Por vencer", "plane
              "ccma": "Autónomos y Monotributo (CCMA)", "historica": "Deuda histórica (Cuentas Tributarias)",
              "ventas_bancos": "Reporte de ventas para bancos"}
 
+# 03/12/2026 (Gaby): "que todos los servicios puedan tener una corrida si se lo pido, sin la corrida general": cada
+# pantalla del cliente tiene su botón, que corre SOLO el robot que la alimenta (por el carril rápido de pedidos)
+SECCION_ROBOTS = {"deuda": ["situacion_fiscal"], "por_vencer": ["situacion_fiscal"], "planes": ["situacion_fiscal"],
+                  "vencimientos": ["situacion_fiscal"], "ddjj": ["situacion_fiscal"], "historica": ["sct_historico"],
+                  "notificaciones": ["dfe", "arba_dfe"], "iibb": ["sifere", "arba"], "relacion": ["libro_iva"],
+                  "resultado": ["libro_iva"], "iva": ["libro_iva"], "ventas_bancos": ["libro_iva"],
+                  "compras": ["observados", "mis_retenciones"], "fiscalizaciones": ["fiscalizaciones"], "agip": ["agip"],
+                  "ccma": ["ccma"]}
+
 
 def _ve_todos() -> bool:
     """Administrador o supervisor (27/11/2026): ve y atiende a todos los clientes."""
@@ -451,7 +460,12 @@ def cliente_seccion(cuit, seccion):
             s["resultado"] = analisis.analizar_resultado(analisis.resultado_mensual(cuit, int(ej)))
     if seccion == "ventas_bancos":
         s = {**s, "vb": _ventas_bancos(cuit)[0], "vb_periodos": sorted(analisis._meses(cuit, "libro_iva"))}
+    rob_sec = [r for r in SECCION_ROBOTS.get(seccion, []) if r in pedidos.ROBOTS]
+    pend_sec = {p.get("robot") for p in pedidos.pendientes() if p.get("cuit") == cuit}
+    ult_sec = [p for p in pedidos.estado() if p.get("cuit") == cuit and p.get("robot") in rob_sec][:2]
     return render_template("seccion.html", c=info, s=s, sec=seccion, hoy_iso=date.today().isoformat(), titulo=SECCIONES[seccion], org=org,
+                           rob_sec=rob_sec, pend_sec=pend_sec, ult_sec=ult_sec, robots_pedir=pedidos.ROBOTS,
+                           pedir_listo=pedidos.listo(),
                            notas=usuarios.notas(cuit) if seccion == "notas" else [], grafico=graf,
                            informadas=usuarios.informadas() if seccion == "notificaciones" else {}, pct=analisis.pct,
                            medios_vep_todos=MEDIOS_VEP_DEUDA, vep_deuda_listo=VEP_DEUDA_LISTO,
@@ -842,7 +856,7 @@ def pedir_corrida(cuit):
     try:
         pedidos.encolar(cuit, robot, session["usuario"], fc)
         usuarios.registrar(session["usuario"], f"pidió corrida {robot}", cuit, _ip())
-        flash(f"Pedido enviado: {pedidos.ROBOTS[robot]}" + (f" al {fc[8:]}/{fc[5:7]}/{fc[:4]}" if fc else "") + ". Arranca en un minuto (o cuando termine la corrida en curso).", "ok")
+        flash(f"Pedido enviado: {pedidos.ROBOTS[robot]}" + (f" al {fc[8:]}/{fc[5:7]}/{fc[:4]}" if fc else "") + ". Arranca en un minuto (si hay una corrida larga, por el carril rápido) y tarda unos minutos; después recargá la página.", "ok")
     except pedidos.ErrorPedido as e:
         flash(str(e), "error")
     return redirect(vuelta if vuelta.startswith(f"/cliente/{cuit}") else url_for("cliente", cuit=cuit))

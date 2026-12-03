@@ -3,6 +3,7 @@ sábado y domingo, y freno si ARCA pide captcha o rechaza seguido. Sin entrar a 
 import datetime as dt
 import json
 import os
+import time
 import sys
 import tempfile
 
@@ -88,11 +89,30 @@ chk(correr.pausados() == {cuits[0]}, "lista de clientes en pausa")
 correr.os.cpu_count = lambda: 4
 chk(correr.trabajadores_posibles(3, 1961) == 1, "con 2 GB corre de a uno aunque se pidan 3")
 chk(correr.trabajadores_posibles(3, 7940) == 3, "con 8 GB corre 3 a la vez")
-chk(correr.trabajadores_posibles(3, 3900) == 2, "con 4 GB dos a la vez")
+chk(correr.trabajadores_posibles(3, 3900) == 1, "con 4 GB (entran 2): uno para la corrida y uno reservado para pedidos")
 correr.os.cpu_count = lambda: 1
 chk(correr.trabajadores_posibles(6, 15900) == 1, "con 1 procesador, de a uno aunque sobre memoria")
 correr.os.cpu_count = lambda: 4
-chk(correr.trabajadores_posibles(6, 7940) == 5 and correr.trabajadores_posibles(6, 15900) == 6, "4 procesadores: 8 GB -> 5, 16 GB -> 6")
+chk(correr.trabajadores_posibles(6, 7940) == 4 and correr.trabajadores_posibles(6, 15900) == 5,
+    "4 procesadores: 8 GB -> 4, 16 GB -> 5 (uno queda reservado para los pedidos rápidos)")
+# candado por clave de ARCA: dos procesos con la misma clave no entran a la vez; con claves distintas, sí
+import tempfile as _tf, threading as _th  # noqa: E402
+correr.CANDADOS_ARCA = _tf.mkdtemp()
+_orden = []
+_suelta = _th.Event()
+_dentro = _th.Event()
+def _usar(u, n, esperar):
+    with correr.candado_arca(u):
+        _orden.append(("entra", n)); _dentro.set()
+        if esperar:
+            _suelta.wait(5)
+        _orden.append(("sale", n))
+_t1 = _th.Thread(target=_usar, args=("20111111112", 1, True)); _t1.start(); _dentro.wait(5)
+_t2 = _th.Thread(target=_usar, args=("20111111112", 2, False)); _t3 = _th.Thread(target=_usar, args=("20999999990", 3, False))
+_t2.start(); _t3.start(); _t3.join(5)
+_suelta.set(); _t1.join(); _t2.join()
+chk(_orden.index(("entra", 2)) > _orden.index(("sale", 1)) and _orden.index(("entra", 3)) < _orden.index(("sale", 1)),
+    "candado por clave de ARCA: la misma clave espera, otra clave pasa")
 # reparto real en 3 procesos (sin entrar a ARCA)
 import subprocess  # noqa: E402
 os.environ.update(ROBOTS_CORRER_FALSO="1", HOME=T)

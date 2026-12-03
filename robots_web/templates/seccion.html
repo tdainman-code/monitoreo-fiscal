@@ -2,6 +2,15 @@
 {% block cuerpo %}
 <p><a href="{{ url_for('cliente', cuit=c.cuit) }}">← {{ c.razon_social or cuit_fmt(c.cuit) }}</a></p>
 <h1>{{ titulo }}</h1>
+{% if rob_sec %}<div class="actualizar-seccion" style="margin:-4px 0 10px">
+ {% for r in rob_sec %}{% if r in pend_sec %}<span class="sutil">⏳ {{ robots_pedir[r] }}: en cola</span>
+ {% else %}<form method="post" action="{{ url_for('pedir_corrida', cuit=c.cuit) }}" style="display:inline;margin:0">
+  <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="robot" value="{{ r }}">
+  <input type="hidden" name="volver" value="{{ request.full_path.rstrip('?') }}">
+  <button class="gris" {{ '' if pedir_listo else 'disabled' }} title="corre solo esto, sin la corrida general; arranca en un minuto y tarda unos minutos">↻ Actualizar: {{ robots_pedir[r] }}</button></form>{% endif %}
+ {% endfor %}
+ {% for p in ult_sec %}<span class="sutil">{{ '✅' if p.estado == 'terminado' else '⏳' if p.estado in ('corriendo', 'en espera') else '⚠' }} {{ robots_pedir.get(p.robot, p.robot) }}: {{ p.estado }} {{ (p.actualizado or '')[11:16] }}</span>{% endfor %}
+</div>{% endif %}
 
 {% if sec == 'deuda' %}
   {% if s.sct %}

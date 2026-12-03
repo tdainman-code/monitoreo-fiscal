@@ -23,6 +23,7 @@ Ejemplos (en la máquina 'robots'):
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import json
 import os
@@ -361,7 +362,44 @@ def correr_agip(cuit: str) -> str:
         clave = None  # noqa: F841
 
 
+CANDADOS_ARCA = os.environ.get("ROBOTS_CANDADOS_ARCA", "/tmp/robots_arca")
+
+
+@contextlib.contextmanager
+def candado_arca(usuario: str):
+    """03/12/2026: una sola sesión de ARCA por clave a la vez en todo el servidor (corrida larga, sus trabajadores y el
+    carril rápido de pedidos). Si dos procesos entran con la misma clave (apoderado), ARCA corta una de las sesiones.
+    El que llega segundo espera a que el otro termine ese cliente (minutos)."""
+    import fcntl
+    import hashlib
+    os.makedirs(CANDADOS_ARCA, exist_ok=True)
+    nombre = hashlib.sha256(str(usuario).encode()).hexdigest()[:16]
+    with open(os.path.join(CANDADOS_ARCA, nombre + ".lock"), "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def candado_cliente(cuit: str):
+    """El candado de la clave con la que entra ese cliente a ARCA (la del apoderado si entra con otra CUIT)."""
+    return candado_arca(_usuarios_arca().get(cuit) or cuit)
+
+
 def correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None, meses=None, forzar=False,
+               modo: str = "completo", fecha_cierre: str = "") -> str:
+    if robot in ("arba", "arba_dfe", "arba_retenciones", "agip"):
+        return _correr_uno(robot, cuit, periodo, visible, partes, meses, forzar, modo, fecha_cierre)
+    try:
+        usuario = _usuarios_arca().get(cuit) or cuit
+    except Exception:
+        usuario = cuit
+    with candado_arca(usuario):
+        return _correr_uno(robot, cuit, periodo, visible, partes, meses, forzar, modo, fecha_cierre)
+
+
+def _correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None, meses=None, forzar=False,
                modo: str = "completo", fecha_cierre: str = "") -> str:
     if robot in ("arba", "arba_dfe", "arba_retenciones"):
         return correr_arba(cuit, periodo, visible, meses, forzar, robot)
@@ -605,6 +643,7 @@ def _progreso(d: dict | None) -> None:
 
 
 
+RESERVA_PEDIDOS = 1                   # navegadores reservados para el carril rápido de pedidos (robots.pedidos)
 MEMORIA_POR_NAVEGADOR_MB = 1100       # navegador + Python del robot, con margen (servidor de 2 GB: ~1,4 GB usados con uno)
 
 
@@ -620,7 +659,12 @@ def trabajadores_posibles(pedidos: int, mem_mb: int | None = None) -> int:
         except (OSError, StopIteration, ValueError):
             return 1
     por_cpu = int((os.cpu_count() or 1) * 1.5)          # el navegador pasa casi todo el tiempo esperando a ARCA
-    return max(1, min(pedidos, (mem_mb - 1500) // MEMORIA_POR_NAVEGADOR_MB, por_cpu))
+    entran = min((mem_mb - 1500) // MEMORIA_POR_NAVEGADOR_MB, por_cpu)
+    # 03/12/2026 (Gaby): un navegador queda siempre libre para los pedidos rápidos de la web (proyección de un cliente,
+    # corrida rápida): no esperan a que termine la corrida larga
+    if entran >= 2:
+        entran -= RESERVA_PEDIDOS
+    return max(1, min(pedidos, entran))
 
 
 def _usuarios_arca() -> dict:
