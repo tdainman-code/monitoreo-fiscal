@@ -59,6 +59,7 @@ ROBOTS_PERMITIDOS["iva_ddjj_todos"] = "DDJJ de IVA de todos los inscriptos (sald
 ROBOTS_PERMITIDOS["reset_clave"] = "Link para cambiar la clave (administradores)"
 ROBOTS_PERMITIDOS["vep_iva90"] = "VEP del IVA a 90 días (automático, 10 días antes del vencimiento)"
 MAX_ESTADO = 50
+ROBOTS_PERMITIDOS["proyeccion_iva"] = "Proyección de IVA de un cliente (Mis Comprobantes del mes + DDJJ anterior)"
 ROBOTS_PERMITIDOS["proyeccion_iva_todos"] = "Proyección de IVA: Mis Comprobantes y DDJJ anterior de todos los inscriptos"
 # Corridas programadas desde el repo (una sola vez cada una): arrancan a su hora, o apenas se libere el candado si a
 # esa hora hay otra corrida (el cruce histórico les deja el lugar). Se dan por hechas con una marca en PUBLICO.
@@ -176,6 +177,8 @@ def _valido(p: dict) -> bool:
     if ok and p["robot"] == "proyeccion_iva_todos":
         ok = (re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", str(p.get("no_antes_de") or "")) is not None
               and re.fullmatch(r"(\d{4}-(0[1-9]|1[0-2]))?", str(p.get("periodo") or "")) is not None)
+    if ok and p["robot"] == "proyeccion_iva":
+        ok = re.fullmatch(r"(\d{4}-(0[1-9]|1[0-2]))?", str(p.get("periodo") or "")) is not None
     if ok and p["robot"] == "escalar_borradores":
         ok = isinstance(p.get("borradores"), list)
     if ok and p["robot"] == "reset_clave":
@@ -360,6 +363,8 @@ def procesar() -> int:
                         res += " · " + avisos.mail_vep_deuda(p["cuit"], v, p.get("por") or "?")
                 elif p["robot"] == "proyeccion_iva_todos":    # botón de Guido2 (03/12/2026), a las 6:00
                     res = _proyeccion_iva_todos(p.get("periodo") or "")
+                elif p["robot"] == "proyeccion_iva":          # botón de cada fila de la Proyección de IVA (03/12/2026)
+                    res = correr_uno("todo", p["cuit"], p.get("periodo") or None, visible=False, modo="proyeccion")
                 elif p["robot"] == "todo_rapida":             # Gaby 02/12/2026: botón al lado de "datos al"
                     res = correr_uno("todo", p["cuit"], None, visible=False, modo="diaria")
                 else:

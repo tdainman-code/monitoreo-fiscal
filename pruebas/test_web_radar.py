@@ -1544,6 +1544,21 @@ _cg.post("/proyeccion_iva/programar", data={"csrf": token(_rg), "accion": "progr
 ok(not any(json.load(open(os.path.join(rp.PEDIDOS, n)))["robot"] == "proyeccion_iva_todos"
            for n in os.listdir(rp.PEDIDOS) if n.endswith(".json")), "no deja programar un mes que no se proyecta")
 rp._proyeccion_iva_todos = _orig_proy
+
+# botón de cada fila de la Proyección de IVA: corre ya ese contribuyente (03/12/2026)
+_pv = cl2.get("/proyeccion_iva").text
+_m = re.search(r'action="/proyeccion_iva/(\d{11})/correr"', _pv)
+ok(_m is not None, "proyección de IVA: botón Correr en cada contribuyente")
+_per = re.search(r'name="per" value="(\d{4}-\d{2})"', _pv)[1]
+_rv = cl2.post(f"/proyeccion_iva/{_m[1]}/correr", data={"csrf": token(_pv), "per": _per}, follow_redirects=True).text
+_pp = [json.load(open(os.path.join(rp.PEDIDOS, n))) for n in os.listdir(rp.PEDIDOS) if n.endswith(".json")]
+_pi = [x for x in _pp if x["robot"] == "proyeccion_iva"]
+ok(len(_pi) == 1 and _pi[0]["cuit"] == _m[1] and _pi[0].get("periodo") == _per and rp._valido(_pi[0]) and "en cola" in _rv,
+   "el botón deja el pedido de ese cliente con el mes y la fila muestra 'en cola'")
+_kp = []
+rc.correr_uno = lambda robot, cuit, per, *a, **k: _kp.append((robot, cuit, per, k.get("modo"))) or "OK"
+rp.procesar()
+ok(("todo", _m[1], _per, "proyeccion") in _kp, "el robot corre la proyección de ese cliente en modo proyección")
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)

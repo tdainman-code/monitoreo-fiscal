@@ -33,7 +33,7 @@
  <div class="kpi amarillo"><span class="sutil">Sin datos del mes</span><b>{{ sin_datos|length }}</b></div>
 </div>
 <table class="tabla clientes"><thead><tr><th>Cliente</th><th class="num">IVA (débito − crédito)</th><th class="num">A pagar / a favor</th>
- <th class="num">Target</th><th class="num">vs target</th><th>Última corrida</th></tr></thead><tbody>
+ <th class="num">Target</th><th class="num">vs target</th><th>Última corrida</th><th></th></tr></thead><tbody>
 {% for x in filas %}{% set p = x.p %}
 <tr id="c{{ x.cuit }}" class="fila-proy" style="cursor:pointer" onclick="abrirProy('{{ x.cuit }}')">
  <td><span class="sutil" id="fl{{ x.cuit }}">▸</span> <b>{{ x.nombre }}</b>
@@ -48,8 +48,12 @@
   {% if p.resultado > 0 %}A pagar {{ p.resultado|pesos }}{% elif p.resultado < 0 %}A favor {{ (-p.resultado)|pesos }}{% else %}$ 0{% endif %}</td>
  <td class="num">{{ (x.target|pesos) if x.target is not none else '—' }}</td>
  <td class="num" style="color:{{ 'var(--rojo)' if x.dif is not none and x.dif > 0 else 'inherit' }}">{% if x.dif is none %}—{% elif x.dif > 0 %}+{{ x.dif|pesos }} arriba{% elif x.dif < 0 %}{{ (-x.dif)|pesos }} abajo{% else %}en el target{% endif %}</td>
- <td>{{ p.corrida|fecha if p.corrida else '—' }}</td></tr>
-<tr id="d{{ x.cuit }}" class="detalle-proy" hidden><td colspan="6">
+ <td>{{ p.corrida|fecha if p.corrida else '—' }}</td>
+ <td onclick="event.stopPropagation()" style="cursor:default">{% if x.cuit in en_cola %}<span class="sutil" title="arranca en un minuto o cuando termine la corrida en curso">⏳ en cola</span>
+  {% else %}<form method="post" action="{{ url_for('proyeccion_iva_correr', cuit=x.cuit) }}" style="margin:0">
+  <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="per" value="{{ per }}">
+  <button class="gris" title="corre ya la proyección de este contribuyente: Mis Comprobantes de {{ mes_txt(per) }} y la DDJJ anterior si falta">↻ Correr</button></form>{% endif %}</td></tr>
+<tr id="d{{ x.cuit }}" class="detalle-proy" hidden><td colspan="7">
  <div style="display:grid;grid-template-columns:minmax(260px,2fr) minmax(220px,1fr);gap:14px;padding:6px 2px">
   <div><b>Mensaje para el cliente</b>
    <textarea id="m{{ x.cuit }}" rows="7" style="width:100%" readonly>{{ x.mensaje }}</textarea>
@@ -71,11 +75,13 @@
    <p style="margin-top:10px"><a href="{{ url_for('proyeccion_iva_cliente', cuit=x.cuit, per=per) }}">Ver el detalle de la proyección →</a><br>
     <a href="{{ url_for('cliente', cuit=x.cuit) }}">Abrir la ficha del cliente →</a></p>
   </div></div></td></tr>
-{% else %}<tr><td colspan="6" class="sutil">No hay datos de Mis Comprobantes de {{ mes_txt(per) }} para los responsables inscriptos.</td></tr>{% endfor %}
+{% else %}<tr><td colspan="7" class="sutil">No hay datos de Mis Comprobantes de {{ mes_txt(per) }} para los responsables inscriptos.</td></tr>{% endfor %}
 </tbody></table>
 {% if sin_datos %}<details style="margin-top:14px"><summary>Responsables inscriptos sin datos de {{ mes_txt(per) }} ({{ sin_datos|length }})</summary>
  <p class="sutil">La corrida todavía no bajó Mis Comprobantes de ese mes (o falló).</p>
- <ul>{% for x in sin_datos %}<li><a href="{{ url_for('cliente', cuit=x.cuit) }}">{{ x.nombre }}</a></li>{% endfor %}</ul></details>{% endif %}
+ <ul>{% for x in sin_datos %}<li><a href="{{ url_for('cliente', cuit=x.cuit) }}">{{ x.nombre }}</a>
+  {% if x.cuit in en_cola %}<span class="sutil">⏳ en cola</span>{% else %}<form method="post" action="{{ url_for('proyeccion_iva_correr', cuit=x.cuit) }}" style="display:inline;margin:0">
+  <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="per" value="{{ per }}"><button class="gris">↻ Correr</button></form>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
 <script>
 function abrirProy(c) {
   const d = document.getElementById('d' + c), f = document.getElementById('fl' + c);

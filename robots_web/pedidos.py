@@ -33,6 +33,7 @@ ROBOTS = {
     "pyme_iva": "IVA a 90 días (F.1272 PyME: pago diferido del IVA)",
     "planes_todos": "Deuda fiscal al cierre: todos los planes de pago (obligaciones y pagos, también caducos y cancelados)",
     "cruce_historico": "Cruce histórico de percepciones vs Libro IVA (5 años, una sola vez; tarda)",
+    "proyeccion_iva": "Proyección de IVA (Mis Comprobantes del mes + DDJJ anterior)",
 }
 MAX_PENDIENTES = 30
 
@@ -228,7 +229,7 @@ def avisos() -> list[dict]:
         return []
 
 
-def encolar(cuit: str, robot: str, por: str, fecha_cierre: str = "") -> str:
+def encolar(cuit: str, robot: str, por: str, fecha_cierre: str = "", periodo: str = "") -> str:
     if robot not in ROBOTS:
         raise ErrorPedido("Robot desconocido")
     if not datos.CUIT_RE.match(cuit or ""):
@@ -244,6 +245,8 @@ def encolar(cuit: str, robot: str, por: str, fecha_cierre: str = "") -> str:
          "cuit": cuit, "robot": robot}
     if fecha_cierre and robot == "planes_todos":            # Deuda fiscal al cierre a una fecha elegida (26/11/2026)
         p["fecha_cierre"] = fecha_cierre
+    if periodo and robot == "proyeccion_iva":               # Proyección de IVA de un cliente, de un mes (03/12/2026)
+        p["periodo"] = periodo
     ruta = os.path.join(PEDIDOS, f"{p['fecha'].replace(':', '')}_{p['id'][:8]}.json")
     tmp = ruta + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o660)

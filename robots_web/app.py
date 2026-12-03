@@ -1427,6 +1427,7 @@ def proyeccion_iva():
     programada = pedidos.proyeccion_programada() if _es_guido2() else None
     return render_template("proyeccion_iva.html", per=per, meses=_meses_proy_iva(), filas=filas, sin_datos=sin_datos, lectura=lectura,
                            es_guido2=_es_guido2(), programada=programada,
+                           en_cola={x.get("cuit") for x in pedidos.pendientes() if x.get("robot") == "proyeccion_iva"},
                            sin_saldo=sin_saldo, orden=orden, periodo_txt=analisis.periodo_txt,
                            total_pagar=round(sum(x["p"]["resultado"] for x in filas if x["p"]["resultado"] > 0), 2),
                            total_favor=round(sum(x["p"]["resultado"] for x in filas if x["p"]["resultado"] < 0), 2))
@@ -1502,6 +1503,27 @@ def proyeccion_iva_programar():
     except pedidos.ErrorPedido as e:
         flash(str(e), "error")
     return redirect(url_for("proyeccion_iva", per=request.form.get("per", "")))
+
+
+@app.route("/proyeccion_iva/<cuit>/correr", methods=["POST"])
+@requiere_login
+def proyeccion_iva_correr(cuit):
+    """03/12/2026: botón en cada fila de la Proyección de IVA: corre ya la proyección de ese contribuyente
+    (Mis Comprobantes del mes elegido + DDJJ anterior si falta)."""
+    _controlar_csrf()
+    info = _cliente_info(cuit)
+    per = request.form.get("per", "")
+    if per not in _meses_proy_iva():
+        per = ""
+    try:
+        pedidos.encolar(cuit, "proyeccion_iva", session["usuario"], periodo=per)
+        usuarios.registrar(session["usuario"], "pidió la proyección de IVA de un cliente", f"{cuit} {per}", _ip())
+        flash(f"Pedido enviado: proyección de IVA de {info.get('razon_social') or datos.cuit_fmt(cuit)}"
+              + (f" ({_MESES_TXT[int(per[5:]) - 1]} {per[:4]})" if per else "")
+              + ". Arranca en un minuto (o cuando termine la corrida en curso) y tarda unos minutos; después recargá la página.", "ok")
+    except pedidos.ErrorPedido as e:
+        flash(str(e), "error")
+    return redirect(url_for("proyeccion_iva", per=per) + f"#c{cuit}")
 
 
 @app.route("/proyeccion_iva/<cuit>", methods=["GET", "POST"])
