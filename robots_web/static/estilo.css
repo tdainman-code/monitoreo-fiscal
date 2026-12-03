@@ -272,3 +272,4 @@ details.descartar.todo-cliente{margin-top:10px;padding-top:8px;border-top:1px da
 .predictor .sugerencias div{padding:8px 14px}
 
 .pill.verde{background:#ecfdf5;color:var(--verde)}
+.chip-ok{background:#e6f4ea;color:#1e7e34;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600}

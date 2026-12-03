@@ -1330,12 +1330,49 @@ def _importe(txt) -> float | None:
         return None
 
 
+def _mensaje_proy_iva(nombre: str, per: str, p: dict) -> str:
+    """Mensaje listo para mandarle al cliente (Gaby 03/12/2026)."""
+    meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+             "noviembre", "diciembre"]
+    mes = f"{meses[int(per[5:7]) - 1]} {per[:4]}"
+    al = (p.get("corrida") or "")[:10]
+    al_txt = f" al {al[8:10]}/{al[5:7]}/{al[:4]}" if len(al) == 10 else ""
+    r = p["resultado"]
+    res = (f"un IVA a pagar de {pesos(r)}" if r > 0 else f"un saldo a favor de {pesos(-r)}" if r < 0 else "IVA en cero")
+    saldo = p["saldo_tecnico_ant"] + p["sld_ant"]
+    return (f"Hola {nombre}! Te compartimos la proyección de IVA de {mes}. Con los comprobantes emitidos y recibidos{al_txt}, "
+            f"el mes da {res}.\n"
+            f"Débito fiscal (ventas): {pesos(p['debito'])}\nCrédito fiscal (compras): {pesos(p['credito'])}\n"
+            + (f"Saldo a favor de la declaración anterior: {pesos(saldo)}\n" if saldo else "")
+            + "Es una estimación: puede cambiar con las facturas que todavía no estén cargadas. "
+              "Si tenés compras pendientes de facturar este mes, avisanos así las tenemos en cuenta. Saludos!")
+
+
+@app.route("/proyeccion_iva/<cuit>/seguimiento", methods=["POST"])
+@requiere_login
+def proyeccion_iva_seguimiento(cuit):
+    """Tilde de 'enviado' y comentario de cada cliente en la Proyección de IVA (Gaby 03/12/2026)."""
+    _controlar_csrf()
+    _cliente_info(cuit)
+    per = _per_proy_iva()
+    acc = request.form.get("accion", "")
+    if acc == "enviado":
+        env = request.form.get("enviado") == "1"
+        usuarios.guardar_iva_seguimiento(cuit, per, session["usuario"], enviado=env)
+        usuarios.registrar(session["usuario"], f"proyección IVA {per}: {'marcó enviado' if env else 'desmarcó enviado'}", cuit, _ip())
+    elif acc == "comentario":
+        usuarios.guardar_iva_seguimiento(cuit, per, session["usuario"], comentario=request.form.get("comentario", "").strip())
+        usuarios.registrar(session["usuario"], f"proyección IVA {per}: comentario", cuit, _ip())
+    return redirect(url_for("proyeccion_iva", per=per, orden=request.form.get("orden", "pagar")) + f"#c{cuit}")
+
+
 @app.route("/proyeccion_iva")
 @requiere_login
 def proyeccion_iva():
     per = _per_proy_iva()
     targets = usuarios.iva_targets()
     ajustes = usuarios.iva_ajustes(per)
+    seg = usuarios.iva_seguimiento(per)
     filas, sin_datos, sin_saldo = [], [], 0
     for c in datos.lista_clientes(_solo()):
         dc = usuarios.datos_cliente(c["cuit"]) or {}
@@ -1353,7 +1390,8 @@ def proyeccion_iva():
             sin_saldo += 1
             p["motivo"] = analisis.motivo_iva_ddjj(c["cuit"])
         t = targets.get(c["cuit"])
-        filas.append({"cuit": c["cuit"], "nombre": nombre, "p": p, "target": t,
+        filas.append({"cuit": c["cuit"], "nombre": nombre, "p": p, "target": t, "seg": seg.get(c["cuit"]) or {},
+                      "mensaje": _mensaje_proy_iva(nombre, per, p),
                       "dif": round(p["resultado"] - t, 2) if t is not None else None})
     orden = request.args.get("orden", "pagar")
     if orden == "nombre":

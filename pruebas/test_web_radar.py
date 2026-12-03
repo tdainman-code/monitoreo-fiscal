@@ -816,6 +816,16 @@ ok(_p3["saldo_ant_fuente"] == "DDJJ" and _p3["saldo_tecnico_ant"] == 400.0 and _
 os.remove(f"{D}/{C2}/iva_ddjj/{_ant.strftime('%Y-%m')}.json")
 ok("Leer ahora las DDJJ de IVA" in cl2.get("/proyeccion_iva").text and "Leer ahora las DDJJ de IVA" not in cl.get("/proyeccion_iva").text,
    "proyección de IVA: botón para leer ya las DDJJ (administradores)")
+# 03/12/2026: menú desplegable por cliente (mensaje para copiar, enviado, comentario, ficha)
+_pv = cl.get(f"/proyeccion_iva?per={_hoy}").text
+ok(f'id="d{C2}"' in _pv and "Copiar mensaje" in _pv and "Te compartimos la proyección de IVA" in _pv and "Abrir la ficha del cliente" in _pv
+   and f"onclick=\"location.href='/proyeccion_iva/{C2}" not in _pv, "proyección: clic abre el desplegable, no la ficha")
+cl.post(f"/proyeccion_iva/{C2}/seguimiento", data={"csrf": token(_pv), "accion": "enviado", "enviado": "1", "per": _hoy})
+cl.post(f"/proyeccion_iva/{C2}/seguimiento", data={"csrf": token(_pv), "accion": "comentario", "comentario": "espera facturas", "per": _hoy})
+_pv = cl.get(f"/proyeccion_iva?per={_hoy}").text
+ok("✉ enviado" in _pv and "espera facturas" in _pv and usuarios.iva_seguimiento(_hoy)[C2]["enviado"], "proyección: tilde de enviado y comentario")
+cl.post(f"/proyeccion_iva/{C2}/seguimiento", data={"csrf": token(_pv), "accion": "enviado", "enviado": "0", "per": _hoy})
+ok(not usuarios.iva_seguimiento(_hoy)[C2]["enviado"], "proyección: se puede destildar")
 _mes_sin = (_ant.replace(day=1) - _dtm.timedelta(days=1)).strftime("%Y-%m")
 escribir(f"{D}/{C2}/{_ant.strftime('%Y-%m')}/resultado.json", {"fecha": _ant.isoformat(), "archivos": {"emitidos": {"resumen": {"Total IVA": 10.0}}}})
 ok("todavía no está cargada" in cl.get(f"/proyeccion_iva?per={_ant.strftime('%Y-%m')}").text

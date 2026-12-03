@@ -435,6 +435,38 @@ def borrar_iva_ajuste(cuit: str, id_: int) -> None:
     con.close()
 
 
+def _tabla_seg_iva(con):
+    con.execute("CREATE TABLE IF NOT EXISTS iva_seguimiento (cuit TEXT, periodo TEXT, enviado INTEGER DEFAULT 0, "
+                "enviado_por TEXT, enviado_fecha TEXT, comentario TEXT, comentario_por TEXT, comentario_fecha TEXT, "
+                "PRIMARY KEY (cuit, periodo))")
+
+
+def iva_seguimiento(periodo: str) -> dict:
+    """cuit -> {enviado, enviado_por, enviado_fecha, comentario, ...} de la Proyección de IVA del mes (Gaby 03/12/2026)."""
+    con = conectar()
+    _tabla_seg_iva(con)
+    r = {f[0]: {"enviado": bool(f[1]), "enviado_por": f[2], "enviado_fecha": f[3], "comentario": f[4] or "",
+                "comentario_por": f[5], "comentario_fecha": f[6]}
+         for f in con.execute("SELECT cuit, enviado, enviado_por, enviado_fecha, comentario, comentario_por, comentario_fecha "
+                              "FROM iva_seguimiento WHERE periodo=?", (periodo,))}
+    con.close()
+    return r
+
+
+def guardar_iva_seguimiento(cuit: str, periodo: str, usuario: str, enviado: bool | None = None, comentario: str | None = None) -> None:
+    con = conectar()
+    with con:
+        _tabla_seg_iva(con)
+        con.execute("INSERT OR IGNORE INTO iva_seguimiento (cuit, periodo) VALUES (?,?)", (cuit, periodo))
+        if enviado is not None:
+            con.execute("UPDATE iva_seguimiento SET enviado=?, enviado_por=?, enviado_fecha=? WHERE cuit=? AND periodo=?",
+                        (1 if enviado else 0, usuario if enviado else None, ahora() if enviado else None, cuit, periodo))
+        if comentario is not None:
+            con.execute("UPDATE iva_seguimiento SET comentario=?, comentario_por=?, comentario_fecha=? WHERE cuit=? AND periodo=?",
+                        (comentario[:2000], usuario, ahora(), cuit, periodo))
+    con.close()
+
+
 def iva_targets() -> dict:
     con = conectar()
     _tablas_proy_iva(con)

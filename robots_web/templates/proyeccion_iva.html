@@ -28,8 +28,10 @@
 <table class="tabla clientes"><thead><tr><th>Cliente</th><th class="num">IVA (débito − crédito)</th><th class="num">A pagar / a favor</th>
  <th class="num">Target</th><th class="num">vs target</th><th>Última corrida</th></tr></thead><tbody>
 {% for x in filas %}{% set p = x.p %}
-<tr onclick="location.href='{{ url_for('proyeccion_iva_cliente', cuit=x.cuit, per=per) }}'">
- <td><a href="{{ url_for('proyeccion_iva_cliente', cuit=x.cuit, per=per) }}">{{ x.nombre }}</a>
+<tr id="c{{ x.cuit }}" class="fila-proy" style="cursor:pointer" onclick="abrirProy('{{ x.cuit }}')">
+ <td><span class="sutil" id="fl{{ x.cuit }}">▸</span> <b>{{ x.nombre }}</b>
+  {% if x.seg.enviado %} <span class="chip-ok" title="enviado por {{ x.seg.enviado_por }} el {{ (x.seg.enviado_fecha or '')[:10]|fecha }}">✉ enviado</span>{% endif %}
+  {% if x.seg.comentario %} <span class="sutil" title="{{ x.seg.comentario }}">💬</span>{% endif %}
   {% if not p.saldo_ant_cargado %} <span title="Saldo DDJJ anterior en cero porque todavía no está cargada · {{ p.motivo }}">⚠</span>{% endif %}
   {% if p.diferencia_sct %} <span title="el saldo de la DDJJ anterior no coincide con Cuentas Tributarias" style="color:var(--rojo)">≠ CT</span>{% endif %}
   {% if p.ajustes %} <span class="sutil" title="tiene tickets / despachos cargados a mano">✎</span>{% endif %}
@@ -40,9 +42,45 @@
  <td class="num">{{ (x.target|pesos) if x.target is not none else '—' }}</td>
  <td class="num" style="color:{{ 'var(--rojo)' if x.dif is not none and x.dif > 0 else 'inherit' }}">{% if x.dif is none %}—{% elif x.dif > 0 %}+{{ x.dif|pesos }} arriba{% elif x.dif < 0 %}{{ (-x.dif)|pesos }} abajo{% else %}en el target{% endif %}</td>
  <td>{{ p.corrida|fecha if p.corrida else '—' }}</td></tr>
+<tr id="d{{ x.cuit }}" class="detalle-proy" hidden><td colspan="6">
+ <div style="display:grid;grid-template-columns:minmax(260px,2fr) minmax(220px,1fr);gap:14px;padding:6px 2px">
+  <div><b>Mensaje para el cliente</b>
+   <textarea id="m{{ x.cuit }}" rows="7" style="width:100%" readonly>{{ x.mensaje }}</textarea>
+   <button type="button" onclick="copiarProy('{{ x.cuit }}', this)">📋 Copiar mensaje</button></div>
+  <div>
+   <form method="post" action="{{ url_for('proyeccion_iva_seguimiento', cuit=x.cuit) }}">
+    <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="enviado">
+    <input type="hidden" name="per" value="{{ per }}"><input type="hidden" name="orden" value="{{ orden }}">
+    <input type="hidden" name="enviado" value="{{ '0' if x.seg.enviado else '1' }}">
+    <label style="cursor:pointer"><input type="checkbox" {{ 'checked' if x.seg.enviado }} onchange="this.form.submit()"> Enviado al cliente</label>
+    {% if x.seg.enviado %}<div class="sutil">por {{ x.seg.enviado_por }} el {{ (x.seg.enviado_fecha or '')[:16]|replace('T', ' ') }}</div>{% endif %}
+   </form>
+   <form method="post" action="{{ url_for('proyeccion_iva_seguimiento', cuit=x.cuit) }}" style="margin-top:10px">
+    <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="comentario">
+    <input type="hidden" name="per" value="{{ per }}"><input type="hidden" name="orden" value="{{ orden }}">
+    <b>Comentarios</b><textarea name="comentario" rows="3" style="width:100%" placeholder="ej. me pidió esperar las facturas de proveedores">{{ x.seg.comentario }}</textarea>
+    {% if x.seg.comentario_por %}<div class="sutil">último cambio: {{ x.seg.comentario_por }} · {{ (x.seg.comentario_fecha or '')[:16]|replace('T', ' ') }}</div>{% endif %}
+    <button class="chico">Guardar comentario</button></form>
+   <p style="margin-top:10px"><a href="{{ url_for('proyeccion_iva_cliente', cuit=x.cuit, per=per) }}">Ver el detalle de la proyección →</a><br>
+    <a href="{{ url_for('cliente', cuit=x.cuit) }}">Abrir la ficha del cliente →</a></p>
+  </div></div></td></tr>
 {% else %}<tr><td colspan="6" class="sutil">No hay datos de Mis Comprobantes de {{ mes_txt(per) }} para los responsables inscriptos.</td></tr>{% endfor %}
 </tbody></table>
 {% if sin_datos %}<details style="margin-top:14px"><summary>Responsables inscriptos sin datos de {{ mes_txt(per) }} ({{ sin_datos|length }})</summary>
  <p class="sutil">La corrida todavía no bajó Mis Comprobantes de ese mes (o falló).</p>
  <ul>{% for x in sin_datos %}<li><a href="{{ url_for('cliente', cuit=x.cuit) }}">{{ x.nombre }}</a></li>{% endfor %}</ul></details>{% endif %}
+<script>
+function abrirProy(c) {
+  const d = document.getElementById('d' + c), f = document.getElementById('fl' + c);
+  d.hidden = !d.hidden; f.textContent = d.hidden ? '▸' : '▾';
+}
+function copiarProy(c, b) {
+  const t = document.getElementById('m' + c);
+  const listo = () => { b.textContent = '✔ Copiado'; setTimeout(() => b.textContent = '📋 Copiar mensaje', 2500); };
+  if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(listo, () => { t.select(); document.execCommand('copy'); listo(); });
+  else { t.select(); document.execCommand('copy'); listo(); }
+}
+document.querySelectorAll('.detalle-proy').forEach(d => d.addEventListener('click', e => e.stopPropagation()));
+if (location.hash.startsWith('#c')) { const c = location.hash.slice(2); if (document.getElementById('d' + c)) abrirProy(c); }
+</script>
 {% endblock %}
