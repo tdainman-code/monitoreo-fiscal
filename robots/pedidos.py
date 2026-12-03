@@ -77,7 +77,15 @@ def _marca_programadas() -> dict:
         return {}
 
 
+def _no_es_hora(p: dict, ahora=None) -> bool:
+    """Pedido programado (botón de Guido2: Proyección de IVA a las 6:00) que todavía no llegó a su hora."""
+    return p.get("robot") == "proyeccion_iva_todos" and \
+        str(p.get("no_antes_de") or "") > (ahora or dt.datetime.now()).isoformat(timespec="minutes")
+
+
 def programada_vencida(ahora=None) -> dict | None:
+    if any(p["robot"] == "proyeccion_iva_todos" and not _no_es_hora(p, ahora) for _, p in pendientes()):
+        return {"id": "bandeja"}                             # pedido programado desde la web que ya llegó a su hora
     ahora = (ahora or dt.datetime.now()).isoformat(timespec="minutes")
     hechas = _marca_programadas()
     for x in PROGRAMADAS:
@@ -163,6 +171,8 @@ def _valido(p: dict) -> bool:
         ok = (isinstance(p.get("para"), list) and 0 < len(p["para"]) <= 10 and all(isinstance(x, str) and "@" in x for x in p["para"])
               and isinstance(p.get("asunto"), str) and isinstance(p.get("cuerpo"), str) and len(p["cuerpo"]) <= 20000
               and re.fullmatch(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})?", str(p.get("no_antes_de") or "")) is not None)
+    if ok and p["robot"] == "proyeccion_iva_todos":
+        ok = re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", str(p.get("no_antes_de") or "")) is not None
     if ok and p["robot"] == "escalar_borradores":
         ok = isinstance(p.get("borradores"), list)
     if ok and p["robot"] == "reset_clave":
@@ -285,7 +295,7 @@ def _iva_ddjj_automatica() -> None:
 
 
 def procesar() -> int:
-    lista = _procesar_avisos(pendientes())
+    lista = _procesar_avisos([(r, p) for r, p in pendientes() if not _no_es_hora(p)])
     try:                                                     # mails a clientes que ya llegaron a su hora (28/11/2026)
         from . import avisos
         avisos.enviar_cola(solo_programados=True)
@@ -345,6 +355,8 @@ def procesar() -> int:
                            .replace(",", "X").replace(".", ",").replace("X", "."))
                     if p.get("enviar"):
                         res += " · " + avisos.mail_vep_deuda(p["cuit"], v, p.get("por") or "?")
+                elif p["robot"] == "proyeccion_iva_todos":    # botón de Guido2 (03/12/2026), a las 6:00
+                    res = _proyeccion_iva_todos()
                 elif p["robot"] == "todo_rapida":             # Gaby 02/12/2026: botón al lado de "datos al"
                     res = correr_uno("todo", p["cuit"], None, visible=False, modo="diaria")
                 else:

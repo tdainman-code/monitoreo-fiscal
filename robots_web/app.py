@@ -1424,7 +1424,9 @@ def proyeccion_iva():
             lectura = json.load(f)
     except (OSError, ValueError):
         lectura = None
+    programada = pedidos.proyeccion_programada() if _es_guido2() else None
     return render_template("proyeccion_iva.html", per=per, meses=_meses_proy_iva(), filas=filas, sin_datos=sin_datos, lectura=lectura,
+                           es_guido2=_es_guido2(), programada=programada,
                            sin_saldo=sin_saldo, orden=orden, periodo_txt=analisis.periodo_txt,
                            total_pagar=round(sum(x["p"]["resultado"] for x in filas if x["p"]["resultado"] > 0), 2),
                            total_favor=round(sum(x["p"]["resultado"] for x in filas if x["p"]["resultado"] < 0), 2))
@@ -1461,6 +1463,33 @@ def proyeccion_iva_leer_ddjj():
         usuarios.registrar(session["usuario"], "pidió leer las DDJJ de IVA de todos", "", _ip())
         flash("Pedido enviado: el robot lee las DDJJ de IVA que faltan de todos los inscriptos (4 a la vez). Arranca en un "
               "minuto o cuando termine la corrida en curso; se ve avanzar en Más → Robots.", "ok")
+    except pedidos.ErrorPedido as e:
+        flash(str(e), "error")
+    return redirect(url_for("proyeccion_iva", per=request.form.get("per", "")))
+
+
+def _es_guido2() -> bool:
+    return str(session.get("usuario") or "").strip().lower() == "guido2"
+
+
+@app.route("/proyeccion_iva/programar", methods=["POST"])
+@requiere_login
+def proyeccion_iva_programar():
+    """Guido2 03/12/2026: botón que deja cargada la corrida de la Proyección de IVA para las 6:00 del día siguiente."""
+    _controlar_csrf()
+    if not _es_guido2():
+        abort(403)
+    try:
+        if request.form.get("accion") == "cancelar":
+            if pedidos.cancelar_proyeccion_programada():
+                usuarios.registrar(session["usuario"], "canceló la corrida programada de la Proyección de IVA", "", _ip())
+                flash("Corrida programada cancelada.", "ok")
+        else:
+            cuando = pedidos.encolar_proyeccion_6am(session["usuario"])
+            usuarios.registrar(session["usuario"], "programó la corrida de la Proyección de IVA", cuando, _ip())
+            flash(f"Listo: la corrida de la Proyección de IVA queda programada para el {cuando[8:10]}/{cuando[5:7]} a las 6:00 "
+                  "(Mis Comprobantes y DDJJ anterior de todos los inscriptos). Si a esa hora hay otra corrida, arranca apenas "
+                  "termine.", "ok")
     except pedidos.ErrorPedido as e:
         flash(str(e), "error")
     return redirect(url_for("proyeccion_iva", per=request.form.get("per", "")))

@@ -1503,6 +1503,30 @@ _s12 = datos.situacion(C12)
 ok(_s12["ddjj"] == 0 and not any(a["tipo"] == "Falta de presentación" for a in _s12["alertas"]), "prescriptas: todas marcadas, sin alerta")
 cl2.post("/ddjj_prescriptas", data={"csrf": token(_hd), "accion": "desmarcar", "sel": [f"{C12}|IVA|DDJJ|201905", f"{C12}|GANANCIAS|DDJJ|2024"]})
 ok(datos.situacion(C12)["ddjj"] == 2, "prescriptas: se pueden volver a mostrar")
+
+# botón de Guido2 (03/12/2026): programa la corrida de la Proyección de IVA para las 6:00 siguientes
+usuarios.crear("guido2", "Guido", "claveguido2x12345")
+_cg = app.test_client()
+login(_cg, "guido2", "claveguido2x12345")
+_pg = _cg.get("/proyeccion_iva").text
+ok("Programar corrida de la proyección" in _pg, "Guido2 ve el botón de programar la proyección a las 6:00")
+ok("Programar corrida de la proyección" not in cl.get("/proyeccion_iva").text, "los demás no ven el botón de Guido2")
+ok(cl.post("/proyeccion_iva/programar", data={"csrf": token(cl.get("/proyeccion_iva").text)}).status_code == 403,
+   "solo Guido2 puede programarla")
+_rg = _cg.post("/proyeccion_iva/programar", data={"csrf": token(_pg), "accion": "programar"}, follow_redirects=True).text
+_pp = [json.load(open(os.path.join(rp.PEDIDOS, n))) for n in os.listdir(rp.PEDIDOS) if n.endswith(".json")]
+_pp = [x for x in _pp if x["robot"] == "proyeccion_iva_todos"]
+ok(len(_pp) == 1 and _pp[0]["no_antes_de"].endswith("T06:00") and "a las 6:00" in _rg and "programada para el" in _rg,
+   "Guido2 programa la corrida: pedido con hora 6:00 y aviso en pantalla")
+_llp = []
+_orig_proy = rp._proyeccion_iva_todos
+rp._proyeccion_iva_todos = lambda: _llp.append(1) or "OK simulado"
+rp.procesar()
+ok(not _llp and any(json.load(open(os.path.join(rp.PEDIDOS, n)))["robot"] == "proyeccion_iva_todos"
+                    for n in os.listdir(rp.PEDIDOS) if n.endswith(".json")), "antes de las 6:00 el robot no la toma")
+_rg = _cg.post("/proyeccion_iva/programar", data={"csrf": token(_rg), "accion": "cancelar"}, follow_redirects=True).text
+ok("cancelada" in _rg and "Programar corrida de la proyección" in _rg, "Guido2 puede cancelarla")
+rp._proyeccion_iva_todos = _orig_proy
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)

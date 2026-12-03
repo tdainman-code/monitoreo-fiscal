@@ -154,6 +154,49 @@ def encolar_iva_ddjj_todos(por: str) -> str:
                       "cuit": "00000000000", "robot": "iva_ddjj_todos"})
 
 
+def proxima_6(ahora=None) -> dt.datetime:
+    ahora = ahora or dt.datetime.now()
+    seis = ahora.replace(hour=6, minute=0, second=0, microsecond=0)
+    return seis if seis > ahora else seis + dt.timedelta(days=1)
+
+
+def proyeccion_programada() -> dict | None:
+    """La corrida de la Proyección de IVA ya programada (pedido en la bandeja con hora de arranque), si hay."""
+    return next((p for p in pendientes() if p.get("robot") == "proyeccion_iva_todos"), None)
+
+
+def encolar_proyeccion_6am(por: str, ahora=None) -> str:
+    """Guido2 03/12/2026: un botón que deja programada la corrida de la Proyección de IVA para las 6:00 siguientes."""
+    if not listo():
+        raise ErrorPedido("Los pedidos todavía no están habilitados en el servidor")
+    if proyeccion_programada():
+        raise ErrorPedido("Ya está programada")
+    cuando = proxima_6(ahora)
+    _escribir({"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": por,
+               "cuit": "00000000000", "robot": "proyeccion_iva_todos",
+               "no_antes_de": cuando.isoformat(timespec="minutes")})
+    return cuando.isoformat(timespec="minutes")
+
+
+def cancelar_proyeccion_programada() -> bool:
+    try:
+        nombres = sorted(os.listdir(PEDIDOS))
+    except OSError:
+        return False
+    for n in nombres:
+        if not n.endswith(".json"):
+            continue
+        ruta = os.path.join(PEDIDOS, n)
+        try:
+            with open(ruta, encoding="utf-8") as f:
+                if json.load(f).get("robot") == "proyeccion_iva_todos":
+                    os.remove(ruta)
+                    return True
+        except (OSError, ValueError):
+            pass
+    return False
+
+
 def encolar_reset_clave(mail: str, link: str) -> str:
     """Link para poner clave nueva (1/12/2026, solo administradores): lo manda el robot por mail."""
     if not listo():
