@@ -1510,9 +1510,13 @@ _cg = app.test_client()
 login(_cg, "guido2", "claveguido2x12345")
 _pg = _cg.get("/proyeccion_iva").text
 ok("Programar corrida de la proyección" in _pg, "Guido2 ve el botón de programar la proyección a las 6:00")
-ok("Programar corrida de la proyección" not in cl.get("/proyeccion_iva").text, "los demás no ven el botón de Guido2")
-ok(cl.post("/proyeccion_iva/programar", data={"csrf": token(cl.get("/proyeccion_iva").text)}).status_code == 403,
-   "solo Guido2 puede programarla")
+ok("Programar corrida de la proyección" in cl2.get("/proyeccion_iva").text, "los administradores también ven el botón")
+_cb = app.test_client()
+login(_cb, "ana", "claveana12345")
+_pb = _cb.get("/proyeccion_iva")
+ok("Programar corrida de la proyección" not in _pb.text, "los que no son administradores no ven el botón")
+ok(_pb.status_code != 200 or _cb.post("/proyeccion_iva/programar", data={"csrf": token(_pb.text)}).status_code == 403,
+   "solo Guido2 y los administradores pueden programarla")
 _rg = _cg.post("/proyeccion_iva/programar", data={"csrf": token(_pg), "accion": "programar"}, follow_redirects=True).text
 _pp = [json.load(open(os.path.join(rp.PEDIDOS, n))) for n in os.listdir(rp.PEDIDOS) if n.endswith(".json")]
 _pp = [x for x in _pp if x["robot"] == "proyeccion_iva_todos"]

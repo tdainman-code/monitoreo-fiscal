@@ -1469,7 +1469,8 @@ def proyeccion_iva_leer_ddjj():
 
 
 def _es_guido2() -> bool:
-    return str(session.get("usuario") or "").strip().lower() == "guido2"
+    """Botón de programar la Proyección de IVA a las 6:00: Guido2 y todos los administradores (03/12/2026)."""
+    return str(session.get("usuario") or "").strip().lower() == "guido2" or session.get("rol") == "admin"
 
 
 @app.route("/proyeccion_iva/programar", methods=["POST"])
