@@ -431,7 +431,13 @@ def pendientes(cuits: list[str], hoy=None) -> list[str]:
 
 def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, **_):
     estado: dict = {}
-    r = arca.ejecutar(usuario, clave, [("iva_ddjj", paso(cuit, estado))], os.path.join(DATOS, cuit, "capturas"), visible)
+    try:
+        r = arca.ejecutar(usuario, clave, [("iva_ddjj", paso(cuit, estado))], os.path.join(DATOS, cuit, "capturas"), visible)
+    except Exception as e:
+        # 03/12/2026: si falla el ingreso a ARCA (clave, sesión cortada, página) también queda anotado por qué; antes
+        # esos clientes figuraban como "el robot todavía no intentó"
+        _estado(cuit, estado="error", error=f"ingreso a ARCA: {type(e).__name__}: {str(e).splitlines()[0][:200] if str(e) else ''}")
+        raise
     errores = (r or {}).get("_errores") if isinstance(r, dict) else {}
     if errores:
         _estado(cuit, estado="error", error=str(list(errores.values())[0])[:300])
