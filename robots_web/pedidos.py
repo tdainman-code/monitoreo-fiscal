@@ -165,7 +165,7 @@ def proyeccion_programada() -> dict | None:
     return next((p for p in pendientes() if p.get("robot") == "proyeccion_iva_todos"), None)
 
 
-def encolar_proyeccion_6am(por: str, ahora=None) -> str:
+def encolar_proyeccion_6am(por: str, ahora=None, periodo: str = "") -> str:
     """Guido2 03/12/2026: un botón que deja programada la corrida de la Proyección de IVA para las 6:00 siguientes."""
     if not listo():
         raise ErrorPedido("Los pedidos todavía no están habilitados en el servidor")
@@ -174,7 +174,7 @@ def encolar_proyeccion_6am(por: str, ahora=None) -> str:
     cuando = proxima_6(ahora)
     _escribir({"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": por,
                "cuit": "00000000000", "robot": "proyeccion_iva_todos",
-               "no_antes_de": cuando.isoformat(timespec="minutes")})
+               "no_antes_de": cuando.isoformat(timespec="minutes"), "periodo": periodo})
     return cuando.isoformat(timespec="minutes")
 
 

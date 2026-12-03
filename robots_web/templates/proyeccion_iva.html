@@ -16,9 +16,10 @@
  <button class="gris" title="no espera a la corrida diaria">↻ Leer ahora las DDJJ de IVA que faltan</button></form>{% endif %}
 {% if es_guido2 %}<form method="post" action="{{ url_for('proyeccion_iva_programar') }}" style="margin:6px 0">
  <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="per" value="{{ per }}">
- {% if programada %}{% set c = programada.no_antes_de %}<span class="chip-ok">✓ Corrida de la proyección programada para el {{ c[8:10] }}/{{ c[5:7] }} a las {{ c[11:16] }}</span>
+ {% if programada %}{% set c = programada.no_antes_de %}<span class="chip-ok">✓ Corrida de la proyección {% if programada.periodo %}de {{ mes_txt(programada.periodo) }}{% else %}del mes en curso y el anterior{% endif %} programada para el {{ c[8:10] }}/{{ c[5:7] }} a las {{ c[11:16] }}</span>
  <button class="gris" name="accion" value="cancelar">Cancelar</button>
- {% else %}<button name="accion" value="programar" title="Mis Comprobantes y DDJJ anterior de todos los inscriptos">🕕 Programar corrida de la proyección para mañana a las 6:00</button>{% endif %}
+ {% else %}<label>Mes <select name="mes"><option value="">Mes en curso y anterior</option>{% for m in meses %}<option value="{{ m }}">{{ mes_txt(m) }}</option>{% endfor %}</select></label>
+ <button name="accion" value="programar" title="Mis Comprobantes y DDJJ anterior de todos los inscriptos">🕕 Programar corrida de la proyección para mañana a las 6:00</button>{% endif %}
 </form>{% endif %}
 {% if lectura %}<p class="sutil">Última lectura de DDJJ de IVA ({{ lectura.por or 'pedido' }}): {{ (lectura.fin or '')[:16]|replace('T', ' ') }} ·
  leídas {{ lectura.leidas }} de {{ lectura.pendientes_antes }} que faltaban{% if lectura.sin_leer %} · <b>sin leer {{ lectura.sin_leer }}</b>:

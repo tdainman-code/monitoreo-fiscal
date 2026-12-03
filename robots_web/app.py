@@ -1468,6 +1468,10 @@ def proyeccion_iva_leer_ddjj():
     return redirect(url_for("proyeccion_iva", per=request.form.get("per", "")))
 
 
+_MESES_TXT = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+              "noviembre", "diciembre"]
+
+
 def _es_guido2() -> bool:
     """Botón de programar la Proyección de IVA a las 6:00: Guido2 y todos los administradores (03/12/2026)."""
     return str(session.get("usuario") or "").strip().lower() == "guido2" or session.get("rol") == "admin"
@@ -1486,11 +1490,15 @@ def proyeccion_iva_programar():
                 usuarios.registrar(session["usuario"], "canceló la corrida programada de la Proyección de IVA", "", _ip())
                 flash("Corrida programada cancelada.", "ok")
         else:
-            cuando = pedidos.encolar_proyeccion_6am(session["usuario"])
-            usuarios.registrar(session["usuario"], "programó la corrida de la Proyección de IVA", cuando, _ip())
-            flash(f"Listo: la corrida de la Proyección de IVA queda programada para el {cuando[8:10]}/{cuando[5:7]} a las 6:00 "
-                  "(Mis Comprobantes y DDJJ anterior de todos los inscriptos). Si a esa hora hay otra corrida, arranca apenas "
-                  "termine.", "ok")
+            mes = request.form.get("mes", "")                # 03/12/2026: elige el mes ("" = los dos, como siempre)
+            if mes and mes not in _meses_proy_iva():
+                raise pedidos.ErrorPedido("Mes no válido: solo el mes en curso o el anterior")
+            cuando = pedidos.encolar_proyeccion_6am(session["usuario"], periodo=mes)
+            usuarios.registrar(session["usuario"], "programó la corrida de la Proyección de IVA", f"{cuando} {mes}", _ip())
+            que = f"de {_MESES_TXT[int(mes[5:]) - 1]} {mes[:4]}" if mes else "del mes en curso y el anterior"
+            flash(f"Listo: la corrida de la Proyección de IVA {que} queda programada para el {cuando[8:10]}/{cuando[5:7]} a las "
+                  "6:00 (Mis Comprobantes y DDJJ anterior de todos los inscriptos). Si a esa hora hay otra corrida, arranca "
+                  "apenas termine.", "ok")
     except pedidos.ErrorPedido as e:
         flash(str(e), "error")
     return redirect(url_for("proyeccion_iva", per=request.form.get("per", "")))

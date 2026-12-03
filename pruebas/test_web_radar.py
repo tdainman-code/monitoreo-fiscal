@@ -1530,6 +1530,19 @@ ok(not _llp and any(json.load(open(os.path.join(rp.PEDIDOS, n)))["robot"] == "pr
                     for n in os.listdir(rp.PEDIDOS) if n.endswith(".json")), "antes de las 6:00 el robot no la toma")
 _rg = _cg.post("/proyeccion_iva/programar", data={"csrf": token(_rg), "accion": "cancelar"}, follow_redirects=True).text
 ok("cancelada" in _rg and "Programar corrida de la proyección" in _rg, "Guido2 puede cancelarla")
+_mes = re.findall(r'<select name="mes">.*?</select>', _rg, re.S)
+_ops = re.findall(r'<option value="(\d{4}-\d{2})"', _mes[0]) if _mes else []
+ok(len(_ops) == 2, "el que programa puede elegir el mes (en curso o anterior)")
+_rg = _cg.post("/proyeccion_iva/programar", data={"csrf": token(_rg), "accion": "programar", "mes": _ops[-1]},
+               follow_redirects=True).text
+_pp = [json.load(open(os.path.join(rp.PEDIDOS, n))) for n in os.listdir(rp.PEDIDOS) if n.endswith(".json")]
+ok(any(x["robot"] == "proyeccion_iva_todos" and x.get("periodo") == _ops[-1] for x in _pp) and "programada para el" in _rg
+   and rp._valido(next(x for x in _pp if x["robot"] == "proyeccion_iva_todos")), "la corrida programada guarda el mes elegido")
+_cg.post("/proyeccion_iva/programar", data={"csrf": token(_rg), "accion": "cancelar"})
+_rg = _cg.get("/proyeccion_iva").text
+_cg.post("/proyeccion_iva/programar", data={"csrf": token(_rg), "accion": "programar", "mes": "2020-01"})
+ok(not any(json.load(open(os.path.join(rp.PEDIDOS, n)))["robot"] == "proyeccion_iva_todos"
+           for n in os.listdir(rp.PEDIDOS) if n.endswith(".json")), "no deja programar un mes que no se proyecta")
 rp._proyeccion_iva_todos = _orig_proy
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)

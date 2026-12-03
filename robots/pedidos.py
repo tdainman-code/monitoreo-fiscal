@@ -111,14 +111,16 @@ def _correr_programada(x: dict) -> None:
         _anotar(p, "error", f"{type(e).__name__}: {e}")
 
 
-def _proyeccion_iva_todos() -> str:
+def _proyeccion_iva_todos(periodo: str = "") -> str:
     """Mis Comprobantes del mes en curso (y del anterior si hace falta) + DDJJ de IVA anterior de todos los inscriptos;
     después una pasada de lectura de DDJJ para los que quedaron sin leer."""
     from . import robot_iva_ddjj
     from .correr import main as _main
-    _main(["todo", "--todos", "--modo", "proyeccion", "--trabajadores", "4", "--horas", "6"])
+    _main(["todo", "--todos", "--modo", "proyeccion", "--trabajadores", "4", "--horas", "6"]
+          + (["--periodo", periodo] if periodo else []))
     res = robot_iva_ddjj.leer_todos(4, "programada")
-    return ("OK " if res.startswith("OK") else "") + "Proyección de IVA: comprobantes actualizados de los inscriptos; " \
+    mes = f" de {periodo[5:]}/{periodo[:4]}" if periodo else ""
+    return ("OK " if res.startswith("OK") else "") + f"Proyección de IVA{mes}: comprobantes actualizados de los inscriptos; " \
         + res.removeprefix("OK ")
 
 
@@ -172,7 +174,8 @@ def _valido(p: dict) -> bool:
               and isinstance(p.get("asunto"), str) and isinstance(p.get("cuerpo"), str) and len(p["cuerpo"]) <= 20000
               and re.fullmatch(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})?", str(p.get("no_antes_de") or "")) is not None)
     if ok and p["robot"] == "proyeccion_iva_todos":
-        ok = re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", str(p.get("no_antes_de") or "")) is not None
+        ok = (re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", str(p.get("no_antes_de") or "")) is not None
+              and re.fullmatch(r"(\d{4}-(0[1-9]|1[0-2]))?", str(p.get("periodo") or "")) is not None)
     if ok and p["robot"] == "escalar_borradores":
         ok = isinstance(p.get("borradores"), list)
     if ok and p["robot"] == "reset_clave":
@@ -356,7 +359,7 @@ def procesar() -> int:
                     if p.get("enviar"):
                         res += " · " + avisos.mail_vep_deuda(p["cuit"], v, p.get("por") or "?")
                 elif p["robot"] == "proyeccion_iva_todos":    # botón de Guido2 (03/12/2026), a las 6:00
-                    res = _proyeccion_iva_todos()
+                    res = _proyeccion_iva_todos(p.get("periodo") or "")
                 elif p["robot"] == "todo_rapida":             # Gaby 02/12/2026: botón al lado de "datos al"
                     res = correr_uno("todo", p["cuit"], None, visible=False, modo="diaria")
                 else:

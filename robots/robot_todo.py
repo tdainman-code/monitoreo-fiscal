@@ -97,6 +97,8 @@ def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses
         ant = (hoy.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
         if hoy.day <= 20 and not os.path.exists(os.path.join(DATOS, cuit, "libro_iva", f"{ant}.json")):
             en_curso.append(ant)
+        if modo == "proyeccion" and periodo:                 # 03/12/2026: el que programa la corrida elige el mes
+            en_curso = [periodo]
         pasos = [p for p in pasos if p[0] != "mis_comprobantes"] + [
             ("mis_comprobantes", robot_mis_comprobantes.paso_periodos(cuit, en_curso, est["mc"], forzar=True))]
     # 03/12/2026 (Gaby): modo "proyeccion" = solo lo que arma la Proyección de IVA (Mis Comprobantes + DDJJ anterior)
