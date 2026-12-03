@@ -601,6 +601,27 @@ def cartera(vista):
                            pct=analisis.pct, periodo_txt=analisis.periodo_txt, reglas=analisis.REGLAS)
 
 
+def _motivo_publico(m: str) -> str:
+    """Motivo sin nombres ni CUIT (para el estado público): tipo de error + frase conocida."""
+    for rx, txt in ((r"todav[ií]a no intent", "el robot todavía no intentó"), (r"no estaba presentada", "DDJJ no presentada todavía"),
+                    (r"sin clave", "sin clave de ARCA cargada"), (r"Clave inv", "clave de ARCA inválida"),
+                    (r"Requiere intervenci", "clave de ARCA: requiere intervención"),
+                    (r"Portal IVA no aparece", "Portal IVA no aparece en Mis servicios (delegación o página)"),
+                    (r"no apareci[oó] la lista|no se lleg[oó] a la lista", "no apareció la lista de DDJJ presentadas"),
+                    (r"no apareci[oó] la declaraci", "tocó el botón y no apareció la DDJJ"),
+                    (r"no se reconocieron", "se abrió la DDJJ pero no se reconocieron los renglones"),
+                    (r"no tiene bot[oó]n", "fila sin botón 'Descargar formulario' ni 'Ver'"),
+                    (r"lista .* vac[ií]a|sin DDJJ", "lista de DDJJ presentadas vacía"),
+                    (r"SinRepresentado|no (est[aá]|figura) entre", "la clave no representa a la empresa"),
+                    (r"CuitEquivocado|es de .* y no de", "la pantalla es de otro CUIT"),
+                    (r"ClaveInvalida", "clave de ARCA inválida"), (r"Timeout", "Timeout de ARCA"),
+                    (r"SesionPerdida", "se perdió la sesión de ARCA")):
+        if re.search(rx, m, re.I):
+            return txt
+    t = re.match(r"[^:]*?(\b[A-Z][A-Za-z]+(Error|Exception|Robot|Perdida|Invalida))", m)
+    return f"otro error ({t[1]})" if t else "otro motivo"
+
+
 def _resumen_iva_ddjj(per: str | None = None) -> dict:
     """Cuántos inscriptos tienen leída la DDJJ que arma el saldo anterior de la Proyección de IVA (solo cantidades)."""
     import glob as _g
@@ -608,17 +629,33 @@ def _resumen_iva_ddjj(per: str | None = None) -> dict:
     a, m_ = int(per[:4]), int(per[5:7])
     ant = f"{a - (m_ == 1)}-{(m_ - 2) % 12 + 1:02d}"
     ri = con = 0
+    faltan: dict = {}
     for c in datos.lista_clientes(None):
         if ((usuarios.datos_cliente(c["cuit"]) or {}).get("condicion_iva") or "") != "Responsable inscripto":
             continue
         ri += 1
-        con += os.path.exists(os.path.join(datos.DATOS, c["cuit"], "iva_ddjj", f"{ant}.json"))
+        if os.path.exists(os.path.join(datos.DATOS, c["cuit"], "iva_ddjj", f"{ant}.json")):
+            con += 1
+            continue
+        # 03/12/2026: por qué falta cada una (solo se publican cantidades por motivo)
+        arca = next((a for a in c.get("accesos") or [] if a.get("organismo") == "ARCA"), {})
+        if not arca:
+            m = "sin clave de ARCA cargada"
+        elif arca.get("estado") in ("Clave inválida", "Requiere intervención"):
+            m = f"clave de ARCA: {arca.get('estado')} (no entra a ninguna corrida)"
+        else:
+            m = "robot: " + analisis.motivo_iva_ddjj(c["cuit"])
+        m = _motivo_publico(m)
+        faltan[m] = faltan.get(m, 0) + 1
     try:
         with open(os.path.join(datos.DATOS, "_iva_ddjj_lectura.json"), encoding="utf-8") as f:
             lec = json.load(f)
     except (OSError, ValueError):
         lec = {}
+    cur = datos.corrida_en_curso() or {}
     return {"proyeccion": per, "ddjj": ant, "inscriptos": ri, "con_ddjj_leida": con, "sin_ddjj_leida": ri - con,
+            "por_que_faltan": dict(sorted(faltan.items(), key=lambda x: -x[1])),
+            "corrida_en_curso": {k: cur.get(k) for k in ("nombre", "inicio", "i", "total")} if cur else None,
             "ultima_lectura": {k: lec.get(k) for k in ("inicio", "fin", "pendientes_antes", "leidas", "sin_leer")},
             "motivos": lec.get("motivos") or {}}
 
@@ -628,7 +665,10 @@ def estado_iva_ddjj_publico():
     """03/12/2026: solo cantidades (sin nombres ni CUIT), para controlar de afuera que se leyeron las DDJJ de IVA."""
     from flask import jsonify
     r = _resumen_iva_ddjj()
-    r["motivos"] = {re.sub(r"\d", "#", k)[:100]: v for k, v in list(r["motivos"].items())[:8]}
+    mot: dict = {}
+    for k, v in r["motivos"].items():
+        mot[_motivo_publico(k)] = mot.get(_motivo_publico(k), 0) + v
+    r["motivos"] = mot
     return jsonify(r)
 
 
