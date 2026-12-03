@@ -59,6 +59,59 @@ ROBOTS_PERMITIDOS["iva_ddjj_todos"] = "DDJJ de IVA de todos los inscriptos (sald
 ROBOTS_PERMITIDOS["reset_clave"] = "Link para cambiar la clave (administradores)"
 ROBOTS_PERMITIDOS["vep_iva90"] = "VEP del IVA a 90 días (automático, 10 días antes del vencimiento)"
 MAX_ESTADO = 50
+ROBOTS_PERMITIDOS["proyeccion_iva_todos"] = "Proyección de IVA: Mis Comprobantes y DDJJ anterior de todos los inscriptos"
+# Corridas programadas desde el repo (una sola vez cada una): arrancan a su hora, o apenas se libere el candado si a
+# esa hora hay otra corrida (el cruce histórico les deja el lugar). Se dan por hechas con una marca en PUBLICO.
+PROGRAMADAS = [
+    # Gaby 03/12/2026: "agendá una corrida mañana a las 5 de las proyecciones de IVA"
+    {"id": "proy-iva-20261204-0500", "desde": "2026-12-04T05:00", "hasta": "2026-12-04T14:00",
+     "robot": "proyeccion_iva_todos", "por": "programada (Gaby)"},
+]
+
+
+def _marca_programadas() -> dict:
+    try:
+        with open(os.path.join(PUBLICO, "programadas_hechas.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def programada_vencida(ahora=None) -> dict | None:
+    ahora = (ahora or dt.datetime.now()).isoformat(timespec="minutes")
+    hechas = _marca_programadas()
+    for x in PROGRAMADAS:
+        if x["id"] not in hechas and x["desde"] <= ahora <= x["hasta"]:
+            return x
+    return None
+
+
+def _correr_programada(x: dict) -> None:
+    hechas = _marca_programadas()
+    hechas[x["id"]] = dt.datetime.now().isoformat(timespec="seconds")
+    os.makedirs(PUBLICO, exist_ok=True)
+    with open(os.path.join(PUBLICO, "programadas_hechas.json"), "w", encoding="utf-8") as f:
+        json.dump(hechas, f, ensure_ascii=False, indent=1)
+    p = {"id": dt.datetime.now().strftime("%Y%m%d%H%M%S") + "0b",
+         "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": x.get("por") or "programada",
+         "cuit": "00000000000", "robot": x["robot"]}
+    _anotar(p, "corriendo")
+    try:
+        res = _proyeccion_iva_todos() if x["robot"] == "proyeccion_iva_todos" else "robot programado desconocido"
+        _anotar(p, "terminado" if res.startswith("OK") else "con problemas", res)
+    except Exception as e:
+        _anotar(p, "error", f"{type(e).__name__}: {e}")
+
+
+def _proyeccion_iva_todos() -> str:
+    """Mis Comprobantes del mes en curso (y del anterior si hace falta) + DDJJ de IVA anterior de todos los inscriptos;
+    después una pasada de lectura de DDJJ para los que quedaron sin leer."""
+    from . import robot_iva_ddjj
+    from .correr import main as _main
+    _main(["todo", "--todos", "--modo", "proyeccion", "--trabajadores", "4", "--horas", "6"])
+    res = robot_iva_ddjj.leer_todos(4, "programada")
+    return ("OK " if res.startswith("OK") else "") + "Proyección de IVA: comprobantes actualizados de los inscriptos; " \
+        + res.removeprefix("OK ")
 
 
 def _estado_leer() -> list[dict]:
@@ -243,7 +296,16 @@ def procesar() -> int:
             with open(CANDADO, "a") as candado:
                 fcntl.flock(candado, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 _limpiar_cortados()
-                _iva_ddjj_automatica()
+                prog = programada_vencida()
+                if prog:
+                    _correr_programada(prog)
+                    try:
+                        from .correr import _publicar
+                        _publicar()
+                    except Exception:
+                        pass
+                else:
+                    _iva_ddjj_automatica()
         except (BlockingIOError, OSError):
             pass
         return 0

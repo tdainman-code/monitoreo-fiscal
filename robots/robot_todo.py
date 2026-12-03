@@ -90,7 +90,7 @@ def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses
     elif historico:
         # Deuda fiscal al cierre (Gaby, 26/11/2026): todos los planes de pago, también caducos y cancelados (tanda nocturna).
         pasos.append(("planes_todos", robot_planes_todos.paso(cuit, est["ptodos"])))
-    if modo == "diaria":
+    if modo in ("diaria", "proyeccion"):
         # 25/11/2026 (Tomás): la diaria también mira Mis Comprobantes del mes en curso (y del anterior mientras su DJ de
         # IVA no está presentada, hasta el día 20) para ver cómo viene el IVA. Se vuelve a bajar todos los días.
         en_curso = [hoy.strftime("%Y-%m")]
@@ -99,15 +99,17 @@ def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses
             en_curso.append(ant)
         pasos = [p for p in pasos if p[0] != "mis_comprobantes"] + [
             ("mis_comprobantes", robot_mis_comprobantes.paso_periodos(cuit, en_curso, est["mc"], forzar=True))]
-    elegir = {"diaria": {"cuentas_tributarias", "dfe", "mis_comprobantes"}, "planes": {"mis_facilidades", "ccma"}}.get(modo)
-    if modo == "diaria" and robot_iva_ddjj.falta_leer(cuit, hoy):
+    # 03/12/2026 (Gaby): modo "proyeccion" = solo lo que arma la Proyección de IVA (Mis Comprobantes + DDJJ anterior)
+    elegir = {"diaria": {"cuentas_tributarias", "dfe", "mis_comprobantes"}, "planes": {"mis_facilidades", "ccma"},
+              "proyeccion": {"mis_comprobantes"}}.get(modo)
+    if modo in ("diaria", "proyeccion") and robot_iva_ddjj.falta_leer(cuit, hoy):
         # Gaby 02/12/2026 (Proyección de IVA): la diaria entra al Portal IVA solo hasta leer la DDJJ del mes anterior
         elegir = elegir | {"iva_ddjj"}
-    if modo != "diaria" and not robot_iva_ddjj.es_inscripto(cuit):
+    if modo not in ("diaria", "proyeccion") and not robot_iva_ddjj.es_inscripto(cuit):
         pasos = [p for p in pasos if p[0] != "iva_ddjj"]            # monotributo / exento: no tiene DDJJ de IVA
     if elegir:
         pasos = [p for p in pasos if p[0] in elegir]
-        if modo in ("diaria", "planes"):
+        if modo in ("diaria", "planes", "proyeccion"):
             arba = None                              # ventanillas y DJ de ARBA: solo en la semanal
             agip = None                              # AGIP: solo en la semanal
     r = arca.ejecutar(usuario, clave, pasos, os.path.join(DATOS, cuit, "capturas"), visible,

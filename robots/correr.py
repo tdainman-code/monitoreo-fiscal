@@ -147,6 +147,14 @@ def urgentes_primero(cuits: list[str]) -> list[str]:
 FRENO_ERRORES_SEGUIDOS = 4      # errores de portal seguidos (no claves inválidas): ARCA está rechazando, se frena la noche
 
 
+def _programada_por_empezar() -> bool:
+    try:
+        from .pedidos import programada_vencida
+        return programada_vencida() is not None
+    except Exception:
+        return False
+
+
 def hora_limite(hhmm: str, ahora: dt.datetime | None = None) -> dt.datetime:
     """Próxima vez que el reloj marca HH:MM a partir de ahora (24/11/2026): una corrida de las 20 h con --hasta 06:00
     corta a las 6 del día siguiente, y una que arrancó a las 4 (porque esperó a otra) corta a las 6 de ese mismo día."""
@@ -468,7 +476,7 @@ def main(argv=None):
     ap.add_argument("--grupos", type=int, default=5, help="en cuántos días se reparten los clientes (5 = lunes a viernes)")
     ap.add_argument("--trabajadores", type=int, default=1,
                     help="clientes en paralelo (navegadores a la vez); se limita solo según la memoria del servidor")
-    ap.add_argument("--modo", choices=["diaria", "planes", "semanal", "completo"], default="completo",
+    ap.add_argument("--modo", choices=["diaria", "planes", "semanal", "completo", "proyeccion"], default="completo",
                     help="todo: diaria (deuda + e-ventanilla), planes (Mis Facilidades), semanal/completo (todo)")
     a = ap.parse_args(argv)
     if a.robot == "mis_comprobantes" and not a.periodo and not a.meses:
@@ -501,6 +509,10 @@ def main(argv=None):
         # Gaby 02/12/2026: leer ya las DDJJ de IVA que faltan para la Proyección de IVA del mes anterior
         cuits = robot_iva_ddjj.pendientes(cuits)
         print(f"DDJJ de IVA: {len(cuits)} inscripto(s) sin la DDJJ que arma el saldo del mes anterior")
+    if a.todos and a.robot == "todo" and a.modo == "proyeccion":
+        # 03/12/2026 (Gaby): corrida de la Proyección de IVA: solo responsables inscriptos
+        cuits = [c for c in cuits if robot_iva_ddjj.es_inscripto(c)]
+        print(f"Proyección de IVA: {len(cuits)} responsable(s) inscripto(s)")
     if a.urgentes_primero:
         cuits = urgentes_primero(cuits)
     if a.todos and a.solo_fallidos:
@@ -673,6 +685,9 @@ def _recorrer(a, cuits, partes, inicio, seguidos):
             pend = cuits[i - 1:]
             print(f"TIEMPO CUMPLIDO ({a.horas} h): quedan {len(pend)} clientes pendientes por tiempo: {' '.join(pend)}")
             registrar({"robot": a.robot, "modo": a.modo, "estado": "Pendientes por tiempo", "cuits": pend})
+            break
+        if a.robot == "cruce_historico" and _programada_por_empezar():
+            print("Hay una corrida programada por empezar: el cruce histórico le deja el lugar (sigue otra noche)")
             break
         print(f"[{i}/{len(cuits)}] {cuit} ... ", end="", flush=True)
         if a.todos:
