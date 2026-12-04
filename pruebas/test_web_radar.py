@@ -1688,6 +1688,13 @@ if _CPF:
     rp.procesar()
     _rvc.correr = _orig_vc
     ok((_CPF, ["autonomo"], _per) in _vv, "el robot genera el VEP solo de ese período")
+
+# Proyección de IVA: buscador por nombre o CUIT, como en Alertas (04/12/2026)
+_pb = cl2.get("/proyeccion_iva").text
+ok('id="b-buscar"' in _pb and 'class="fila-proy"' in _pb and "data-buscar=" in _pb, "proyección de IVA: buscador por nombre o CUIT")
+if os.environ.get("VOLCAR_HTML"):
+    os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
+    open(os.path.join(os.environ["VOLCAR_HTML"], "proy.html"), "w", encoding="utf-8").write(_pb)
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)

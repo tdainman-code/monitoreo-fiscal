@@ -32,10 +32,14 @@
  <div class="kpi"><span class="sutil">Clientes con datos</span><b>{{ filas|length }}</b></div>
  <div class="kpi amarillo"><span class="sutil">Sin datos del mes</span><b>{{ sin_datos|length }}</b></div>
 </div>
+<div class="buscar-grande predictor" id="b-caja"><input id="b-buscar" type="search" placeholder="🔍  Escribí el nombre o CUIT del cliente: filtra mientras escribís (Enter abre el primero)" autocomplete="off">
+  <div class="sugerencias" id="b-sug" hidden></div></div>
+<p class="sutil" id="b-vacio" hidden>Ningún cliente de la proyección coincide con lo que escribiste.</p>
 <table class="tabla clientes"><thead><tr><th>Cliente</th><th class="num">IVA (débito − crédito)</th><th class="num">A pagar / a favor</th>
  <th class="num">Target</th><th class="num">vs target</th><th>Última corrida</th><th></th></tr></thead><tbody>
 {% for x in filas %}{% set p = x.p %}
-<tr id="c{{ x.cuit }}" class="fila-proy" style="cursor:pointer" onclick="abrirProy('{{ x.cuit }}')">
+<tr id="c{{ x.cuit }}" class="fila-proy" style="cursor:pointer" onclick="abrirProy('{{ x.cuit }}')"
+    data-buscar="{{ x.nombre }} {{ x.cuit }}" data-nombre="{{ x.nombre }}" data-cuit="{{ cuit_fmt(x.cuit) }}" data-c="{{ x.cuit }}">
  <td><span class="sutil" id="fl{{ x.cuit }}">▸</span> <b>{{ x.nombre }}</b>
   {% if x.seg.enviado %} <span class="chip-ok" title="enviado por {{ x.seg.enviado_por }} el {{ (x.seg.enviado_fecha or '')[:10]|fecha }}">✉ enviado</span>{% endif %}
   {% if x.seg.comentario %} <span class="sutil" title="{{ x.seg.comentario }}">💬</span>{% endif %}
@@ -79,7 +83,7 @@
 </tbody></table>
 {% if sin_datos %}<details style="margin-top:14px"><summary>Responsables inscriptos sin datos de {{ mes_txt(per) }} ({{ sin_datos|length }})</summary>
  <p class="sutil">La corrida todavía no bajó Mis Comprobantes de ese mes (o falló).</p>
- <ul>{% for x in sin_datos %}<li><a href="{{ url_for('cliente', cuit=x.cuit) }}">{{ x.nombre }}</a>
+ <ul>{% for x in sin_datos %}<li class="sin-datos-proy" data-buscar="{{ x.nombre }} {{ x.cuit }}"><a href="{{ url_for('cliente', cuit=x.cuit) }}">{{ x.nombre }}</a>
   {% if x.cuit in en_cola %}<span class="sutil">⏳ en cola</span>{% else %}<form method="post" action="{{ url_for('proyeccion_iva_correr', cuit=x.cuit) }}" style="display:inline;margin:0">
   <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="per" value="{{ per }}"><button class="gris">↻ Correr</button></form>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
 <script>
@@ -94,6 +98,34 @@ function copiarProy(c, b) {
   else { t.select(); document.execCommand('copy'); listo(); }
 }
 document.querySelectorAll('.detalle-proy').forEach(d => d.addEventListener('click', e => e.stopPropagation()));
+(() => {  // buscador por nombre o CUIT (Gaby 04/12/2026), igual que en Alertas del día
+  const filas = [...document.querySelectorAll('tr.fila-proy[data-buscar]')], b = document.getElementById('b-buscar');
+  const otros = [...document.querySelectorAll('li.sin-datos-proy[data-buscar]')];
+  const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[-.\s]/g, '');
+  const sug = document.getElementById('b-sug'); let act = -1, vis = [];
+  const esc = t => t.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const abrir = r => { if (!r) return; sug.hidden = true; const d = document.getElementById('d' + r.dataset.c);
+    if (d && d.hidden) abrirProy(r.dataset.c); r.scrollIntoView({behavior: 'smooth', block: 'start'}); };
+  function pintar() {
+    sug.innerHTML = vis.slice(0, 8).map((r, i) => `<a href="#" data-i="${i}" class="${i === act ? 'activo' : ''}"><b>${esc(r.dataset.nombre)}</b> <span class="sutil">${esc(r.dataset.cuit)}</span></a>`).join('')
+      + (vis.length > 8 ? `<div class="sutil">y ${vis.length - 8} más (en la lista)</div>` : '');
+    sug.hidden = !b.value.trim() || !vis.length;
+  }
+  sug.addEventListener('click', e => { const a = e.target.closest('a[data-i]'); if (!a) return; e.preventDefault(); abrir(vis[+a.dataset.i]); });
+  b.addEventListener('input', () => { const q = norm(b.value.trim()); act = -1;
+    filas.forEach(r => { r.hidden = !(!q || norm(r.dataset.buscar).includes(q));
+      const d = document.getElementById('d' + r.dataset.c); if (d && r.hidden && !d.hidden) abrirProy(r.dataset.c); });
+    otros.forEach(r => { r.hidden = !(!q || norm(r.dataset.buscar).includes(q)); });
+    vis = filas.filter(r => !r.hidden);
+    document.getElementById('b-vacio').hidden = vis.length > 0 || !filas.length; pintar(); });
+  b.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const m = Math.min(vis.length, 8);
+      if (m) { act = e.key === 'ArrowDown' ? (act + 1) % m : (act <= 0 ? m - 1 : act - 1); pintar(); } }
+    else if (e.key === 'Enter') { e.preventDefault(); abrir(vis[act >= 0 ? act : 0]); }
+    else if (e.key === 'Escape') { sug.hidden = true; } });
+  b.addEventListener('focus', () => { if (b.value.trim()) pintar(); });
+  document.addEventListener('click', e => { if (!document.getElementById('b-caja').contains(e.target)) sug.hidden = true; });
+})();
 if (location.hash.startsWith('#c')) { const c = location.hash.slice(2); if (document.getElementById('d' + c)) abrirProy(c); }
 </script>
 {% endblock %}
