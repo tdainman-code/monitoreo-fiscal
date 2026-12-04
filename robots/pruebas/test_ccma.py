@@ -163,4 +163,22 @@ _b = rc.alertas_monotributo(dict(_m, facturado=10_000_000.0, proporcion=0.83, su
 chk(_b and "cerca del tope" in _b[0]["tipo"], "monotributo: más del 80 % del tope -> aviso de cerca del tope")
 chk(rc.alertas_monotributo(dict(_m, facturado=1_000_000.0, proporcion=0.08, supero_cartel=False)) == [], "lejos del tope: sin aviso")
 print("OK" if ok else "FALLÓ")
+# VEP de autónomos de UN mes (04/12/2026): solo ese renglón queda tildado
+from robots import robot_vep_ccma as _vc  # noqa: E402
+_VOL = """<table><tr><th>AUTONOMO - OBLIGACIONES</th></tr>
+<tr><td><input type=checkbox checked></td><td>10/2026</td><td>AUTONOMOS</td><td>79,782.20</td></tr>
+<tr><td><input type=checkbox></td><td>11/2026</td><td>AUTONOMOS</td><td>81,000.00</td></tr></table>
+<table><tr><th>MONOTRIBUTO - OBLIGACIONES</th></tr><tr><td><input type=checkbox></td><td>11/2026</td><td>MONO</td><td>10.00</td></tr></table>"""
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    pg = b.new_page()
+    pg.set_content(_VOL)
+    t = _vc.leer_tildado(pg.evaluate(_vc.JS_TILDAR, [[["autonomo", _vc.SECCIONES["autonomo"]]], "11/2026"]))
+    marcadas = pg.evaluate("() => [...document.querySelectorAll('input')].map(x => x.checked)")
+    chk(t == [{"seccion": "autonomo", "periodo": "", "impuesto": "11/2026", "importe": 81000.0}] and marcadas == [False, True, False],
+        f"VEP autónomos del mes: solo 11/2026 tildado ({t}, {marcadas})")
+    pg.set_content(_VOL)
+    t = _vc.leer_tildado(pg.evaluate(_vc.JS_TILDAR, [[["autonomo", _vc.SECCIONES["autonomo"]]], ""]))
+    chk(len(t) == 2, "sin período: todo lo impago de autónomos (como antes)")
+    b.close()
 sys.exit(0 if ok else 1)

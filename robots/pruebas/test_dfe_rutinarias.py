@@ -88,4 +88,17 @@ with sync_playwright() as pw:
     p.set_content(HTML.replace("Comunicaciones de NABAJUMA S.A. x", "Comunicaciones de Todos tus representados (75) x"))
     chk(not _rd._elegido(p, "30700000001"), "DFE nuevo: 'Todos tus representados' no es el cliente")
     b.close()
+# sesión vencida (04/12/2026, capturas de Sistema Registral y Mis Retenciones): se reconoce y se reingresa
+from robots import arca as _arca  # noqa: E402
+with sync_playwright() as pw:
+    b = pw.chromium.launch()
+    ctx = b.new_context()
+    p = ctx.new_page()
+    p.set_content("<p>Ha permanecido demasiado tiempo sin actividad. Para volver a operar necesita ingresar nuevamente su usuario y clave.</p>")
+    chk(_arca.sesion_vencida(ctx), "Sistema Registral: 'demasiado tiempo sin actividad' es sesión vencida")
+    p.set_content("<h1>HTTP Status 401 - MISSING_AUTHENTICATION_INFO</h1>")
+    chk(_arca.sesion_vencida(ctx), "Mis Retenciones: HTTP 401 MISSING_AUTHENTICATION_INFO es sesión vencida")
+    p.set_content("<h1>Comprobante Declaración Jurada</h1><p>Total del débito fiscal</p>")
+    chk(not _arca.sesion_vencida(ctx), "una pantalla normal no es sesión vencida")
+    b.close()
 sys.exit(0 if ok else 1)

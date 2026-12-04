@@ -126,8 +126,21 @@ class EspiaSCT:
 # ================================================================ Cuentas Tributarias
 def _frame_sct(page: Page, espera_s: int = 60) -> Frame:
     limite = datetime.now().timestamp() + espera_s
+    volvio = False
     while datetime.now().timestamp() < limite:
         arca.verificar_sesion(page, "cuentas_tributarias")
+        # 04/12/2026 (captura de pagos_sct, 9 clientes): la pestaña había quedado en "Estado de cumplimiento / Mostrar
+        # Consulta" (otro paso) y ahí no hay solapas: se vuelve con VOLVER una vez.
+        if not volvio and datetime.now().timestamp() > limite - espera_s + 15:
+            volvio = True
+            for f in page.frames:
+                try:
+                    if re.search(r"Mostrar Consulta|Estado de Cumplimiento", f.locator("body").inner_text(timeout=2000), re.I):
+                        f.get_by_text(re.compile(r"^\s*VOLVER\s*$", re.I)).locator("visible=true").first.click(timeout=5000)
+                        page.wait_for_timeout(3000)
+                        break
+                except Exception:
+                    continue
         for f in page.frames:
             if "homeContribuyente" in f.url:
                 try:

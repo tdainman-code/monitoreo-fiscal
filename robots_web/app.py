@@ -370,6 +370,9 @@ def cliente(cuit):
     ult = [p for p in pedidos.estado() if p.get("cuit") == cuit][:3]
     return render_template("cliente.html", c=info, s=s, n_notas=len(usuarios.notas(cuit)), claves_mal=mal, claves_al_dia=al_dia,
                            robots_pedir=pedidos.ROBOTS, pedidos_pend=pend, pedidos_ult=ult, pedir_listo=pedidos.listo(),
+                           persona_fisica=cuit[:2] in ("20", "23", "24", "27"), periodos_vep_aut=_periodos_vep_autonomos(),
+                           medios_vep_todos=MEDIOS_VEP_DEUDA,
+                           vep_aut_pend=any(p.get("robot") == "vep_ccma" for p in pend),
                            dc=usuarios.datos_cliente(cuit), dia_corrida=analisis.dia_de_corrida(
                                cuit, monotributo=bool(s.get("categoria")) and not str(s.get("categoria")).startswith("Responsable")))
 
@@ -937,16 +940,31 @@ def vep_ccma(cuit):
     _cliente_info(cuit)
     medio = request.form.get("medio", "")
     secciones = request.form.getlist("seccion")
+    periodo = request.form.get("periodo", "")           # 04/12/2026: botón "VEP autónomos del mes" (personas físicas)
+    if periodo and periodo not in [x[0] for x in _periodos_vep_autonomos()]:
+        periodo = "x"
     if medio not in MEDIOS_VEP_DEUDA:
         flash("Elegí el medio de pago", "error")
+    elif periodo == "x":
+        flash("Período no válido", "error")
     else:
         try:
-            pedidos.encolar_vep_ccma(cuit, medio, secciones, session["usuario"])
-            usuarios.registrar(session["usuario"], f"pidió VEP de autónomos/monotributo ({medio})", cuit, _ip())
-            flash(f"Pedido: el robot genera el VEP de autónomos / monotributo por {medio} en un minuto.", "ok")
+            pedidos.encolar_vep_ccma(cuit, medio, secciones, session["usuario"], periodo=periodo)
+            usuarios.registrar(session["usuario"], f"pidió VEP de autónomos/monotributo ({medio}) {periodo}".strip(), cuit, _ip())
+            flash(f"Pedido: el robot genera el VEP de autónomos{' del período ' + periodo if periodo else ' / monotributo'} "
+                  f"por {medio} en unos minutos. Queda en esta pantalla y en Más → Robots.", "ok")
         except pedidos.ErrorPedido as e:
             flash(str(e), "error")
-    return redirect(url_for("cliente_seccion", cuit=cuit, seccion="ccma"))
+    return redirect(request.form.get("volver") if str(request.form.get("volver") or "").startswith(f"/cliente/{cuit}")
+                    else url_for("cliente_seccion", cuit=cuit, seccion="ccma"))
+
+
+def _periodos_vep_autonomos(hoy: date | None = None) -> list[tuple[str, str]]:
+    """El período que vence este mes (el anterior) y el del mes en curso, como MM/AAAA."""
+    hoy = hoy or date.today()
+    ant = (hoy.replace(day=1) - timedelta(days=1))
+    return [(ant.strftime("%m/%Y"), f"{_MESES_TXT[ant.month - 1]} {ant.year} (vence este mes)"),
+            (hoy.strftime("%m/%Y"), f"{_MESES_TXT[hoy.month - 1]} {hoy.year}")]
 
 
 @app.route("/cliente/<cuit>/vep_deuda", methods=["POST"])

@@ -8,6 +8,20 @@
     <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="robot" value="todo_rapida">
     <button class="gris chico" title="Cuentas Tributarias, DFE, Mis Comprobantes y DDJJ de IVA de este cliente (unos minutos)">↻ Corrida rápida</button></form>{% if c.ingresa_con_otro_cuit %} · ingresa con la clave de otra persona{% endif %}{% if c.estado_arca and c.estado_arca != 'OK' %} · <b class="txt-rojo">clave ARCA: {{ c.estado_arca }}</b>{% endif %}</div>
 </div>
+{% if persona_fisica %}
+<form method="post" action="{{ url_for('vep_ccma', cuit=c.cuit) }}" class="panel" style="padding:8px 12px;margin:8px 0">
+  <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="seccion" value="autonomo">
+  <input type="hidden" name="volver" value="{{ request.path }}">
+  <b>💳 VEP de autónomos del mes</b>
+  {% if vep_aut_pend %}<span class="sutil">⏳ hay un VEP de autónomos / monotributo en cola para este cliente</span>
+  {% else %}
+  <select name="periodo">{% for v, t in periodos_vep_aut %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select>
+  <select name="medio" required><option value="">Medio de pago…</option>{% for m in medios_vep_todos %}<option>{{ m }}</option>{% endfor %}</select>
+  <button class="boton chico" {{ '' if pedir_listo else 'disabled' }}>Generar VEP</button>
+  <span class="sutil">el robot entra a la CCMA, tilda solo ese período de autónomos y lo manda al medio de pago (no paga nada)</span>
+  {% endif %}
+</form>
+{% endif %}
 <p class="sutil">{{ s.motivo }}</p>
 <section class="botonera">
 {% for b in s.botones %}

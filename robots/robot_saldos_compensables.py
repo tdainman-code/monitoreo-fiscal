@@ -101,7 +101,7 @@ def leer(ctx, portal, cuit: str, hoy: date) -> dict:
         m = re.search(r"Tu saldo disponible es:?\s*\$\s*([\d.]+,\d{2})", t0, re.I)
         disponible = _num(m[1]) if m else None
         fr.get_by_text(re.compile(r"^\s*CONTINUAR\s*$", re.I)).locator("visible=true").first.click()
-        fr = _marco_con(page, r"Seleccion[aá] el origen|No se han localizado", espera_s=60)
+        fr = _marco_con(page, r"Seleccion[aá] el origen|No se han localizado|No hay saldos disponibles", espera_s=60)
         page.wait_for_timeout(1500)
         cab = fr.get_by_text(re.compile(r"Saldo a Favor de Libre Disponibilidad", re.I)).locator("visible=true")
         for i in range(cab.count()):                   # despliega cada impuesto (solo mirar)
@@ -112,7 +112,13 @@ def leer(ctx, portal, cuit: str, hoy: date) -> dict:
                 pass
         page.wait_for_timeout(1000)
         texto = fr.locator("body").inner_text()
-        if arca.cuit_fmt(cuit) not in texto and cuit not in re.sub(r"\D", "", texto[:4000]):
+        # 04/12/2026 (captura de Addolorato): el CUIT está en el recuadro del usuario, arriba, que puede no estar en el
+        # mismo marco que la lista; se mira también la página entera
+        try:
+            t_pag = page.locator("body").inner_text(timeout=5000)
+        except Exception:
+            t_pag = ""
+        if arca.cuit_fmt(cuit) not in texto + t_pag and cuit not in re.sub(r"\D", "", texto[:4000] + t_pag[:4000]):
             raise arca.CuitEquivocado(f"Compensaciones: no muestra el CUIT {arca.cuit_fmt(cuit)}")
         r = leer_texto(texto, hoy)
         r["disponible_pantalla"] = disponible

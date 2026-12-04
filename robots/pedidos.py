@@ -172,7 +172,8 @@ def _valido(p: dict) -> bool:
         from .robot_vep_deuda import MEDIOS
         from .robot_vep_ccma import SECCIONES
         s = p.get("secciones")
-        ok = p.get("medio") in MEDIOS and isinstance(s, list) and 0 < len(s) <= 3 and all(x in SECCIONES for x in s)
+        ok = (p.get("medio") in MEDIOS and isinstance(s, list) and 0 < len(s) <= 3 and all(x in SECCIONES for x in s)
+              and re.fullmatch(r"((0[1-9]|1[0-2])/\d{4})?", str(p.get("periodo") or "")) is not None)
     if ok and p["robot"] == "mail_cliente":
         ok = (isinstance(p.get("para"), list) and 0 < len(p["para"]) <= 10 and all(isinstance(x, str) and "@" in x for x in p["para"])
               and isinstance(p.get("asunto"), str) and isinstance(p.get("cuerpo"), str) and len(p["cuerpo"]) <= 20000
@@ -373,8 +374,10 @@ def _correr_lista(lista, rapido: bool = False) -> int:
             elif p["robot"] == "vep_ccma":                   # VEP de autónomos / monotributo (26/11/2026)
                 from . import robot_vep_ccma
                 with candado_cliente(p["cuit"]):
-                    v = robot_vep_ccma.correr(p["cuit"], p["medio"], p["secciones"], por=p.get("por") or "")
+                    v = robot_vep_ccma.correr(p["cuit"], p["medio"], p["secciones"], por=p.get("por") or "",
+                                              periodo=p.get("periodo") or "")
                 res = (f"OK VEP {v['vep']} por $ {v.get('importe') or 0:,.2f} ({p['medio']}), autónomos / monotributo"
+                       + (f" período {p['periodo']}" if p.get("periodo") else "")
                        .replace(",", "X").replace(".", ",").replace("X", "."))
             elif p["robot"] == "vep_iva90":                  # VEP del IVA a 90 días (26/11/2026)
                 from . import avisos

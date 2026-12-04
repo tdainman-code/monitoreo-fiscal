@@ -27,8 +27,12 @@ DATOS = os.environ.get("ROBOTS_DATOS", "/var/lib/robots/datos")
 SECCIONES = {"autonomo": r"AUTONOMO\s*-\s*OBLIGACIONES", "monotributo": r"MONOTRIBUTO\s*-\s*OBLIGACIONES",
              "intereses": r"MONOTRIBUTO\s*-\s*INTERESES"}
 
-JS_TILDAR = r"""(secciones) => {
+JS_TILDAR = r"""([secciones, periodo]) => {
   // Cada sección es una tabla cuyo título coincide; se tildan sus casillas y se devuelve lo tildado.
+  // 04/12/2026 (Gaby, "VEP de autónomos del mes"): con período, SOLO el renglón de ese período (MM/AAAA o AAAAMM);
+  // los demás renglones de la sección se destildan.
+  const dig = x => (x || '').replace(/\D/g, '');
+  const quiere = periodo ? [dig(periodo), dig(periodo).slice(2) + dig(periodo).slice(0, 2)] : null;
   const out = [];
   const tablas = [...document.querySelectorAll('table')];
   for (const [nombre, patron] of secciones) {
@@ -40,6 +44,7 @@ JS_TILDAR = r"""(secciones) => {
       const cb = r.querySelector('input[type=checkbox]');
       if (!cb) continue;
       const celdas = [...r.cells].map(c => c.innerText.trim());
+      if (quiere && !celdas.some(c => quiere.includes(dig(c)))) { if (cb.checked) cb.click(); continue; }
       if (!cb.checked) cb.click();
       out.push({seccion: nombre, celdas});
     }
@@ -68,7 +73,7 @@ def leer_tildado(filas: list[dict]) -> list[dict]:
     return out
 
 
-def generar(page, cuit: str, medio: str, secciones: list[str]) -> dict:
+def generar(page, cuit: str, medio: str, secciones: list[str], periodo: str = "") -> dict:
     """Con la CCMA del cliente en P04: VOLANTE DE PAGO -> tildar -> GENERAR VEP O QR -> medio -> VEP."""
     vd._boton(page, r"VOLANTE\s+DE\s+PAGO").click()
     page.wait_for_load_state("domcontentloaded")
@@ -76,9 +81,10 @@ def generar(page, cuit: str, medio: str, secciones: list[str]) -> dict:
     texto = page.inner_text("body")
     if cuit not in re.sub(r"\D", "", texto[:2000]):
         raise arca.CuitEquivocado(f"CCMA (volante de pago): no muestra el CUIT {arca.cuit_fmt(cuit)}")
-    tildado = leer_tildado(page.evaluate(JS_TILDAR, [[s, SECCIONES[s]] for s in secciones]))
+    tildado = leer_tildado(page.evaluate(JS_TILDAR, [[[s, SECCIONES[s]] for s in secciones], periodo or ""]))
     if not tildado:
-        raise arca.ErrorRobot("CCMA: no hay obligaciones impagas para incluir en el VEP")
+        raise arca.ErrorRobot(f"CCMA: el período {periodo} no figura para pagar en el volante de pago (¿ya está pagado "
+                              "o todavía no se devengó?)" if periodo else "CCMA: no hay obligaciones impagas para incluir en el VEP")
     total = round(sum(x["importe"] for x in tildado), 2)
     ctx = page.context
     antes = set(ctx.pages)
@@ -117,7 +123,8 @@ def generar(page, cuit: str, medio: str, secciones: list[str]) -> dict:
             "creado": datetime.now().isoformat(timespec="seconds"), "tipo": "autonomos_monotributo"}
 
 
-def correr(cuit: str, medio: str, secciones: list[str] | None = None, visible: bool = False, por: str = "") -> dict:
+def correr(cuit: str, medio: str, secciones: list[str] | None = None, visible: bool = False, por: str = "",
+           periodo: str = "") -> dict:
     """Entra a ARCA y genera el VEP de autónomos/monotributo. Guarda DATOS/<cuit>/vep/<fecha>_ccma_<vep>.json."""
     from . import almacen_claves as alm
     if medio not in vd.MEDIOS:
@@ -133,7 +140,7 @@ def correr(cuit: str, medio: str, secciones: list[str] | None = None, visible: b
         if page is None:
             raise arca.ErrorRobot(f"CCMA: {motivo}")
         robot_ccma.leer(page, cuit, date.today())           # recalcula la deuda a hoy y controla el CUIT
-        res["vep"] = generar(page, cuit, medio, secciones)
+        res["vep"] = generar(page, cuit, medio, secciones, periodo)
         return "OK"
 
     arca.ejecutar(usuario, clave, [("vep_ccma", paso)], os.path.join(DATOS, cuit, "capturas"), visible, max_reingresos=2)

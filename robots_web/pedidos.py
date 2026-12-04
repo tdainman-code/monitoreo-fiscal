@@ -260,7 +260,7 @@ def encolar(cuit: str, robot: str, por: str, fecha_cierre: str = "", periodo: st
     return p["id"]
 
 
-def encolar_vep_ccma(cuit: str, medio: str, secciones: list[str], por: str) -> str:
+def encolar_vep_ccma(cuit: str, medio: str, secciones: list[str], por: str, periodo: str = "") -> str:
     """VEP de autónomos / monotributo desde la CCMA (Gaby 26/11/2026)."""
     if not datos.CUIT_RE.match(cuit or ""):
         raise ErrorPedido("CUIT inválido")
@@ -273,6 +273,8 @@ def encolar_vep_ccma(cuit: str, medio: str, secciones: list[str], por: str) -> s
         raise ErrorPedido("Ya hay un VEP de autónomos / monotributo esperando para este cliente")
     p = {"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": por, "cuit": cuit,
          "robot": "vep_ccma", "medio": medio, "secciones": secciones}
+    if periodo:                                          # 04/12/2026: VEP de autónomos de UN mes (MM/AAAA)
+        p["periodo"] = periodo
     ruta = os.path.join(PEDIDOS, f"{p['fecha'].replace(':', '')}_{p['id'][:8]}.json")
     tmp = ruta + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o660)

@@ -1664,6 +1664,30 @@ escribir(f"{D}/{_CQ}/2026-11/resultado.json", {"fecha": "2026-12-04T05:30:00", "
 _dic = analisis.proyeccion_iva_mes(_CQ, "2026-12")
 ok(_dic["saldo_ant_cargado"] and _dic["saldo_tecnico_ant"] == 0.0 and _dic["resultado"] == 800.0,
    "si noviembre proyecta a pagar, diciembre no arrastra saldo y no se marca como 'no cargada'")
+
+# VEP de autónomos del mes: botón en las personas físicas (04/12/2026)
+_CPF = C3
+_hpf = cl2.get(f"/cliente/{_CPF}").text if _CPF else ""
+ok(_CPF is None or "VEP de autónomos del mes" in _hpf, "persona física: botón de VEP de autónomos del mes")
+_C3x = C2
+ok(_C3x is None or "VEP de autónomos del mes" not in cl2.get(f"/cliente/{_C3x}").text, "sociedad: sin botón de VEP de autónomos")
+if _CPF:
+    _per = re.search(r'name="periodo"><option value="(\d{2}/\d{4})"', _hpf)[1]
+    _rv = cl2.post(f"/cliente/{_CPF}/vep_ccma", data={"csrf": token(_hpf), "seccion": "autonomo", "periodo": _per,
+                                                      "medio": "Interbanking", "volver": f"/cliente/{_CPF}"})
+    _pv = [json.load(open(os.path.join(rp.PEDIDOS, n))) for n in os.listdir(rp.PEDIDOS) if n.endswith(".json")]
+    _pv = [x for x in _pv if x["robot"] == "vep_ccma" and x["cuit"] == _CPF]
+    ok(_rv.status_code == 302 and _rv.headers["Location"].endswith(f"/cliente/{_CPF}") and len(_pv) == 1
+       and _pv[0]["periodo"] == _per and _pv[0]["secciones"] == ["autonomo"] and rp._valido(_pv[0]),
+       "el botón pide el VEP de autónomos de ese período")
+    ok("hay un VEP de autónomos" in cl2.get(f"/cliente/{_CPF}").text, "y queda en cola (no se puede pedir dos veces)")
+    _vv = []
+    import robots.robot_vep_ccma as _rvc  # noqa: E402
+    _orig_vc = _rvc.correr
+    _rvc.correr = lambda cuit, medio, secc, **k: _vv.append((cuit, secc, k.get("periodo"))) or {"vep": "123", "importe": 1.0}
+    rp.procesar()
+    _rvc.correr = _orig_vc
+    ok((_CPF, ["autonomo"], _per) in _vv, "el robot genera el VEP solo de ese período")
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)

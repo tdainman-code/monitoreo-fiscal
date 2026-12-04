@@ -436,6 +436,31 @@ def cerrar_sesion(page: Page) -> None:
 ESPERAS_CORTE = [30, 120, 300]        # segundos antes de cada reingreso: 30 s, 2 min, 5 min
 
 
+# 04/12/2026 (capturas de Gaby): ARCA cerró la sesión y el robot lo anotaba como "no apareció X" (Sistema Registral 50
+# clientes: "Ha permanecido demasiado tiempo sin actividad"; Mis Retenciones 16: "HTTP Status 401 -
+# MISSING_AUTHENTICATION_INFO"; Portal IVA 81: volvió a "Ingresar con Clave Fiscal"). Es sesión perdida: se reingresa.
+RE_SESION_VENCIDA = re.compile(r"demasiado tiempo sin actividad|necesita ingresar nuevamente su usuario y clave|"
+                               r"MISSING_AUTHENTICATION_INFO|HTTP Status 401|Ingresar con Clave Fiscal|"
+                               r"sesi[oó]n (ha )?(expirado|caducado|finalizado)", re.I)
+
+
+def sesion_vencida(ctx: BrowserContext) -> bool:
+    """¿Alguna pestaña (o marco) muestra el cartel de sesión vencida / login?"""
+    try:
+        for pg in ctx.pages:
+            if re.search(r"auth\.afip\.gob\.ar|expiredSession|FinSession", pg.url or "", re.I):
+                return True
+            for fr in pg.frames:
+                try:
+                    if RE_SESION_VENCIDA.search(fr.locator("body").inner_text(timeout=2000)[:3000]):
+                        return True
+                except Exception:
+                    continue
+    except Exception:
+        return False
+    return False
+
+
 def es_corte(e: Exception) -> bool:
     """Cortes de internet o de ARCA (página que no carga, tiempo agotado, navegador caído): se reintentan."""
     if isinstance(e, PWTimeout):
@@ -485,6 +510,9 @@ def ejecutar(usuario: str, clave: str, pasos: list, carpeta_capturas: str, visib
                         res[nombre] = fn(ctx, portal)
                     except Exception as e:
                         reintentable = isinstance(e, SesionPerdida) or es_corte(e)
+                        if not reintentable and not isinstance(e, (ClaveInvalida, SinRepresentado)) and sesion_vencida(ctx):
+                            e = SesionPerdida(f"ARCA cerró la sesión ({type(e).__name__}: {str(e)[:120]})")
+                            reintentable = True
                         if not reintentable:
                             capturar(ctx, carpeta_capturas, nombre)
                             if not seguir_si_falla or isinstance(e, ClaveInvalida):
@@ -496,7 +524,7 @@ def ejecutar(usuario: str, clave: str, pasos: list, carpeta_capturas: str, visib
                             intentos[nombre] = intentos.get(nombre, 0) + 1
                             agotado = intentos[nombre] > max_reingresos or res["_reingresos"] >= max_reingresos + 5
                             if agotado and not seguir_si_falla:
-                                raise
+                                raise e
                             if agotado:
                                 res["_errores"][nombre] = f"{type(e).__name__}: {str(e).splitlines()[0][:200]}"
                                 pendientes.pop(0)
