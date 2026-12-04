@@ -1740,6 +1740,19 @@ _fx = re.search(r'action="/proyeccion_iva/(\d{11})/seguimiento"', _pv.text)
 if _fx:
     cl2.post(f"/proyeccion_iva/{_fx[1]}/seguimiento", data={"csrf": token(_pv.text), "accion": "similar", "similar": "1"})
     ok("≈ no enviada" in cl2.get("/proyeccion_iva").text, "proyección: 'no se envió: similar a la anterior'")
+
+# errores viejos que se borran cuando la parte vuelve a salir bien (04/12/2026: Sistema Registral, DDJJ de IVA, ...)
+_CV = "30000000043"
+escribir(f"{D}/{_CV}/corrida_todo_2026-11-29_completo.json", {"fecha": "2026-11-29", "modo": "completo",
+         "errores": {"sistema_registral": "ErrorRobot: Sistema Registral: no aparece 'Consulta' en el menú",
+                     "iva_ddjj": "ErrorRobot: Portal IVA: no apareció la lista"}})
+_pv0 = {f["parte"] for f in datos.fallas(_CV)}
+escribir(f"{D}/{_CV}/corrida_todo_2026-12-04_diaria.json", {"fecha": "2026-12-04", "modo": "diaria", "errores": {},
+         "sistema_registral": "OK"})
+escribir(f"{D}/{_CV}/iva_ddjj/_estado.json", {"fecha": "2026-12-04T10:00:00", "estado": "ok"})
+_pv1 = {f["parte"] for f in datos.fallas(_CV)}
+ok({"sistema_registral", "iva_ddjj"} <= _pv0 and not ({"sistema_registral", "iva_ddjj"} & _pv1),
+   f"un error viejo se borra cuando la parte vuelve a salir bien ({_pv0} -> {_pv1})")
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)

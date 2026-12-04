@@ -239,7 +239,9 @@ def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses
                "fiscalizaciones": est["fisc"].get("servicios", {}),
                "ccma": est["ccma"].get("resultado", ""), "sct_historico": est["scth"].get("resultado", ""),
                "mis_retenciones": est["mret"].get("resultado", ""), "sistema_registral": est["sreg"].get("resultado", ""),
-               "padron_cm": est["pcm"].get("resultado", ""), "pyme_iva": est["pyme"].get("resultado", ""), "planes_todos": est["ptodos"].get("resultado", ""), "saldos_compensables": est.get("scomp", {}).get("resultado", ""), "dfe": {k: est["dfe"].get(k) for k in ("total", "sin_abrir", "altas_sin_abrir")}}
+               "padron_cm": est["pcm"].get("resultado", ""), "pyme_iva": est["pyme"].get("resultado", ""), "planes_todos": est["ptodos"].get("resultado", ""), "saldos_compensables": est.get("scomp", {}).get("resultado", ""),
+               # 04/12/2026: también estas partes, para que un error viejo se borre cuando vuelven a salir bien
+               "iva_ddjj": ("OK" if est["ivadj"] else ""), "pagos_sct": ("OK" if est.get("psct") else ""), "dfe": {k: est["dfe"].get(k) for k in ("total", "sin_abrir", "altas_sin_abrir")}}
     with open(os.path.join(DATOS, cuit, f"corrida_todo_{hoy.isoformat()}_{modo}.json"), "w", encoding="utf-8") as f:
         json.dump(resumen, f, ensure_ascii=False, indent=1, default=str)
 

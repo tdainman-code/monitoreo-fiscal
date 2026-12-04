@@ -1328,8 +1328,12 @@ def fallas(cuit: str) -> list[dict]:
         d = _leer(ruta) or {}
         f = d.get("fecha") or ""
         err = d.get("errores") or {}
+        # 04/12/2026 (Gaby: "esto ya te lo mandé"): Sistema Registral, Padrón Web, Compensaciones, pagos, DDJJ de IVA...
+        # no estaban en esta lista, así que un error viejo no se borraba nunca aunque después saliera bien
         corridas = [k for k in ("mis_comprobantes", "f931", "sifere", "libro_iva", "observados", "arba", "arba_dfe", "agip",
-                                "fiscalizaciones", "ccma", "sct_historico", "mis_retenciones", "dfe") if d.get(k)]
+                                "fiscalizaciones", "ccma", "sct_historico", "mis_retenciones", "dfe", "sistema_registral",
+                                "padron_cm", "pyme_iva", "planes_todos", "saldos_compensables", "iva_ddjj", "pagos_sct")
+                    if d.get(k)]
         corridas += ["cuentas_tributarias"] + (["mis_facilidades"] if d.get("modo") != "diaria" else [])
         for k in corridas:
             if k not in err:
@@ -1351,6 +1355,12 @@ def fallas(cuit: str) -> list[dict]:
             estado["arba"] = (f, "sin CIT cargada")
         if str(d.get("agip", "")).startswith("sin Clave Ciudad"):
             estado["agip"] = (f, "sin Clave Ciudad cargada")
+    # 04/12/2026: la DDJJ de IVA también se lee fuera de la corrida (lectura automática / botón de la proyección): si
+    # después del error quedó leída bien, el error viejo no va más
+    if estado.get("iva_ddjj"):
+        ei = _leer(os.path.join(base, "iva_ddjj", "_estado.json")) or {}
+        if ei.get("estado") == "ok" and str(ei.get("fecha") or "")[:10] >= str(estado["iva_ddjj"][0] or "")[:10]:
+            estado["iva_ddjj"] = None
     # 02/12/2026 (Gaby, Maxifruit): la DDJJ de IVA de un mes está presentada pero el robot de Libro IVA dijo "no
     # presentado" (o "sin servicio"): no lo encontró en la lista. Era una falla silenciosa; ahora se avisa.
     pres = {x.get("periodo") for x in (_leer(os.path.join(base, "iva_ddjj", "presentadas.json")) or []) if isinstance(x, dict)}
