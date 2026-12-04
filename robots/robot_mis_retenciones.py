@@ -165,7 +165,7 @@ def _formulario(page, cuit: str, impuesto: str, desde: date, hasta: date) -> Non
             _navegando(page, lambda: s.select_option(label=op))
     else:
         fijo = page.evaluate("""(c) => [...document.querySelectorAll('input')].some(i => (i.value || '').replace(/\\D/g, '') === c)
-            || (document.body.innerText || '').replace(/[-.]/g, '').includes(c)""", cuit)
+            || ((document.body && document.body.innerText) || '').replace(/[-.]/g, '').includes(c)""", cuit)
         if not fijo:
             raise arca.SinRepresentado(f"Mis Retenciones: {arca.cuit_fmt(cuit)} no figura en 'CUIT del retenido'")
     # impuesto: código en la caja chica (como un usuario: escribir y salir del campo) y el selector

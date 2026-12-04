@@ -17,6 +17,7 @@ Lo que un modo no lee se toma de la última corrida que sí lo leyó (queda anot
 from __future__ import annotations
 
 import json
+import re
 import os
 import glob
 from datetime import date, timedelta
@@ -31,6 +32,18 @@ def _de_noche() -> bool:
     from datetime import datetime
     h = datetime.now().hour
     return h >= 19 or h < 7
+
+
+def libros_iva_faltantes(cuit: str, hoy) -> list[str]:
+    """Meses de los últimos 12 con DDJJ de IVA presentada (según el Portal IVA) y sin Libro IVA bajado."""
+    try:
+        with open(os.path.join(DATOS, cuit, "iva_ddjj", "presentadas.json"), encoding="utf-8") as fh:
+            pres = {str(x.get("periodo") or "") for x in json.load(fh)}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return []
+    desde = f"{hoy.year - 1}-{hoy.month:02d}"
+    return sorted(p for p in pres if re.fullmatch(r"\d{4}-\d{2}", p) and desde <= p < hoy.strftime("%Y-%m")
+                  and not os.path.exists(os.path.join(DATOS, cuit, "libro_iva", f"{p}.json")))
 
 
 def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses: int = 12,
@@ -107,6 +120,14 @@ def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses
     if modo in ("diaria", "proyeccion") and robot_iva_ddjj.falta_leer(cuit, hoy):
         # Gaby 02/12/2026 (Proyección de IVA): la diaria entra al Portal IVA solo hasta leer la DDJJ del mes anterior
         elegir = elegir | {"iva_ddjj"}
+    if modo in ("diaria", "proyeccion"):
+        # 03/12/2026 (Gaby, Peuya): lo primero es el Libro IVA declarado. Si hay DDJJ de IVA presentada (últimos 12
+        # meses) y su Libro IVA no está bajado, la diaria lo baja del Portal IVA; no espera a la corrida semanal.
+        falta_liva = libros_iva_faltantes(cuit, hoy)
+        if falta_liva:
+            pasos = [p for p in pasos if p[0] != "libro_iva"] + [
+                ("libro_iva", robot_libro_iva.paso(cuit, falta_liva, est["liva"], forzar))]
+            elegir = elegir | {"libro_iva"}
     if modo not in ("diaria", "proyeccion") and not robot_iva_ddjj.es_inscripto(cuit):
         pasos = [p for p in pasos if p[0] != "iva_ddjj"]            # monotributo / exento: no tiene DDJJ de IVA
     if elegir:

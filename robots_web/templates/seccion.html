@@ -258,11 +258,11 @@
   {% set aa = m.ano_anterior or {} %}
   <h3>{{ periodo_txt(m.periodo) }}{% if m.en_curso %} <span class="sutil">(en curso)</span>{% else %} <span class="sutil">(DJ todavía no presentada)</span>{% endif %}</h3>
   <table class="tabla proyeccion"><thead><tr><th>Renglón</th><th class="num">{{ periodo_txt(m.periodo) }}</th><th class="num">Mismo mes {{ m.periodo[:4]|int - 1 }}</th></tr></thead><tbody>
-    {{ fila("Ventas netas (neto gravado, no gravado y exento)", m.ventas, aa.ventas) }}
-    {{ fila("Débito fiscal", m.debito, aa.debito) }}
-    {{ fila("Compras netas (sin facturas B ni C)", m.compras, aa.compras) }}
-    {{ fila("Crédito fiscal", m.credito, aa.credito) }}
-    {{ fila("IVA del mes (débito − crédito)", m.saldo, (aa.debito - aa.credito) if aa else none, b=True) }}
+    {{ fila("Ventas netas (neto gravado, no gravado y exento)", m.ventas, aa.get('ventas')) }}
+    {{ fila("Débito fiscal", m.debito, aa.get('debito')) }}
+    {{ fila("Compras netas (sin facturas B ni C)", m.compras, aa.get('compras')) }}
+    {{ fila("Crédito fiscal", m.credito, aa.get('credito')) }}
+    {{ fila("IVA del mes (débito − crédito)", m.saldo, (aa.debito - aa.get('credito')) if aa else none, b=True) }}
     {{ fila("Saldo técnico a favor del mes anterior" ~ (" (" ~ periodo_txt(m.saldos_de) ~ ")" if m.saldos_de else ""), m.saldo_tecnico_ant, neg=True) }}
     {{ fila("Saldo de libre disponibilidad del mes anterior", m.sld_ant, neg=True) }}
     <tr class="total"><td><b>{{ 'A pagar estimado' if m.estimado > 0 else 'Saldo a favor estimado' }}</b></td>

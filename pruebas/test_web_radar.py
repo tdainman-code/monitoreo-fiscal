@@ -1591,19 +1591,37 @@ rc.correr_uno = lambda robot, cuit, *a, **k: _ks.append((robot, cuit)) or "OK"
 rp.procesar()
 ok(("libro_iva", C2) in _ks, "el robot corre solo el Libro IVA de ese cliente")
 
-# relación D/C sin Libro IVA: ventas y compras de Mis Comprobantes (03/12/2026, caso Peuya; datos sintéticos)
+# relación D/C sin Libro IVA: NO se reemplaza con Mis Comprobantes (Gaby 03/12/2026: primero el Libro IVA declarado)
 _CP = "30000000019"
 os.makedirs(os.path.join(datos.DATOS, _CP, "conciliacion"), exist_ok=True)
 json.dump({"meses": [{"periodo": "2026-09", "libro_iva": None, "mis_comprobantes": {"ventas": 1000000.0, "compras": 600000.0},
-                      "estado": "no comparable: falta el Libro IVA"},
-                     {"periodo": "2026-10", "libro_iva": None, "mis_comprobantes": {"ventas": 1200000.0, "compras": 700000.0},
                       "estado": "no comparable: falta el Libro IVA"}]},
           open(os.path.join(datos.DATOS, _CP, "conciliacion", "fuentes.json"), "w"))
-_rm = analisis.resultado_mensual(_CP)
-ok([m["ventas"] for m in _rm] == [1000000.0, 1200000.0] and all(m["de_mis_comprobantes"] and m["completo"] for m in _rm),
-   "relación D/C sin Libro IVA: toma ventas y compras de Mis Comprobantes")
-_an = analisis.analizar_resultado(_rm)
-ok(any("salen de Mis Comprobantes" in x for x in _an["conclusiones"]), "y lo avisa en las conclusiones")
+ok(analisis.resultado_mensual(_CP) == [], "relación D/C sin Libro IVA: no inventa ventas con Mis Comprobantes")
+
+# página que falla: queda anotado dónde y el administrador lo ve (03/12/2026)
+from robots_web import app as _appmod  # noqa: E402
+_orig_ficha = _appmod.datos.ficha
+_appmod.datos.ficha = lambda cuit: (_ for _ in ()).throw(TypeError("prueba de falla"))
+_prop = app.config.get("PROPAGATE_EXCEPTIONS"); app.config["PROPAGATE_EXCEPTIONS"] = False
+_te = app.testing; app.testing = False
+_r5 = cl2.get(f"/cliente/{C2}/iva")
+app.testing = _te; app.config["PROPAGATE_EXCEPTIONS"] = _prop
+_appmod.datos.ficha = _orig_ficha
+ok(_r5.status_code == 500 and "Para Claude: TypeError" in _r5.text and "app.py" in _r5.text, "una página que falla muestra al administrador dónde falló")
+ok("prueba de falla" in open(os.path.join(os.environ["ROBOTS_WEB_DATOS"], "errores_web.jsonl")).read(), "y queda anotada")
+
+# IVA del cliente con meses sin DJ (en curso y anterior) y saldos: la página no se rompe (03/12/2026, Peuya)
+import datetime as _dtp  # noqa: E402
+_hoy = _dtp.date.today(); _antp = (_hoy.replace(day=1) - _dtp.timedelta(days=1)).strftime("%Y-%m")
+for _pp_ in (_antp, _hoy.strftime("%Y-%m")):
+    if os.path.exists(f"{D}/{C2}/libro_iva/{_pp_}.json"):
+        os.remove(f"{D}/{C2}/libro_iva/{_pp_}.json")
+    escribir(f"{D}/{C2}/{_pp_}/resultado.json", {"fecha": _hoy.isoformat() + "T08:00:00", "archivos": {
+        "emitidos": {"resumen": {"Total IVA": 2100.0, "Neto gravado total": 10000.0, "Comprobantes B/C (sin IVA discriminado)": 1210.0}},
+        "recibidos": {"resumen": {"Total IVA": 1050.0, "Neto gravado total": 5000.0}}}})
+_r6 = cl2.get(f"/cliente/{C2}/iva")
+ok(_r6.status_code == 200 and "Proyección de IVA" in _r6.text, "IVA del cliente con meses sin DJ no se rompe")
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)

@@ -2844,3 +2844,32 @@ def _403(e):
 @app.errorhandler(404)
 def _404(e):
     return render_template("error.html", msg="No se encontró lo pedido."), 404
+
+
+@app.errorhandler(500)
+def _500(e):
+    """03/12/2026 (Peuya, 'Internal Server Error' sin pista): queda anotado dónde falló el programa (archivo, línea y
+    tipo de error, SIN datos del cliente) y a los administradores se les muestra para que lo pasen a Claude."""
+    import traceback
+    orig = getattr(e, "original_exception", None) or e
+    tb = traceback.extract_tb(orig.__traceback__) if getattr(orig, "__traceback__", None) else []
+    nuestros = [f for f in tb if "robots_web" in f.filename or f.filename.endswith(".html")] or tb[-1:]
+    donde = " ← ".join(f"{os.path.basename(f.filename)}:{f.lineno} ({f.name})" for f in reversed(nuestros[-4:]))
+    tipo = type(orig).__name__
+    detalle = f"{tipo} en {donde}" if donde else tipo
+    try:
+        with open(os.path.join(usuarios.BASE, "errores_web.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"fecha": datetime.now().isoformat(timespec="seconds"), "ruta": request.path,
+                                "error": detalle, "mensaje": str(orig)[:300]}, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+    msg = "Falló la página. Quedó anotado para revisarlo."
+    try:
+        if session.get("rol") == "admin":
+            msg += f" Para Claude: {detalle} · {str(orig)[:200]}"
+    except Exception:
+        pass
+    try:
+        return render_template("error.html", msg=msg), 500
+    except Exception:
+        return msg, 500

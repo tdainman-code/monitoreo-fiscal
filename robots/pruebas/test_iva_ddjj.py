@@ -127,5 +127,16 @@ ok(correr.fallidos_recientes() == {"20111111112", "20222222223"}, "repechaje: er
 rp = correr.repartir(["a1", "b", "a2", "c", "d", "a3"], 2, {"a1": "U", "a2": "U", "a3": "U"})
 ok(any(set(p) >= {"a1", "a2", "a3"} for p in rp) and sorted(sum(rp, [])) == sorted(["a1", "b", "a2", "c", "d", "a3"]),
    f"paralelo: los que entran con la misma clave van al mismo trabajador ({rp})")
+# la diaria baja el Libro IVA de las DDJJ presentadas que no lo tienen (Gaby 03/12/2026, Peuya)
+from robots import robot_todo  # noqa: E402
+_C5 = "30555555551"
+os.makedirs(os.path.join(os.environ["ROBOTS_DATOS"], _C5, "iva_ddjj"))
+os.makedirs(os.path.join(os.environ["ROBOTS_DATOS"], _C5, "libro_iva"))
+json.dump([{"periodo": p} for p in ("2025-10", "2026-08", "2026-09", "2026-10", "2026-12")],
+          open(os.path.join(os.environ["ROBOTS_DATOS"], _C5, "iva_ddjj", "presentadas.json"), "w"))
+open(os.path.join(os.environ["ROBOTS_DATOS"], _C5, "libro_iva", "2026-09.json"), "w").write("{}")
+ok(robot_todo.libros_iva_faltantes(_C5, dt.date(2026, 12, 3)) == ["2026-08", "2026-10"],
+   "diaria: Libro IVA a bajar = DDJJ presentadas de los últimos 12 meses sin su libro")
+ok(robot_todo.libros_iva_faltantes("30666666661", dt.date(2026, 12, 3)) == [], "sin lista de presentadas no pide nada")
 print("FALLAS:", fallas)
 sys.exit(1 if fallas else 0)
