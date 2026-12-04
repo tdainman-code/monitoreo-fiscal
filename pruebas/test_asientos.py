@@ -334,7 +334,7 @@ ok(_e["2026-09"]["estado"] == "DIFERENCIA" and _e["2026-10"]["estado"] == "OK" a
    and _e["2026-09"]["solo_en_una"], "Libro IVA vs Mis Comprobantes: diferencia > 2 % / $25.000, 'no comparable' si falta una fuente")
 ok(_e["2026-10"]["tiques"] == 876_446.28 and _e["2026-10"]["tiques_pv"] == [7, 9] and _e["2026-10"]["estado"] == "OK",
    "tiques (ticketeadora) y líquido producto se descuentan: no suben a Mis Comprobantes (Goncalves)")
-ok(_e["2026-10"]["compras_fuera_mc"] == 200_000.0 and "Despacho de importación" in _e["2026-10"]["compras_fuera_mc_detalle"]
+ok(_e["2026-10"]["compras_fuera_mc"] == 200_000.0 and _co.IMPORTACION in _e["2026-10"]["compras_fuera_mc_detalle"]
    and _e["2026-10"]["dif_compras"] == 0.0, "compras: despachos de importación y liquidaciones (LPART/LMAN) se descuentan")
 r = cg.get(f"/cliente/{C2}/relacion").text
 ok("Revisión cruzada" in r and "DIFERENCIA" in r and "no comparable" in r and "Saldo con Mis Comprobantes" in r,
