@@ -527,8 +527,9 @@ def analizar_resultado(meses: list[dict]) -> dict | None:
     de_mc = [m for m in meses if m.get("de_mis_comprobantes")]
     if de_mc:
         c.append(f"En {len(de_mc)} mes(es) no está bajado el Libro IVA ({', '.join(periodo_txt(m['periodo']) for m in de_mc)}): "
-                 "las ventas y compras salen de Mis Comprobantes (no incluye tiques de controlador fiscal). Para tomar el "
-                 "Libro IVA, tocá «Actualizar: Libro IVA».")
+                 "las ventas y compras salen de Mis Comprobantes, que NO incluye las importaciones (despachos de aduana) ni "
+                 "los tiques de controlador fiscal: las compras pueden estar cortas. Es provisorio: hace falta el Libro "
+                 "IVA del Portal IVA (tocá «Actualizar: Libro IVA»).")
     if incompletos:
         c.append(f"Atención: {len(incompletos)} mes(es) con datos incompletos ("
                  + "; ".join(f"{periodo_txt(m['periodo'])}: falta {', '.join(m['faltantes'])}" for m in incompletos)
