@@ -9,6 +9,12 @@ import sys
 import tempfile
 from contextlib import contextmanager
 
+# 04/12/2026: aislada de los datos reales del servidor. El CUIT de prueba es el de un cliente real y la prueba leía su
+# ficha y su SIFERE del servidor (régimen de IIBB): cuando cambió la ficha, la prueba empezó a fallar solo en el servidor.
+os.environ["ROBOTS_DATOS"] = tempfile.mkdtemp()
+os.environ["ROBOTS_BANDEJA"] = tempfile.mkdtemp()
+os.environ["ROBOTS_DB"] = os.path.join(tempfile.mkdtemp(), "almacen.db")
+os.environ["ROBOTS_PUBLICO"] = tempfile.mkdtemp()
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from robots import arca, robot_agip  # noqa: E402
 
