@@ -1544,6 +1544,7 @@ _pp = [x for x in _pp if x["robot"] == "proyeccion_iva_todos"]
 ok(len(_pp) == 1 and _pp[0]["no_antes_de"].endswith("T06:00") and "a las 6:00" in _rg and "programada para el" in _rg,
    "Guido2 programa la corrida: pedido con hora 6:00 y aviso en pantalla")
 _llp = []
+rp.PROGRAMADAS = []                                    # las programadas fijas del repo no cuentan en esta prueba
 _orig_proy = rp._proyeccion_iva_todos
 rp._proyeccion_iva_todos = lambda: _llp.append(1) or "OK simulado"
 rp.procesar()
@@ -1629,6 +1630,23 @@ for _pp_ in (_antp, _hoy.strftime("%Y-%m")):
         "recibidos": {"resumen": {"Total IVA": 1050.0, "Neto gravado total": 5000.0}}}})
 _r6 = cl2.get(f"/cliente/{C2}/iva")
 ok(_r6.status_code == 200 and "Proyección de IVA" in _r6.text, "IVA del cliente con meses sin DJ no se rompe")
+
+# exento / monotributo: ventas para bancos y relación D/C desde Mis Comprobantes (04/12/2026, Asociación Civil)
+_CE = "30000000027"
+usuarios.guardar_datos_cliente(_CE, {"condicion_iva": "Exento"}, "gabriel")
+for _pe, _vt in (("2026-10", 2400000.0), ("2026-11", 2486400.0)):
+    escribir(f"{D}/{_CE}/{_pe}/resultado.json", {"archivos": {
+        "emitidos": {"registros": 280, "resumen": {"Neto gravado total": 0.0, "Total IVA": 0.0, "Exento": 0.0, "No gravado": 0.0,
+                     "Comprobantes B/C (sin IVA discriminado)": _vt, "TOTAL COMPROBANTES": _vt, "Cantidad de comprobantes": 280}},
+        "recibidos": {"registros": 3, "resumen": {"TOTAL COMPROBANTES": 121000.0}}}})
+_lm, _fu = analisis.libro_o_mis_comprobantes(_CE)
+ok(_fu == "Mis Comprobantes" and sorted(_lm) == ["2026-10", "2026-11"], "exento: la fuente es Mis Comprobantes")
+_rme = analisis.resultado_mensual(_CE)
+ok([m["ventas"] for m in _rme] == [2400000.0, 2486400.0], "exento: relación D/C con lo facturado (facturas C)")
+_vbe = cl2.get(f"/cliente/{_CE}/ventas_bancos").text
+ok("2.486.400" in _vbe and "Mis Comprobantes, emitidos" in _vbe, "exento: ventas para bancos desde Mis Comprobantes")
+usuarios.guardar_datos_cliente(_CE, {"condicion_iva": "Responsable inscripto"}, "gabriel")
+ok(analisis.libro_o_mis_comprobantes(_CE)[1] == "Libro IVA", "inscripto: nunca Mis Comprobantes como fuente")
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)

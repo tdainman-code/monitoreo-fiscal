@@ -573,6 +573,7 @@
 {% elif sec == 'ventas_bancos' %}
   {% set r = s.vb %}
   {% if r %}
+  {% if r.fuente == 'Mis Comprobantes' %}<p class="sutil">Exento / monotributo: no tiene Libro IVA; las ventas salen de lo facturado (Mis Comprobantes, emitidos).</p>{% endif %}
   <form method="get" class="filtros">
     <label>Desde <select name="desde">{% for p in s.vb_periodos %}<option value="{{ p }}" {{ 'selected' if p == r.desde }}>{{ p[5:] }}/{{ p[:4] }}</option>{% endfor %}</select></label>
     <label>Hasta <select name="hasta">{% for p in s.vb_periodos %}<option value="{{ p }}" {{ 'selected' if p == r.hasta }}>{{ p[5:] }}/{{ p[:4] }}</option>{% endfor %}</select></label>
@@ -593,7 +594,7 @@
   <tr class="fila-total"><td><b>Total</b></td><td class="num">{{ r.total.neto|pesos }}</td><td class="num">{{ r.total.exento|pesos }}</td><td class="num"><b>{{ r.total.ventas_netas|pesos }}</b></td><td class="num">{{ r.total.iva|pesos }}</td><td class="num"><b>{{ r.total.total|pesos }}</b></td></tr>
   </tbody></table>
   <p class="sutil">Fuente: Libro IVA Digital de las declaraciones juradas de IVA presentadas (Portal IVA). El Excel y la versión para imprimir traen encabezado del contribuyente, totales, promedio mensual, notas y lugar para la firma del contador.</p>
-  {% else %}<p class="sutil">Todavía no hay meses del Libro IVA bajados para este cliente (se bajan en la corrida "Todo").</p>{% endif %}
+  {% else %}<p class="sutil">Todavía no hay meses del Libro IVA bajados para este cliente (se bajan en la corrida "Todo"). Si es exento o monotributista, cargá la Condición frente al IVA en la ficha: las ventas salen de Mis Comprobantes.</p>{% endif %}
 
 {% elif sec == 'agip' %}
   {% set ag = s.agip or {} %}

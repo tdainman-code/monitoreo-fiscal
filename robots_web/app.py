@@ -375,9 +375,10 @@ def cliente(cuit):
 
 
 def _ventas_bancos(cuit):
-    """Reporte de ventas para bancos desde el Libro IVA (Portal IVA), 20/11/2026."""
+    """Reporte de ventas para bancos desde el Libro IVA (Portal IVA), 20/11/2026; exentos / monotributistas: desde
+    Mis Comprobantes emitidos (04/12/2026)."""
     from . import reportes
-    libro = analisis._meses(cuit, "libro_iva")
+    libro, fuente = analisis.libro_o_mis_comprobantes(cuit)
     pers = sorted(libro)
     if not pers:
         return None, libro
@@ -387,7 +388,9 @@ def _ventas_bancos(cuit):
     hasta = request.args.get("hasta") or pers[-1]
     if not (re.fullmatch(r"\d{4}-\d{2}", desde) and re.fullmatch(r"\d{4}-\d{2}", hasta)) or desde > hasta:
         desde, hasta = defecto_desde, pers[-1]
-    return reportes.ventas_bancos(libro, desde, hasta), libro
+    r = reportes.ventas_bancos(libro, desde, hasta)
+    r["fuente"] = fuente
+    return r, libro
 
 
 @app.route("/cliente/<cuit>/percepciones/<formato>")
@@ -459,7 +462,8 @@ def cliente_seccion(cuit, seccion):
         if ej.isdigit():
             s["resultado"] = analisis.analizar_resultado(analisis.resultado_mensual(cuit, int(ej)))
     if seccion == "ventas_bancos":
-        s = {**s, "vb": _ventas_bancos(cuit)[0], "vb_periodos": sorted(analisis._meses(cuit, "libro_iva"))}
+        _vb, _vl = _ventas_bancos(cuit)
+        s = {**s, "vb": _vb, "vb_periodos": sorted(_vl)}
     rob_sec = [r for r in SECCION_ROBOTS.get(seccion, []) if r in pedidos.ROBOTS]
     pend_sec = {p.get("robot") for p in pedidos.pendientes() if p.get("cuit") == cuit}
     ult_sec = [p for p in pedidos.estado() if p.get("cuit") == cuit and p.get("robot") in rob_sec][:2]

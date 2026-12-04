@@ -34,6 +34,17 @@ def _de_noche() -> bool:
     return h >= 19 or h < 7
 
 
+def mc_faltantes(cuit: str, hoy) -> list[str]:
+    """Meses de los últimos 12 (sin el en curso) sin Mis Comprobantes bajado."""
+    out, d = [], hoy.replace(day=1)
+    for _ in range(12):
+        d = (d - timedelta(days=1)).replace(day=1)
+        p = d.strftime("%Y-%m")
+        if not os.path.exists(os.path.join(DATOS, cuit, p, "resultado.json")):
+            out.append(p)
+    return sorted(out)
+
+
 def libros_iva_faltantes(cuit: str, hoy) -> list[str]:
     """Meses de los últimos 12 con DDJJ de IVA presentada (según el Portal IVA) y sin Libro IVA bajado."""
     if robot_iva_ddjj.iva_activo_registral(cuit) is False:       # monotributista: no tiene Libro IVA
@@ -114,6 +125,10 @@ def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses
             en_curso.append(ant)
         if modo == "proyeccion" and periodo:                 # 03/12/2026: el que programa la corrida elige el mes
             en_curso = [periodo]
+        elif robot_iva_ddjj.iva_activo_registral(cuit) is False:
+            # 04/12/2026 (Gaby, Asociación Civil exenta): sin Libro IVA, las ventas salen de Mis Comprobantes: la diaria
+            # completa los meses de los últimos 12 que no estén bajados (los ya bajados no se repiten)
+            en_curso += [p for p in mc_faltantes(cuit, hoy) if p not in en_curso]
         pasos = [p for p in pasos if p[0] != "mis_comprobantes"] + [
             ("mis_comprobantes", robot_mis_comprobantes.paso_periodos(cuit, en_curso, est["mc"], forzar=True))]
     # 03/12/2026 (Gaby): modo "proyeccion" = solo lo que arma la Proyección de IVA (Mis Comprobantes + DDJJ anterior)

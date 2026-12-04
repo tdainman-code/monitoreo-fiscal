@@ -989,6 +989,9 @@ def ficha(cuit: str) -> dict:
     if meses_liva:
         b.append({"id": "ventas_bancos", "titulo": "Ventas para bancos", "valor": None,
                   "sub": "reporte mensual desde el Portal IVA (Excel / PDF)", "color": "gris"})
+    elif _no_inscripto_iva(cuit, base) and glob.glob(os.path.join(base, "[0-9][0-9][0-9][0-9]-[0-9][0-9]", "resultado.json")):
+        b.append({"id": "ventas_bancos", "titulo": "Ventas para bancos", "valor": None,      # exento (04/12/2026)
+                  "sub": "reporte mensual desde lo facturado (Mis Comprobantes)", "color": "gris"})
     b.append({"id": "informes", "titulo": "Informes Excel", "valor": len(inf), "sub": "para bajar", "color": "gris"})
     # 20/11/2026: todos los clientes muestran las MISMAS tarjetas en el MISMO orden; si todavía no hay datos de algo,
     # la tarjeta aparece en gris diciendo por qué (antes desaparecía y cada ficha se veía distinta).

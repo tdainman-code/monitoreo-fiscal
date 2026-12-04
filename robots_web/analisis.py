@@ -399,12 +399,38 @@ def ejercicios_resultado(cuit: str) -> list[dict]:
              "texto": f"Balance que cierra en {meses_txt[mc - 1]}-{a}"} for a in anios]
 
 
+def libro_o_mis_comprobantes(cuit: str) -> tuple[dict, str]:
+    """04/12/2026 (Gaby, Asociación Civil exenta): el responsable inscripto se mira SIEMPRE con su Libro IVA declarado.
+    El exento / monotributista no tiene Libro IVA: sus ventas son lo que factura, y eso está en Mis Comprobantes
+    (emitidos). Devuelve {periodo: resumen con las mismas claves del Libro IVA} y la fuente."""
+    liva = _meses(cuit, "libro_iva")
+    if liva or not datos._no_inscripto_iva(cuit, os.path.join(datos.DATOS, cuit)):
+        return liva, "Libro IVA"
+    out = {}
+    for ruta in glob.glob(os.path.join(datos.DATOS, cuit, "[0-9][0-9][0-9][0-9]-[0-9][0-9]", "resultado.json")):
+        per = os.path.basename(os.path.dirname(ruta))
+        arch = (_leer(ruta) or {}).get("archivos") or {}
+        emi = arch.get("emitidos") or {}
+        rec = arch.get("recibidos") or {}
+        if not (emi.get("resumen") or emi.get("registros") == 0):
+            continue                                 # mes sin Mis Comprobantes emitidos bajado
+        v = dict(emi.get("resumen") or {})
+        # sin IVA discriminado (facturas C / B de un exento): para el exento es venta exenta
+        v["Exento"] = _num(v.get("Exento")) + _num(v.pop("Comprobantes B/C (sin IVA discriminado)", 0))
+        c = rec.get("resumen") or {}
+        # el exento no computa crédito fiscal: la compra es el total del comprobante
+        out[per] = {"ventas": v, "compras": {"Comprobantes B/C (sin IVA discriminado)": _num(c.get("TOTAL COMPROBANTES"))},
+                    "fuente": "Mis Comprobantes"}
+    return out, ("Mis Comprobantes" if out else "Libro IVA")
+
+
 def resultado_mensual(cuit: str, ejercicio: int | None = None) -> list[dict]:
     """Relación débito/crédito con las MISMAS fórmulas que el Excel del robot (informe_cliente.relacion_dc):
     erogaciones = compras + (remuneraciones + cargas sociales) + IIBB determinado;
     saldo = ventas − erogaciones; índice = erogaciones / ventas; margen = 1 − índice; y sus acumulados.
-    Fuentes: Libro IVA (Portal IVA), F.931 y SIFERE/ARBA. No usa Mis Comprobantes."""
-    liva = _meses(cuit, "libro_iva")
+    Fuentes: Libro IVA (Portal IVA), F.931 y SIFERE/ARBA. Mis Comprobantes solo para exentos / monotributistas
+    (no tienen Libro IVA; 04/12/2026)."""
+    liva, _fuente = libro_o_mis_comprobantes(cuit)
     from . import asientos                           # F.931 + lo que completó a mano el encargado (19/11/2026)
     f931 = asientos.f931_con_manual(cuit)
     iibb = _iibb(cuit)
