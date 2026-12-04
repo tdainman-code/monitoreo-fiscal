@@ -170,7 +170,12 @@ def iva_en_curso(cuit: str, hoy=None) -> list[dict]:
     return out
 
 
-def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None) -> dict | None:
+def _mes_anterior(per: str) -> str:
+    a, m_ = int(per[:4]), int(per[5:7])
+    return f"{a - (m_ == 1)}-{(m_ - 2) % 12 + 1:02d}"
+
+
+def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None, _encadenar: bool = True) -> dict | None:
     """02/12/2026 (Gaby, solapa "Proyección de IVA"): resultado del IVA de un mes con lo que baja la corrida diaria de Mis
     Comprobantes, el saldo a favor de la DJ anterior (Cuentas Tributarias) y lo que carga el equipo a mano (IVA de tickets
     y de despachos de importación, que no están en Mis Comprobantes). None si no hay datos del mes."""
@@ -191,6 +196,22 @@ def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None) -> dict
     sct = _saldos_iva_anteriores(cuit, per)
     dj = _saldos_iva_ddjj(cuit, per)
     ant = dj or sct
+    fuente = "DDJJ" if dj else "Cuentas Tributarias"
+    estimado = False
+    if not dj and sct["saldo_tecnico"] is None and sct["sld"] is None and _encadenar:
+        # 04/12/2026 (Gaby): la DDJJ del mes anterior todavía no se presentó (diciembre: la de noviembre vence a mitad
+        # de mes). El saldo que arrastra sale de la PROYECCIÓN de ese mes: si da a favor, pasa como saldo técnico; si
+        # da a pagar, no arrastra nada. Queda marcado como estimado.
+        pa = _mes_anterior(per)
+        try:
+            from . import usuarios as _u
+            aj_ant = (_u.iva_ajustes(pa, cuit) or {}).get(cuit)
+        except Exception:
+            aj_ant = None
+        prev = proyeccion_iva_mes(cuit, pa, aj_ant, _encadenar=False)
+        if prev and prev["saldo_ant_cargado"]:
+            ant = {"saldo_tecnico": round(max(0.0, -prev["resultado"]), 2), "sld": 0.0, "periodo": pa, "al": prev["corrida"]}
+            fuente, estimado = f"proyección de {periodo_txt(pa)} (estimado: su DDJJ todavía no está presentada)", True
     st, sld = ant["saldo_tecnico"] or 0.0, ant["sld"] or 0.0
     diferencia_sct = None
     if dj and sct["saldo_tecnico"] is not None:
@@ -203,7 +224,7 @@ def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None) -> dict
             "debito": deb, "credito": cred, "iva": round(deb - cred, 2), "saldo_tecnico_ant": st, "sld_ant": sld,
             "saldo_ant_cargado": ant["saldo_tecnico"] is not None or ant["sld"] is not None,
             "saldo_ant_periodo": ant["periodo"], "saldo_ant_al": ant["al"],
-            "saldo_ant_fuente": "DDJJ" if dj else "Cuentas Tributarias", "diferencia_sct": diferencia_sct,
+            "saldo_ant_fuente": fuente, "saldo_ant_estimado": estimado, "diferencia_sct": diferencia_sct,
             "resultado": resultado,
             "dj_presentada": per in _meses(cuit, "libro_iva")}
 

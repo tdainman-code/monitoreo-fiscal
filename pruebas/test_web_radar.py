@@ -1647,6 +1647,23 @@ _vbe = cl2.get(f"/cliente/{_CE}/ventas_bancos").text
 ok("2.486.400" in _vbe and "Mis Comprobantes, emitidos" in _vbe, "exento: ventas para bancos desde Mis Comprobantes")
 usuarios.guardar_datos_cliente(_CE, {"condicion_iva": "Responsable inscripto"}, "gabriel")
 ok(analisis.libro_o_mis_comprobantes(_CE)[1] == "Libro IVA", "inscripto: nunca Mis Comprobantes como fuente")
+
+# proyección encadenada: si la DDJJ del mes anterior no está presentada, arrastra el resultado proyectado (04/12/2026)
+_CQ = "30000000035"
+escribir(f"{D}/{_CQ}/iva_ddjj/2026-10.json", {"saldo_tecnico": 500.0, "sld": 0.0, "fecha": "2026-11-20"})
+for _pq, _de, _cr in (("2026-11", 1000.0, 1800.0), ("2026-12", 900.0, 100.0)):
+    escribir(f"{D}/{_CQ}/{_pq}/resultado.json", {"fecha": "2026-12-04T05:30:00", "archivos": {
+        "emitidos": {"resumen": {"Total IVA": _de}}, "recibidos": {"resumen": {"Total IVA": _cr}}}})
+_nov = analisis.proyeccion_iva_mes(_CQ, "2026-11")
+_dic = analisis.proyeccion_iva_mes(_CQ, "2026-12")
+ok(_nov["resultado"] == -1300.0 and _dic["saldo_ant_cargado"] and _dic["saldo_tecnico_ant"] == 1300.0
+   and _dic["saldo_ant_estimado"] and _dic["resultado"] == -500.0,
+   "diciembre arrastra el saldo a favor proyectado de noviembre (DDJJ de noviembre sin presentar)")
+escribir(f"{D}/{_CQ}/2026-11/resultado.json", {"fecha": "2026-12-04T05:30:00", "archivos": {
+    "emitidos": {"resumen": {"Total IVA": 5000.0}}, "recibidos": {"resumen": {"Total IVA": 100.0}}}})
+_dic = analisis.proyeccion_iva_mes(_CQ, "2026-12")
+ok(_dic["saldo_ant_cargado"] and _dic["saldo_tecnico_ant"] == 0.0 and _dic["resultado"] == 800.0,
+   "si noviembre proyecta a pagar, diciembre no arrastra saldo y no se marca como 'no cargada'")
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)
