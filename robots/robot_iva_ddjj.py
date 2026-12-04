@@ -324,10 +324,24 @@ def _ir_a_lista(page, base: str) -> None:
             return
     except Exception:
         pass
+    _si_volvio_al_login(page)
     page.goto(base + "#/declaraciones.anteriores", wait_until="domcontentloaded")
     if _esperar_lista(page, 30):
         return
+    _si_volvio_al_login(page)
     raise arca.ErrorRobot("Portal IVA: no apareció la lista de declaraciones juradas de IVA presentadas")
+
+
+def _si_volvio_al_login(page) -> None:
+    """04/12/2026 (captura de los 81 'no apareció la lista'): ARCA había cerrado la sesión y la página era la de
+    'Ingresar con Clave Fiscal'. Eso no es un error de la pantalla: es sesión perdida y el robot vuelve a entrar."""
+    try:
+        txt = page.inner_text("body", timeout=3000)
+    except Exception:
+        txt = ""
+    if re.search(r"auth\.afip|/contribuyente_/login|login\.xhtml", page.url or "", re.I) or \
+            re.search(r"Ingresar con Clave Fiscal", txt, re.I):
+        raise arca.SesionPerdida("Portal IVA: ARCA cerró la sesión (volvió a 'Ingresar con Clave Fiscal')")
 
 
 def _filas(page) -> list[dict]:

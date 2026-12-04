@@ -73,4 +73,19 @@ with sync_playwright() as pw:
     b.close()
 
 print("TODO OK" if ok else "FALLAS")
+# representado elegido en la pantalla nueva (04/12/2026, captura de ABS Energía): CUIT en la ficha o nombre en la solapa
+from robots import robot_dfe as _rd  # noqa: E402
+with sync_playwright() as pw:
+    b = pw.chromium.launch()
+    p = b.new_page()
+    p.set_content('<ul class="nav nav-tabs"><li><a class="nav-link">Mis Comunicaciones (0)</a></li><li><a class="nav-link">'
+                  'Comunicaciones de <span class="badge">ABS ENERGIA S.A. (30711882339) x</span></a></li></ul><input value="30711882339">')
+    _rd._NOMBRE_ELEGIDO["n"] = ""
+    chk(_rd._elegido(p, "30711882339") and not _rd._elegido(p, "30707498257"), "DFE nuevo: el CUIT en la ficha de la solapa cuenta como elegido")
+    p.set_content(HTML)
+    _rd._NOMBRE_ELEGIDO["n"] = "NABAJUMA S.A."
+    chk(_rd._elegido(p, "30700000001"), "DFE nuevo: solapa con el nombre del renglón elegido")
+    p.set_content(HTML.replace("Comunicaciones de NABAJUMA S.A. x", "Comunicaciones de Todos tus representados (75) x"))
+    chk(not _rd._elegido(p, "30700000001"), "DFE nuevo: 'Todos tus representados' no es el cliente")
+    b.close()
 sys.exit(0 if ok else 1)

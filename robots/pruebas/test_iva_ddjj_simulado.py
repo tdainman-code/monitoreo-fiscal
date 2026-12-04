@@ -74,6 +74,8 @@ def portal_iva(route):
         const r = JSON.parse(sessionStorage.getItem('rep') || JSON.stringify(yo));
         document.getElementById('cab').innerText = yo[1]+' [CUIT '+fm(yo[0])+']\\nREPRESENTANDO A: '+r[1]+' [CUIT '+fm(r[0])+']';
         const h = location.hash, app = document.getElementById('app');
+        if ({str(M.get('login', False)).lower()} && h !== '#/changeRelation' && sessionStorage.getItem('rep')) {{
+          app.innerHTML = '<h1>Ingresar con Clave Fiscal</h1><label>CUIT/CUIL</label><input><button>Siguiente</button>'; return; }}
         if (h === '#/changeRelation') {{
           app.innerHTML = '<h1>Elegí una persona para ingresar</h1>' + emp.map(e =>
             `<div class="t" data-c="${{e[0]}}"><span>${{e[1]}}</span> <span>[CUIT ${{fm(e[0])}}]</span></div>`).join('');
@@ -173,6 +175,11 @@ with sync_playwright() as pw:
     M["a_pagar"] = False
     pres = json.load(open(os.path.join(r.DATOS, EMP[0], "iva_ddjj", "presentadas.json")))
     ok([x["periodo"] for x in pres] == ["2026-10", "2026-09", "2025-06"], f"lista de presentadas sin la del Libro IVA ({pres})")
+    limpiar()
+    M["login"] = True
+    est, e = correr(pw)
+    M["login"] = False
+    ok(isinstance(e, arca.SesionPerdida), f"ARCA cerró la sesión (volvió al login): sesión perdida, se reingresa ({type(e).__name__}: {e})")
     est, e = correr(pw, OTRA[0] if False else "30777777776")
     ok(e is not None and not os.path.exists(os.path.join(r.DATOS, "30777777776", "iva_ddjj", "2026-10.json")),
        f"empresa que el usuario no representa: no lee nada ({type(e).__name__})")

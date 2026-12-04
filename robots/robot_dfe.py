@@ -101,7 +101,42 @@ def _valor_selector(page) -> list[str] | None:
         return s ? [s.value || '', ...[...s.options].map(o => o.value)] : null; }""")
 
 
+JS_ELEGIDO = """([cuit, nombre]) => {
+  // 04/12/2026 (captura de ABS Energía): la pantalla nueva ya no deja el CUIT en el <select>: lo muestra como una
+  // "ficha" dentro de la solapa "Comunicaciones de [NOMBRE (CUIT) x]". Se mira el texto completo (textContent, sin el
+  // recorte visual) y los title de las solapas / fichas.
+  const sel = document.querySelector('#select-representados');
+  if (sel && (sel.value || '').replace(/\\D/g, '') === cuit) return 'select';
+  const nodos = [...document.querySelectorAll('[role=tab], .nav-link, .nav-tabs *, .badge, .chip, .tag, .pill, [class*=chip], [class*=badge], [class*=tag]')];
+  for (const n of nodos) {
+    const t = ((n.textContent || '') + ' ' + (n.getAttribute('title') || '')).replace(/\\D/g, '');
+    if (t.includes(cuit)) return 'ficha';
+  }
+  // la solapa a veces trae solo el nombre: "Comunicaciones de NABAJUMA S.A. x" (el nombre del renglón que se tocó)
+  const norm = x => (x || '').toUpperCase().normalize('NFD').replace(/[^A-Z0-9]/g, '');
+  const nb = norm(nombre);
+  if (nb.length >= 4) {
+    for (const n of document.querySelectorAll('[role=tab], .nav-link, .nav-item, .nav-tabs *')) {
+      const t = n.textContent || '';
+      if (/Comunicaciones de/i.test(t) && !/Todos tus representados/i.test(t) && norm(t).includes(nb)) return 'nombre';
+    }
+  }
+  return '';
+}"""
+
+
+_NOMBRE_ELEGIDO = {"n": ""}
+
+
+def _elegido(page, cuit: str) -> bool:
+    try:
+        return bool(page.evaluate(JS_ELEGIDO, [cuit, _NOMBRE_ELEGIDO["n"]]))
+    except Exception:
+        return False
+
+
 def _elegir_representado(page, cuit: str):
+    _NOMBRE_ELEGIDO["n"] = ""
     page.get_by_role("tab", name=re.compile(r"representados", re.I)).first.click()
     arca.pausa(1.5, 2.5)
     vals = None
@@ -115,7 +150,7 @@ def _elegir_representado(page, cuit: str):
     if cuit not in [re.sub(r"\D", "", v) for v in vals[1:]]:
         raise arca.SinRepresentado(f"DFE: {arca.cuit_fmt(cuit)} no está entre los representados del usuario")
     for intento in range(3):
-        if re.sub(r"\D", "", (_valor_selector(page) or [""])[0]) == cuit:
+        if re.sub(r"\D", "", (_valor_selector(page) or [""])[0]) == cuit or (intento and _elegido(page, cuit)):
             break
         # 28/11/2026: pantalla nueva "Selecciona tu representado" (lista con buscador "Buscar"). Primero, elegirlo
         # directamente en el <select> (con su evento change); si la página no lo toma, abrir la lista, escribir el
@@ -126,7 +161,7 @@ def _elegir_representado(page, cuit: str):
             page.evaluate("""() => { const s = document.querySelector('#select-representados');
                 s.dispatchEvent(new Event('input', {bubbles: true})); s.dispatchEvent(new Event('change', {bubbles: true})); }""")
             arca.pausa(2.0, 3.0)
-            if re.sub(r"\D", "", (_valor_selector(page) or [""])[0]) == cuit:
+            if re.sub(r"\D", "", (_valor_selector(page) or [""])[0]) == cuit or _elegido(page, cuit):
                 break
         except Exception:
             pass
@@ -145,10 +180,14 @@ def _elegir_representado(page, cuit: str):
             item.first.wait_for(state="visible", timeout=15_000)
         except Exception:
             continue
+        try:                                  # "NOMBRE - CUIT": el nombre sirve para controlar la solapa después
+            _NOMBRE_ELEGIDO["n"] = re.split(r"\s+-\s+|\s*\(|\s*\[", item.first.inner_text(timeout=2000).strip())[0]
+        except Exception:
+            _NOMBRE_ELEGIDO["n"] = ""
         item.first.click()
         arca.pausa(2.0, 3.5)
     elegido = re.sub(r"\D", "", (_valor_selector(page) or [""])[0])
-    if elegido != cuit:
+    if elegido != cuit and not _elegido(page, cuit):
         _foto_error(page, cuit)              # 30/11/2026: 17 clientes así y sin pantalla para ver qué pasó
         raise arca.CuitEquivocado(f"DFE: se eligió {cuit} y quedó {elegido or 'nada'}")
 
