@@ -86,8 +86,8 @@ os.makedirs(os.path.join(TMP, CE, "sistema_registral"))
 json.dump({"impuestos": [{"codigo": "32", "estado": "ACTIVO"}]}, open(os.path.join(TMP, CE, "sistema_registral", "2026-12-01.json"), "w"))
 for per, vt in (("2026-10", 2400000.0), ("2026-11", 2486400.0)):
     os.makedirs(os.path.join(TMP, CE, per))
-    json.dump({"archivos": {"emitidos": {"registros": 280, "resumen": {"Comprobantes B/C (sin IVA discriminado)": vt,
-                                                                         "TOTAL COMPROBANTES": vt}},
+    json.dump({"archivos": {"emitidos": {"registros": 280, "resumen": {"Comprobantes B/C (sin IVA discriminado)": 0.0,
+                                                                         "Diferencia sin identificar": vt, "TOTAL COMPROBANTES": vt}},
                             "recibidos": {"registros": 2, "resumen": {"Comprobantes B/C (sin IVA discriminado)": 1000.0}}}},
               open(os.path.join(TMP, CE, per, "resultado.json"), "w"))
 rex = os.path.join(TMP, "rel_exento.xlsx")

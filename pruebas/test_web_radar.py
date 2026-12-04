@@ -1642,14 +1642,17 @@ usuarios.guardar_datos_cliente(_CE, {"condicion_iva": "Exento"}, "gabriel")
 for _pe, _vt in (("2026-10", 2400000.0), ("2026-11", 2486400.0)):
     escribir(f"{D}/{_CE}/{_pe}/resultado.json", {"archivos": {
         "emitidos": {"registros": 280, "resumen": {"Neto gravado total": 0.0, "Total IVA": 0.0, "Exento": 0.0, "No gravado": 0.0,
-                     "Comprobantes B/C (sin IVA discriminado)": _vt, "TOTAL COMPROBANTES": _vt, "Cantidad de comprobantes": 280}},
+                     "Comprobantes B/C (sin IVA discriminado)": 0.0, "Diferencia sin identificar": _vt,
+                     "TOTAL COMPROBANTES": _vt, "Cantidad de comprobantes": 280}},
         "recibidos": {"registros": 3, "resumen": {"TOTAL COMPROBANTES": 121000.0}}}})
 _lm, _fu = analisis.libro_o_mis_comprobantes(_CE)
 ok(_fu == "Mis Comprobantes" and sorted(_lm) == ["2026-10", "2026-11"], "exento: la fuente es Mis Comprobantes")
 _rme = analisis.resultado_mensual(_CE)
 ok([m["ventas"] for m in _rme] == [2400000.0, 2486400.0], "exento: relación D/C con lo facturado (facturas C)")
 _vbe = cl2.get(f"/cliente/{_CE}/ventas_bancos").text
-ok("2.486.400" in _vbe and "Mis Comprobantes, emitidos" in _vbe, "exento: ventas para bancos desde Mis Comprobantes")
+ok("2.486.400" in _vbe and "Mis Comprobantes, emitidos" in _vbe and "Sin DDJJ de IVA" not in _vbe
+   and re.search(r"Total</b>.*?4\.886\.400,00.*?4\.886\.400,00", _vbe, re.S) is not None,
+   "exento: ventas para bancos desde Mis Comprobantes, ventas netas = lo facturado")
 escribir(f"{D}/{_CE}/libro_iva/2026-10.json", {"ventas": {}, "compras": {}})
 ok(analisis.libro_o_mis_comprobantes(_CE)[1] == "Mis Comprobantes", "exento: aunque haya algo del Portal IVA, la fuente es Mis Comprobantes")
 ok('name="robot" value="mis_comprobantes"' in cl2.get(f"/cliente/{_CE}/ventas_bancos").text,

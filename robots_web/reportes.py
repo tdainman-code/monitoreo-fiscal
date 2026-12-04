@@ -154,7 +154,7 @@ def ventas_bancos_excel(r: dict, nombre: str, cuit: str, condicion: str = "", ho
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     for f in r["filas"]:
         if f["sin_dj"]:
-            ws.append([f["mes"], "Sin DDJJ de IVA presentada"])
+            ws.append([f["mes"], "Sin Mis Comprobantes bajado" if r.get("fuente") == "Mis Comprobantes" else "Sin DDJJ de IVA presentada"])
             ws.cell(ws.max_row, 2).font = Font(italic=True, color="9C5700")
             continue
         ws.append([f["mes"], f["neto"], f["exento"], f["ventas_netas"], f["iva"], f["otros"], f["total"], f["cantidad"]])
@@ -173,7 +173,9 @@ def ventas_bancos_excel(r: dict, nombre: str, cuit: str, condicion: str = "", ho
     for col, w in zip("ABCDEFGH", (30, 17, 17, 19, 17, 15, 18, 13)):
         ws.column_dimensions[col].width = w
     ws.row_dimensions[6].height = 32
-    notas = ["Fuente: Libro IVA Digital — declaraciones juradas de IVA (F.2002) presentadas ante ARCA (Portal IVA).",
+    notas = ["Fuente: Mis Comprobantes (ARCA) — comprobantes emitidos (exento / monotributo: no tiene Libro IVA)."
+             if r.get("fuente") == "Mis Comprobantes" else
+             "Fuente: Libro IVA Digital — declaraciones juradas de IVA (F.2002) presentadas ante ARCA (Portal IVA).",
              "Ventas netas = neto gravado + exento y no gravado (sin IVA). Total facturado = incluye IVA y otros tributos.",
              "Importes en pesos; notas de crédito restadas."]
     if r["faltan"]:

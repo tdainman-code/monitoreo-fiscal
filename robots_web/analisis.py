@@ -471,8 +471,12 @@ def libro_o_mis_comprobantes(cuit: str) -> tuple[dict, str]:
         if not (emi.get("resumen") or emi.get("registros") == 0):
             continue                                 # mes sin Mis Comprobantes emitidos bajado
         v = dict(emi.get("resumen") or {})
-        # sin IVA discriminado (facturas C / B de un exento): para el exento es venta exenta
-        v["Exento"] = _num(v.get("Exento")) + _num(v.pop("Comprobantes B/C (sin IVA discriminado)", 0))
+        # facturas C / B de un exento: no traen neto ni IVA discriminado (en emitidos el lector las deja como
+        # "diferencia sin identificar"): todo lo facturado sin IVA es venta exenta. 04/12/2026 (Asociación Civil)
+        sin_iva = (_num(v.get("TOTAL COMPROBANTES")) - _num(v.get("Neto gravado total")) - _num(v.get("Total IVA"))
+                   - _num(v.get("No gravado")) - _num(v.get("Exento")) - _num(v.get("Otros tributos / percepciones")))
+        v.pop("Comprobantes B/C (sin IVA discriminado)", None)
+        v["Exento"] = round(_num(v.get("Exento")) + max(0.0, sin_iva), 2)
         c = rec.get("resumen") or {}
         # el exento no computa crédito fiscal: la compra es el total del comprobante
         out[per] = {"ventas": v, "compras": {"Comprobantes B/C (sin IVA discriminado)": _num(c.get("TOTAL COMPROBANTES"))},

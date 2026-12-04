@@ -586,14 +586,15 @@
     <div class="tarjeta"><span class="sutil">Total facturado (con IVA)</span><b>{{ r.total.total|pesos }}</b></div>
     <div class="tarjeta"><span class="sutil">Promedio mensual neto ({{ r.total.meses }} meses)</span><b>{{ r.total.promedio_netas|pesos }}</b></div>
   </div>
-  {% if r.faltan %}<div class="aviso">Sin DDJJ de IVA presentada (o sin bajar todavía): {{ r.faltan|join(', ') }}.</div>{% endif %}
+  {% set mc_ = r.fuente == 'Mis Comprobantes' %}{% set sin_txt = 'Sin Mis Comprobantes bajado' if mc_ else 'Sin DDJJ de IVA presentada' %}
+  {% if r.faltan %}<div class="aviso">{{ sin_txt }}{{ '' if mc_ else ' (o sin bajar todavía)' }}: {{ r.faltan|join(', ') }}.{% if mc_ %} Tocá «Actualizar: Mis Comprobantes» arriba: baja los 12 meses que falten.{% endif %}</div>{% endif %}
   <table class="tabla"><thead><tr><th>Mes</th><th class="num">Neto gravado</th><th class="num">Exento / no gravado</th><th class="num">Ventas netas</th><th class="num">IVA</th><th class="num">Total facturado</th></tr></thead><tbody>
-  {% for f in r.filas %}{% if f.sin_dj %}<tr><td>{{ f.mes }}</td><td colspan="5" class="sutil">Sin DDJJ de IVA presentada</td></tr>
+  {% for f in r.filas %}{% if f.sin_dj %}<tr><td>{{ f.mes }}</td><td colspan="5" class="sutil">{{ sin_txt }}</td></tr>
   {% else %}<tr><td>{{ f.mes }}</td><td class="num" data-l="Neto gravado">{{ f.neto|pesos }}</td><td class="num" data-l="Exento / no gravado">{{ f.exento|pesos }}</td>
     <td class="num" data-l="Ventas netas"><b>{{ f.ventas_netas|pesos }}</b></td><td class="num" data-l="IVA">{{ f.iva|pesos }}</td><td class="num" data-l="Total">{{ f.total|pesos }}</td></tr>{% endif %}{% endfor %}
   <tr class="fila-total"><td><b>Total</b></td><td class="num">{{ r.total.neto|pesos }}</td><td class="num">{{ r.total.exento|pesos }}</td><td class="num"><b>{{ r.total.ventas_netas|pesos }}</b></td><td class="num">{{ r.total.iva|pesos }}</td><td class="num"><b>{{ r.total.total|pesos }}</b></td></tr>
   </tbody></table>
-  <p class="sutil">Fuente: Libro IVA Digital de las declaraciones juradas de IVA presentadas (Portal IVA). El Excel y la versión para imprimir traen encabezado del contribuyente, totales, promedio mensual, notas y lugar para la firma del contador.</p>
+  <p class="sutil">Fuente: {{ 'Mis Comprobantes (comprobantes emitidos; exento / monotributo, sin Libro IVA)' if mc_ else 'Libro IVA Digital de las declaraciones juradas de IVA presentadas (Portal IVA)' }}. El Excel y la versión para imprimir traen encabezado del contribuyente, totales, promedio mensual, notas y lugar para la firma del contador.</p>
   {% else %}<p class="sutil">Todavía no hay meses del Libro IVA bajados para este cliente (se bajan en la corrida "Todo"). Si es exento o monotributista, cargá la Condición frente al IVA en la ficha: las ventas salen de Mis Comprobantes.</p>{% endif %}
 
 {% elif sec == 'agip' %}

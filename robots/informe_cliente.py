@@ -200,8 +200,12 @@ def relacion_dc(cuit: str, nombre: str, periodos: list[str], ruta: str) -> dict:
     r_vex = datos("Exento", lambda p: val(p, "emitidos", "Exento"))
     def _sin_desglose(p):                          # facturas C / alquileres sin desglose (20/11/2026)
         l = liva.get(p)
-        if not l and no_ri:                       # exento: sus facturas C / B son la venta (sin IVA)
-            return val(p, "emitidos", "Comprobantes B/C (sin IVA discriminado)")
+        if not l and no_ri:                       # exento: lo facturado sin IVA (facturas C / B) es la venta
+            if val(p, "emitidos", "TOTAL COMPROBANTES") is None:
+                return None
+            return round(max(0.0, sum((val(p, "emitidos", k) or 0) * sg for k, sg in (
+                ("TOTAL COMPROBANTES", 1), ("Neto gravado total", -1), ("Total IVA", -1), ("No gravado", -1),
+                ("Exento", -1), ("Otros tributos / percepciones", -1)))), 2)
         if not l:
             return None
         v = l.get("ventas") or {}
