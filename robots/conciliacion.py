@@ -44,6 +44,23 @@ NOMBRES = {1: "Factura A", 2: "Nota de Débito A", 3: "Nota de Crédito A", 11: 
            66: "Despacho de importación", 81: "Tique Factura A", 83: "Tique"}
 
 
+CUIT_ADUANA = {"33693450239"}            # ARCA (ex AFIP / DGA): la liquida la Aduana
+IMPORTACION = "Importación (régimen común o simplificado)"
+
+
+def es_importacion(c: dict) -> bool:
+    """03/12/2026 (Gaby, Peuya): las importaciones (despacho de régimen común o courier / envíos simplificados) figuran
+    en el Libro IVA con la Aduana (ARCA) como 'vendedor', a veces como Factura A o Tique Factura A. No van a Mis
+    Comprobantes: no son una diferencia."""
+    return (int(c.get("tipo") or 0) == 66 or re.sub(r"\D", "", str(c.get("cuit") or "")) in CUIT_ADUANA
+            or re.search(r"ADUAN|AGENCIA DE RECAUDACI[OÓ]N Y CONTROL", str(c.get("nombre") or ""), re.I) is not None
+            or re.fullmatch(r"\d{5}[A-Z]{2}\d{2}\d{6}[A-Z]", str(c.get("numero_txt") or "")) is not None)
+
+
+def _nombre_compra(c: dict) -> str:
+    return IMPORTACION if es_importacion(c) else NOMBRES.get(c["tipo"], f"Tipo {c['tipo']}")
+
+
 def _leer_json(r):
     with open(r, encoding="utf-8") as f:
         return json.load(f)
@@ -279,7 +296,7 @@ def conciliar(cuit: str) -> dict:
             k = _clave(c["cuit"], c["tipo"], c["punto_venta"], c["numero"])
             if k in vistos_mc or (k[:1] + k[2:]) in vistos_mc:
                 continue
-            solo_liva.append({"Período": per, "Fecha": c["fecha"], "Comprobante": NOMBRES.get(c["tipo"], f"Tipo {c['tipo']}"),
+            solo_liva.append({"Período": per, "Fecha": c["fecha"], "Comprobante": _nombre_compra(c),
                               "Pto. venta": c["punto_venta"], "Número": c["numero"], "CUIT emisor": c["cuit"],
                               "Emisor": c["nombre"], "Neto gravado": c["neto"], "IVA": c["iva"], "Total": c["total"]})
     # Error de carga (caso real de Gaby, 17/11/2026: tique 8-27327 cargado en el Libro como 8-27227, misma fecha e
@@ -457,11 +474,12 @@ def compras_fuera_mc(d: dict) -> tuple[float, dict]:
     tot, por = 0.0, {}
     for c in d.get("comprobantes_compras") or []:
         tipo = int(c.get("tipo") or 0)
-        if tipo in ELECTRONICOS:
+        imp = es_importacion(c)
+        if tipo in ELECTRONICOS and not imp:
             continue
         v = float(c.get("total") or 0) - float(c.get("iva") or 0)
         tot += v
-        k = NOMBRES.get(tipo, f"Tipo {tipo}")
+        k = IMPORTACION if imp else NOMBRES.get(tipo, f"Tipo {tipo}")
         por[k] = round(por.get(k, 0.0) + v, 2)
     return round(tot, 2), por
 

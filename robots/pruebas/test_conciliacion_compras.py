@@ -114,5 +114,15 @@ json.dump({"archivos": {"emitidos": {"tipo": "emitidos", "registros": 0, "archiv
                         "recibidos": {"tipo": "recibidos", "registros": 0, "archivo": None}}}, open(os.path.join(_m, "resultado.json"), "w"))
 chk("Mis Comprobantes: mes sin comprobantes cuenta 0 (no 'falta')", conciliacion._mc_totales("20999999995", "2025-11") == {"ventas": 0.0, "compras": 0.0})
 chk("Mis Comprobantes: mes no bajado sigue siendo 'falta'", conciliacion._mc_totales("20999999995", "2025-10") is None)
+# importaciones (Aduana/ARCA como vendedor, Factura A o Tique Factura A): no van a Mis Comprobantes (Gaby 03/12/2026, Peuya)
+_imp = {"comprobantes_compras": [
+    {"tipo": 1, "cuit": "33693450239", "nombre": "AGENCIA DE RECAUDACION Y CONTR", "total": 1210.0, "iva": 210.0},
+    {"tipo": 81, "cuit": "33693450239", "nombre": "AGENCIA DE RECAUDACION Y CONTROL ADUANERO", "total": 121.0, "iva": 21.0},
+    {"tipo": 1, "cuit": "30711111112", "nombre": "PROVEEDOR SA", "total": 605.0, "iva": 105.0}]}
+_t, _d = conciliacion.compras_fuera_mc(_imp)
+chk("importaciones (régimen común o simplificado) aparte, no como 'Tique Factura A'",
+    _t == 1100.0 and list(_d) == [conciliacion.IMPORTACION])
+chk("despacho por número también es importación",
+    conciliacion.es_importacion({"tipo": 1, "cuit": "30700000001", "nombre": "X", "numero_txt": "26001IC04212899D"}))
 print("OK" if ok else "FALLÓ")
 sys.exit(0 if ok else 1)
