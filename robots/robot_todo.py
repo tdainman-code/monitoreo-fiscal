@@ -47,7 +47,7 @@ def mc_faltantes(cuit: str, hoy) -> list[str]:
 
 def libros_iva_faltantes(cuit: str, hoy) -> list[str]:
     """Meses de los últimos 12 con DDJJ de IVA presentada (según el Portal IVA) y sin Libro IVA bajado."""
-    if robot_iva_ddjj.iva_activo_registral(cuit) is False:       # monotributista: no tiene Libro IVA
+    if robot_iva_ddjj.no_inscripto(cuit):                       # exento / monotributo: no tiene Libro IVA
         return []
     try:
         with open(os.path.join(DATOS, cuit, "iva_ddjj", "presentadas.json"), encoding="utf-8") as fh:
@@ -125,7 +125,7 @@ def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses
             en_curso.append(ant)
         if modo == "proyeccion" and periodo:                 # 03/12/2026: el que programa la corrida elige el mes
             en_curso = [periodo]
-        elif robot_iva_ddjj.iva_activo_registral(cuit) is False:
+        elif robot_iva_ddjj.no_inscripto(cuit):
             # 04/12/2026 (Gaby, Asociación Civil exenta): sin Libro IVA, las ventas salen de Mis Comprobantes: la diaria
             # completa los meses de los últimos 12 que no estén bajados (los ya bajados no se repiten)
             en_curso += [p for p in mc_faltantes(cuit, hoy) if p not in en_curso]

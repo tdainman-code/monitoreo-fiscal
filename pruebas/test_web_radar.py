@@ -711,7 +711,9 @@ ok(_im.status_code == 200 and _im.mimetype == "image/png", "se ve la pantalla de
 ok(cl.get(f"/cliente/{C}/vep_captura/..%2Fclave").status_code == 404 and cb.get(f"/cliente/{C}/vep_captura/2026-11-20_deuda_1710611439").status_code == 403,
    "captura del VEP: sin rutas raras y solo para quien lleva el cliente")
 escribir(_pe, _pe_viejo)
-# reporte de ventas para bancos desde el Portal IVA (20/11/2026)
+# reporte de ventas para bancos desde el Portal IVA (20/11/2026). C es responsable inscripto (la planilla de arriba
+# lo había dejado como Monotributo y, desde el 04/12/2026, la ficha manda)
+usuarios.guardar_datos_cliente(C, {**(usuarios.datos_cliente(C) or {}), "condicion_iva": "Responsable inscripto"}, "gabriel")
 _vb = cl.get(f"/cliente/{C}/ventas_bancos").text
 ok("Reporte de ventas para bancos" in _vb and "Promedio mensual neto (12 meses)" in _vb and "⬇ Excel" in _vb, "ventas para bancos: 12 meses por defecto")
 ok("Ventas para bancos" in cl.get(f"/cliente/{C}").text, "tarjeta 'Ventas para bancos' en la ficha")
@@ -1648,6 +1650,11 @@ _rme = analisis.resultado_mensual(_CE)
 ok([m["ventas"] for m in _rme] == [2400000.0, 2486400.0], "exento: relación D/C con lo facturado (facturas C)")
 _vbe = cl2.get(f"/cliente/{_CE}/ventas_bancos").text
 ok("2.486.400" in _vbe and "Mis Comprobantes, emitidos" in _vbe, "exento: ventas para bancos desde Mis Comprobantes")
+escribir(f"{D}/{_CE}/libro_iva/2026-10.json", {"ventas": {}, "compras": {}})
+ok(analisis.libro_o_mis_comprobantes(_CE)[1] == "Mis Comprobantes", "exento: aunque haya algo del Portal IVA, la fuente es Mis Comprobantes")
+ok('name="robot" value="mis_comprobantes"' in cl2.get(f"/cliente/{_CE}/ventas_bancos").text,
+   "exento: el botón de la pantalla actualiza Mis Comprobantes (no el Libro IVA)")
+os.remove(f"{D}/{_CE}/libro_iva/2026-10.json")
 usuarios.guardar_datos_cliente(_CE, {"condicion_iva": "Responsable inscripto"}, "gabriel")
 ok(analisis.libro_o_mis_comprobantes(_CE)[1] == "Libro IVA", "inscripto: nunca Mis Comprobantes como fuente")
 

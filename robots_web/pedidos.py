@@ -34,6 +34,7 @@ ROBOTS = {
     "planes_todos": "Deuda fiscal al cierre: todos los planes de pago (obligaciones y pagos, también caducos y cancelados)",
     "cruce_historico": "Cruce histórico de percepciones vs Libro IVA (5 años, una sola vez; tarda)",
     "proyeccion_iva": "Proyección de IVA (Mis Comprobantes del mes + DDJJ anterior)",
+    "mis_comprobantes": "Mis Comprobantes (emitidos y recibidos, 12 meses)",
     # 03/12/2026 (Gaby): cada pantalla del cliente puede actualizar solo lo suyo
     "sifere": "Ingresos Brutos Convenio Multilateral (SIFERE: DDJJ y alícuotas)",
     "arba": "Ingresos Brutos ARBA (DDJJ régimen local)",

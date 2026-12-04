@@ -180,9 +180,30 @@ def iva_activo_registral(cuit: str):
     return any(str(i.get("codigo")) == "30" and re.match(r"ACTIVO", str(i.get("estado") or ""), re.I) for i in imp)
 
 
+def condicion_ficha(cuit: str) -> str:
+    """Condición frente al IVA cargada en la ficha del cliente (web), '' si no está."""
+    try:
+        from . import avisos
+        return str((avisos.contactos().get(cuit) or {}).get("condicion_iva") or "").strip()
+    except Exception:
+        return ""
+
+
+def no_inscripto(cuit: str) -> bool:
+    """04/12/2026 (Gaby): exento / monotributo -> el Portal IVA no aplica; las ventas salen de Mis Comprobantes.
+    Manda la ficha; si está vacía, el Sistema Registral."""
+    c = condicion_ficha(cuit)
+    if c:
+        return c != "Responsable inscripto"
+    return iva_activo_registral(cuit) is False
+
+
 def es_inscripto(cuit: str) -> bool:
     """¿Tiene DDJJ de IVA? 03/12/2026: antes se usaba solo la 'categoría' que deja el robot de Libro IVA, y un cliente al
     que una vez no le apareció el botón del Portal IVA (falla de la página) quedaba como 'monotributo' para siempre."""
+    c = condicion_ficha(cuit)                         # 04/12/2026: la ficha manda
+    if c:
+        return c == "Responsable inscripto"
     reg = iva_activo_registral(cuit)
     if reg is not None:
         return reg

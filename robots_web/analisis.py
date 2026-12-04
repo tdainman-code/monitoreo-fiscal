@@ -460,9 +460,8 @@ def libro_o_mis_comprobantes(cuit: str) -> tuple[dict, str]:
     """04/12/2026 (Gaby, Asociación Civil exenta): el responsable inscripto se mira SIEMPRE con su Libro IVA declarado.
     El exento / monotributista no tiene Libro IVA: sus ventas son lo que factura, y eso está en Mis Comprobantes
     (emitidos). Devuelve {periodo: resumen con las mismas claves del Libro IVA} y la fuente."""
-    liva = _meses(cuit, "libro_iva")
-    if liva or not datos._no_inscripto_iva(cuit, os.path.join(datos.DATOS, cuit)):
-        return liva, "Libro IVA"
+    if not datos._no_inscripto_iva(cuit, os.path.join(datos.DATOS, cuit)):
+        return _meses(cuit, "libro_iva"), "Libro IVA"     # responsable inscripto: el Portal IVA es la fuente
     out = {}
     for ruta in glob.glob(os.path.join(datos.DATOS, cuit, "[0-9][0-9][0-9][0-9]-[0-9][0-9]", "resultado.json")):
         per = os.path.basename(os.path.dirname(ruta))
@@ -478,7 +477,7 @@ def libro_o_mis_comprobantes(cuit: str) -> tuple[dict, str]:
         # el exento no computa crédito fiscal: la compra es el total del comprobante
         out[per] = {"ventas": v, "compras": {"Comprobantes B/C (sin IVA discriminado)": _num(c.get("TOTAL COMPROBANTES"))},
                     "fuente": "Mis Comprobantes"}
-    return out, ("Mis Comprobantes" if out else "Libro IVA")
+    return out, "Mis Comprobantes"
 
 
 def resultado_mensual(cuit: str, ejercicio: int | None = None) -> list[dict]:

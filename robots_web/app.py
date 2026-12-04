@@ -477,6 +477,8 @@ def cliente_seccion(cuit, seccion):
         _vb, _vl = _ventas_bancos(cuit)
         s = {**s, "vb": _vb, "vb_periodos": sorted(_vl)}
     rob_sec = [r for r in SECCION_ROBOTS.get(seccion, []) if r in pedidos.ROBOTS]
+    if "libro_iva" in rob_sec and datos._no_inscripto_iva(cuit, os.path.join(datos.DATOS, cuit)):
+        rob_sec = ["mis_comprobantes" if r == "libro_iva" else r for r in rob_sec]   # exento / monotributo (04/12/2026)
     pend_sec = {p.get("robot") for p in pedidos.pendientes() if p.get("cuit") == cuit}
     ult_sec = [p for p in pedidos.estado() if p.get("cuit") == cuit and p.get("robot") in rob_sec][:2]
     return render_template("seccion.html", c=info, s=s, sec=seccion, hoy_iso=date.today().isoformat(), titulo=SECCIONES[seccion], org=org,

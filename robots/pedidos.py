@@ -59,6 +59,7 @@ ROBOTS_PERMITIDOS["iva_ddjj_todos"] = "DDJJ de IVA de todos los inscriptos (sald
 ROBOTS_PERMITIDOS["reset_clave"] = "Link para cambiar la clave (administradores)"
 ROBOTS_PERMITIDOS["vep_iva90"] = "VEP del IVA a 90 días (automático, 10 días antes del vencimiento)"
 MAX_ESTADO = 50
+ROBOTS_PERMITIDOS["mis_comprobantes"] = "Mis Comprobantes (emitidos y recibidos, 12 meses)"
 ROBOTS_PERMITIDOS["sifere"] = "Ingresos Brutos Convenio Multilateral (SIFERE)"
 ROBOTS_PERMITIDOS["arba"] = "Ingresos Brutos ARBA (DDJJ régimen local)"
 ROBOTS_PERMITIDOS["observados"] = "Compras: proveedores observados (APOC)"
@@ -399,7 +400,8 @@ def _correr_lista(lista, rapido: bool = False) -> int:
                 res = correr_uno("todo", p["cuit"], None, visible=False, modo="diaria")
             else:
                 res = correr_uno(p["robot"], p["cuit"], None, visible=False, modo="completo",
-                                 fecha_cierre=p.get("fecha_cierre") or "")
+                                 fecha_cierre=p.get("fecha_cierre") or "",
+                                 meses=12 if p["robot"] == "mis_comprobantes" else None)   # 04/12/2026: 12 meses
             _anotar(p, "terminado" if res.startswith("OK") else "con problemas",
                     res + (" · por el carril rápido (había una corrida larga en curso)" if rapido else ""))
         except Exception as e:                               # nunca dejar la tarea trabada

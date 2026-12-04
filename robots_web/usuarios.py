@@ -716,7 +716,9 @@ def publicar_contactos() -> None:
                      # 25/11/2026: el robot no entra a la jurisdicción que no le corresponde (régimen local)
                      "regimen_iibb": d.get("regimen_iibb", ""), "jurisdicciones_iibb": d.get("jurisdicciones_iibb", ""),
                      "no_corresponde": d.get("no_corresponde", ""),
-                     "iva_90_dias": d.get("iva_90_dias", "")}
+                     "iva_90_dias": d.get("iva_90_dias", ""),
+                     # 04/12/2026 (Gaby): exento / monotributo no usan el Portal IVA: los robots lo leen de acá
+                     "condicion_iva": d.get("condicion_iva", "")}
     out["_admins"] = admins
     out["_supervisores"] = supervisores
     ruta = os.path.join(pedidos.PEDIDOS, "_contactos.txt")

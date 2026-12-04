@@ -85,13 +85,14 @@ def relacion_dc(cuit: str, nombre: str, periodos: list[str], ruta: str) -> dict:
     es_ri = any(liva.values()) or bool(glob.glob(os.path.join(DATOS, cuit, "libro_iva", "*.json")))
     # 04/12/2026 (Gaby): exento / monotributista (Sistema Registral sin IVA activo) no tiene Libro IVA: las ventas y
     # compras salen de Mis Comprobantes (lo facturado). El inscripto sigue SOLO con el Libro IVA.
-    no_ri = False
-    if not es_ri:
-        try:
-            from . import robot_iva_ddjj
-            no_ri = robot_iva_ddjj.iva_activo_registral(cuit) is False
-        except Exception:
-            no_ri = False
+    try:                                         # 04/12/2026: la ficha manda (exento / monotributo -> Mis Comprobantes)
+        from . import robot_iva_ddjj
+        no_ri = robot_iva_ddjj.no_inscripto(cuit)
+    except Exception:
+        no_ri = False
+    if no_ri:
+        liva = {p: None for p in periodos}
+        es_ri = False
     if no_ri:
         mc = {p: _leer(os.path.join(DATOS, cuit, p, "resultado.json")) for p in periodos}
     provisorio = [p for p in periodos if es_ri and not liva.get(p) and mc.get(p)]
