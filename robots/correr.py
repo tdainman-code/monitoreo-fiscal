@@ -419,8 +419,15 @@ def _correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None,
             res["informes"] = informe.generar_cliente(cuit, arca.periodos_ultimos(meses or 12, periodo))
         elif robot == "libro_iva":
             pers = arca.periodos_ultimos(meses or 12, periodo)
-            res = robot_libro_iva.correr(cuit, periodo, usuario, clave, metodo, visible, periodos=pers, forzar=forzar)
             from . import informe
+            try:
+                res = robot_libro_iva.correr(cuit, periodo, usuario, clave, metodo, visible, periodos=pers, forzar=forzar)
+            except Exception:
+                try:                                      # 03/12/2026: aunque el Libro IVA falle, la relación D/C se
+                    informe.generar_cliente(cuit, pers)   # rearma con Mis Comprobantes
+                except Exception:
+                    pass
+                raise
             res["informes"] = informe.generar_cliente(cuit, pers)
         elif robot in ("f931", "sifere") and meses:
             res = ROBOTS[robot].correr(cuit, None, usuario, clave, metodo, visible,

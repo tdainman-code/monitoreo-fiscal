@@ -1590,6 +1590,20 @@ _ks = []
 rc.correr_uno = lambda robot, cuit, *a, **k: _ks.append((robot, cuit)) or "OK"
 rp.procesar()
 ok(("libro_iva", C2) in _ks, "el robot corre solo el Libro IVA de ese cliente")
+
+# relación D/C sin Libro IVA: ventas y compras de Mis Comprobantes (03/12/2026, caso Peuya; datos sintéticos)
+_CP = "30000000019"
+os.makedirs(os.path.join(datos.DATOS, _CP, "conciliacion"), exist_ok=True)
+json.dump({"meses": [{"periodo": "2026-09", "libro_iva": None, "mis_comprobantes": {"ventas": 1000000.0, "compras": 600000.0},
+                      "estado": "no comparable: falta el Libro IVA"},
+                     {"periodo": "2026-10", "libro_iva": None, "mis_comprobantes": {"ventas": 1200000.0, "compras": 700000.0},
+                      "estado": "no comparable: falta el Libro IVA"}]},
+          open(os.path.join(datos.DATOS, _CP, "conciliacion", "fuentes.json"), "w"))
+_rm = analisis.resultado_mensual(_CP)
+ok([m["ventas"] for m in _rm] == [1000000.0, 1200000.0] and all(m["de_mis_comprobantes"] and m["completo"] for m in _rm),
+   "relación D/C sin Libro IVA: toma ventas y compras de Mis Comprobantes")
+_an = analisis.analizar_resultado(_rm)
+ok(any("salen de Mis Comprobantes" in x for x in _an["conclusiones"]), "y lo avisa en las conclusiones")
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)

@@ -417,7 +417,9 @@ def resultado_mensual(cuit: str, ejercicio: int | None = None) -> list[dict]:
     hay_iibb = bool(iibb) or os.path.isdir(os.path.join(datos.DATOS, cuit, "sifere"))
     out = []
     acum_v = acum_e = acum_s = 0.0
-    disponibles = sorted(set(liva) | set(f931))
+    # 03/12/2026 (Gaby, Peuya): si no está el Libro IVA, las ventas y compras salen de Mis Comprobantes (misma fórmula)
+    mc_mes = {per: f["mis_comprobantes"] for per, f in fuentes.items() if f.get("mis_comprobantes")}
+    disponibles = sorted(set(liva) | set(f931) | set(mc_mes))
     ventana = set(ventana_resultado(cuit, disponibles, ejercicio))
     for per in [p for p in disponibles if p in ventana]:
         faltan = []
@@ -428,6 +430,8 @@ def resultado_mensual(cuit: str, ejercicio: int | None = None) -> list[dict]:
             solo_c = _compras_c(l)
             if solo_c is not None:                         # saca las facturas B (datos bajados antes del 17/11)
                 compras += solo_c - _num((l.get("compras") or {}).get("Comprobantes B/C (sin IVA discriminado)"))
+        elif per in mc_mes:
+            ventas, compras = _num(mc_mes[per].get("ventas")), _num(mc_mes[per].get("compras"))
         else:
             ventas = compras = 0.0
             faltan.append("Libro IVA")
@@ -472,7 +476,7 @@ def resultado_mensual(cuit: str, ejercicio: int | None = None) -> list[dict]:
                     "f931": cargas, "iibb": ib, "erogaciones": erog, "resultado": saldo, "saldo_acumulado": acum_s,
                     "indice": indice, "indice_acumulado": (acum_e / acum_v) if acum_v else None,
                     "margen": (1 - indice) if indice is not None else None,
-                    "faltantes": faltan, "completo": not faltan})
+                    "faltantes": faltan, "completo": not faltan, "de_mis_comprobantes": not l and per in mc_mes})
     return out
 
 
@@ -520,6 +524,11 @@ def analizar_resultado(meses: list[dict]) -> dict | None:
     if len(meses) >= 6 and pend:
         c.append(f"Tendencia de los {len(meses)} meses: el resultado {'sube' if pend > 0 else 'baja'} en promedio "
                  f"{_pesos(abs(pend))} por mes.")
+    de_mc = [m for m in meses if m.get("de_mis_comprobantes")]
+    if de_mc:
+        c.append(f"En {len(de_mc)} mes(es) no está bajado el Libro IVA ({', '.join(periodo_txt(m['periodo']) for m in de_mc)}): "
+                 "las ventas y compras salen de Mis Comprobantes (no incluye tiques de controlador fiscal). Para tomar el "
+                 "Libro IVA, tocá «Actualizar: Libro IVA».")
     if incompletos:
         c.append(f"Atención: {len(incompletos)} mes(es) con datos incompletos ("
                  + "; ".join(f"{periodo_txt(m['periodo'])}: falta {', '.join(m['faltantes'])}" for m in incompletos)

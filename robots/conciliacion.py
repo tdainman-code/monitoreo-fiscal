@@ -561,8 +561,13 @@ def comparar_fuentes(cuit: str, ventas: dict | None = None, compras: dict | None
 
 
 def generar(cuit: str, nombre: str, ruta: str) -> dict | None:
-    try:                                   # comparación de las dos fuentes de la relación D/C (20/11/2026)
-        comparar_fuentes(cuit, conciliar_ventas(cuit), conciliar(cuit))
+    def _o_nada(f):
+        try:
+            return f(cuit)
+        except Exception:
+            return None
+    try:                                   # comparación de las dos fuentes de la relación D/C (20/11/2026); 03/12/2026:
+        comparar_fuentes(cuit, _o_nada(conciliar_ventas), _o_nada(conciliar))   # también sin Libro IVA (Peuya)
     except Exception:
         pass
     try:                                   # percepciones sin factura en el Libro IVA (21/11/2026): con el libro nuevo
