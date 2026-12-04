@@ -1299,7 +1299,14 @@ def _no_inscripto_iva(cuit: str, base: str) -> bool:
         cond = ""
     if cond:
         return cond != "Responsable inscripto"
-    return _iva_activo_registral(base) is False
+    reg = _iva_activo_registral(base)
+    if reg is not None:
+        return reg is False
+    # 04/12/2026 (Gaby, Acuña y Giustozzi): sin ficha ni Registral leído, se mira la CCMA (tipo de contribuyente
+    # MONOTRIBUTISTA o datos del portal Monotributo)
+    cc = _leer(_ultimo(os.path.join(base, "ccma", "*.json"))) or {}
+    tipo = str((cc.get("totales") or {}).get("tipo") or "")
+    return bool(re.search(r"MONOTRIBUT", tipo, re.I) and not re.search(r"INSCRIPTO", tipo, re.I)) or bool(cc.get("monotributo"))
 
 
 def _iva_activo_registral(base: str):

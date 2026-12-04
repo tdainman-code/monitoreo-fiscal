@@ -104,6 +104,18 @@ def leer(ctx, portal, cuit: str, hoy: date) -> dict:
                      wait_until="domcontentloaded")
         pag.wait_for_load_state("domcontentloaded")
         pag.wait_for_timeout(2000)
+        # 04/12/2026 (captura de Gaby, 8 clientes): COMARB contesta "Error al mostrar datos de la consulta general. null"
+        # para ese contribuyente. Es una respuesta del Padrón Web, no una falla del robot: se reintenta una vez y, si
+        # sigue, queda anotado como "COMARB no muestra los datos" (sin constancia), no como error del robot.
+        for intento in range(2):
+            if not re.search(r"Error al mostrar datos de la consulta general", pag.inner_text("body"), re.I):
+                break
+            if intento == 0:
+                pag.reload(wait_until="domcontentloaded")
+                pag.wait_for_timeout(3000)
+            else:
+                return {"en_padron": None, "texto": "COMARB (Padrón Web) respondió 'Error al mostrar datos de la consulta "
+                                                    "general': no muestra los datos de este contribuyente"}
         link = pag.locator("a[href*='ConstanciaInscrip'], a:has-text('Constancia de Inscripción')").first
         crudo = None
         try:
@@ -145,6 +157,9 @@ def paso(cuit: str, estado: dict):
             estado.update(resultado=f"no corresponde (régimen {reg})")
             return "no corresponde"
         r = leer(ctx, portal, cuit, hoy)
+        if r.get("en_padron") is None:                   # COMARB no mostró los datos: se queda lo último leído
+            estado.update(resultado=r["texto"])
+            return "OK"
         r.update(cuit=cuit, fecha=hoy.isoformat())
         r["ficha"] = resumen_ficha(r)
         d = os.path.join(DATOS, cuit, "padron_cm")

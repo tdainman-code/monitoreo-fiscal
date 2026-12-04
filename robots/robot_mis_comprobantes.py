@@ -24,10 +24,15 @@ BASE_MC = "https://fes.afip.gob.ar/mcmp/jsp/"
 DATOS = os.environ.get("ROBOTS_DATOS", "/var/lib/robots/datos")
 
 
-def _rango(periodo: str) -> str:
+def _rango(periodo: str, hoy=None) -> str:
+    """04/12/2026 (capturas de Affinito y Kioto, 10 clientes): para el mes en curso el 'hasta' no puede ser una fecha
+    futura (01/12 - 31/12 con hoy 04/12): ARCA no hace la búsqueda y queda en la pantalla de consulta. Se corta en hoy."""
+    import datetime as _dt
+    hoy = hoy or _dt.date.today()
     a, m = map(int, periodo.split("-"))
-    ultimo = calendar.monthrange(a, m)[1]
-    return f"01/{m:02d}/{a} - {ultimo:02d}/{m:02d}/{a}"
+    ultimo = _dt.date(a, m, calendar.monthrange(a, m)[1])
+    fin = min(ultimo, hoy) if (a, m) == (hoy.year, hoy.month) else ultimo
+    return f"01/{m:02d}/{a} - {fin.day:02d}/{m:02d}/{a}"
 
 
 def _guardar_csv(bajado: str, destino: str) -> None:
@@ -181,7 +186,15 @@ def elegir_contribuyente(page: Page, cuit: str) -> None:
         with page.expect_navigation(wait_until="domcontentloaded"):
             t.first.click()
         arca.pausa()
-    controlar_contribuyente(page, cuit)
+        controlar_contribuyente(page, cuit)
+        return
+    # 04/12/2026 (AXMA y otros 8): sin la pantalla "Elegí una persona", Mis Comprobantes entra directo con la CUIT de
+    # la clave: esa clave no tiene a este cliente para representar en este servicio. No es falla del robot.
+    try:
+        controlar_contribuyente(page, cuit)
+    except arca.CuitEquivocado as e:
+        raise arca.SinRepresentado(f"{e}: la clave entra a Mis Comprobantes sin poder elegir a {fmt} (falta que "
+                                   f"{fmt} le delegue Mis Comprobantes a esa clave)") from e
 
 
 def controlar_contribuyente(page: Page, cuit: str) -> None:

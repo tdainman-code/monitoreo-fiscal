@@ -138,5 +138,10 @@ open(os.path.join(os.environ["ROBOTS_DATOS"], _C5, "libro_iva", "2026-09.json"),
 ok(robot_todo.libros_iva_faltantes(_C5, dt.date(2026, 12, 3)) == ["2026-08", "2026-10"],
    "diaria: Libro IVA a bajar = DDJJ presentadas de los últimos 12 meses sin su libro")
 ok(robot_todo.libros_iva_faltantes("30666666661", dt.date(2026, 12, 3)) == [], "sin lista de presentadas no pide nada")
+# Mis Comprobantes del mes en curso: el rango termina hoy, no a fin de mes (04/12/2026, Affinito / Kioto)
+from robots import robot_mis_comprobantes as _rmc  # noqa: E402
+ok(_rmc._rango("2026-12", dt.date(2026, 12, 4)) == "01/12/2026 - 04/12/2026"
+   and _rmc._rango("2026-11", dt.date(2026, 12, 4)) == "01/11/2026 - 30/11/2026",
+   "Mis Comprobantes: mes en curso hasta hoy (sin fecha futura); meses cerrados completos")
 print("FALLAS:", fallas)
 sys.exit(1 if fallas else 0)
