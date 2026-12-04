@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block titulo %}{{ c.razon_social or cuit_fmt(c.cuit) }}{% endblock %}
 {% block cuerpo %}
-<p><a href="{{ url_for('inicio') }}">← Clientes</a></p>
+<p>{% if volver_url %}<a href="{{ volver_url }}">← {{ volver_txt }}</a> · {% endif %}<a href="{{ url_for('inicio') }}">{{ '' if volver_url else '← ' }}Clientes</a></p>
 <div class="cabecera">
   <h1><span class="punto {{ s.semaforo }}"></span> {{ c.razon_social or cuit_fmt(c.cuit) }}</h1>
   <div class="sutil">CUIT {{ cuit_fmt(c.cuit) }}{% if s.categoria %} · {{ s.categoria }}{% endif %} · datos al {{ s.fecha|fecha }}

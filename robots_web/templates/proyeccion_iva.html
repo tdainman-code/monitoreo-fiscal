@@ -77,13 +77,13 @@
     {% if x.seg.comentario_por %}<div class="sutil">último cambio: {{ x.seg.comentario_por }} · {{ (x.seg.comentario_fecha or '')[:16]|replace('T', ' ') }}</div>{% endif %}
     <button class="chico">Guardar comentario</button></form>
    <p style="margin-top:10px"><a href="{{ url_for('proyeccion_iva_cliente', cuit=x.cuit, per=per) }}">Ver el detalle de la proyección →</a><br>
-    <a href="{{ url_for('cliente', cuit=x.cuit) }}">Abrir la ficha del cliente →</a></p>
+    <a href="{{ url_for('cliente', cuit=x.cuit, volver=url_for('proyeccion_iva', per=per) ~ '#c' ~ x.cuit) }}">Abrir la ficha del cliente →</a></p>
   </div></div></td></tr>
 {% else %}<tr><td colspan="7" class="sutil">No hay datos de Mis Comprobantes de {{ mes_txt(per) }} para los responsables inscriptos.</td></tr>{% endfor %}
 </tbody></table>
 {% if sin_datos %}<details style="margin-top:14px"><summary>Responsables inscriptos sin datos de {{ mes_txt(per) }} ({{ sin_datos|length }})</summary>
  <p class="sutil">La corrida todavía no bajó Mis Comprobantes de ese mes (o falló).</p>
- <ul>{% for x in sin_datos %}<li class="sin-datos-proy" data-buscar="{{ x.nombre }} {{ x.cuit }}"><a href="{{ url_for('cliente', cuit=x.cuit) }}">{{ x.nombre }}</a>
+ <ul>{% for x in sin_datos %}<li class="sin-datos-proy" data-buscar="{{ x.nombre }} {{ x.cuit }}"><a href="{{ url_for('cliente', cuit=x.cuit, volver=url_for('proyeccion_iva', per=per)) }}">{{ x.nombre }}</a>
   {% if x.cuit in en_cola %}<span class="sutil">⏳ en cola</span>{% else %}<form method="post" action="{{ url_for('proyeccion_iva_correr', cuit=x.cuit) }}" style="display:inline;margin:0">
   <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="per" value="{{ per }}"><button class="gris">↻ Correr</button></form>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
 <script>

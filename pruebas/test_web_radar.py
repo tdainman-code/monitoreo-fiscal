@@ -1695,6 +1695,18 @@ ok('id="b-buscar"' in _pb and 'class="fila-proy"' in _pb and "data-buscar=" in _
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "proy.html"), "w", encoding="utf-8").write(_pb)
+
+# ficha abierta desde la Proyección de IVA: el "←" vuelve a la proyección (04/12/2026)
+_pb = cl2.get("/proyeccion_iva").text
+_lk = re.search(r'href="(/cliente/\d{11}\?volver=[^"]+)">Abrir la ficha', _pb)
+ok(_lk is not None, "proyección: el link a la ficha lleva a dónde volver")
+if _lk:
+    _fh = cl2.get(_lk[1].replace("&amp;", "&")).text
+    ok("← Proyección de IVA" in _fh, "la ficha abierta desde la proyección vuelve a la proyección")
+    _cu = re.search(r"/cliente/(\d{11})", _lk[1])[1]
+    ok("← Proyección de IVA" in cl2.get(f"/cliente/{_cu}").text, "y lo recuerda al volver a la ficha desde una pantalla del cliente")
+    ok("← Proyección de IVA" not in cl2.get(f"/cliente/{C2 if _cu != C2 else C}").text, "otro cliente vuelve a Clientes")
+ok("← Proyección" not in cl2.get(f"/cliente/{C}?volver=//malo.com").text, "no acepta direcciones de afuera")
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)

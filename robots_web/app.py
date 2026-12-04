@@ -368,7 +368,16 @@ def cliente(cuit):
     mal = any(v["estado"] in ("invalida", "rechazada") for v in al_dia.values())
     pend = [p for p in pedidos.pendientes() if p.get("cuit") == cuit]
     ult = [p for p in pedidos.estado() if p.get("cuit") == cuit][:3]
-    return render_template("cliente.html", c=info, s=s, n_notas=len(usuarios.notas(cuit)), claves_mal=mal, claves_al_dia=al_dia,
+    # 04/12/2026 (Gaby): si se abrió la ficha desde otra pantalla (Proyección de IVA, Alertas...), el "←" vuelve ahí y no
+    # al tablero; se recuerda mientras se navega por las pantallas de ese cliente
+    v = str(request.args.get("volver") or "")
+    if v.startswith("/") and not v.startswith("//") and not v.startswith(f"/cliente/{cuit}"):
+        session["volver_ficha"] = {"cuit": cuit, "url": v[:300]}
+    vf = session.get("volver_ficha") or {}
+    volver_url = vf.get("url") if vf.get("cuit") == cuit else None
+    volver_txt = ("Proyección de IVA" if str(volver_url or "").startswith("/proyeccion_iva") else
+                  "Alertas del día" if str(volver_url or "").startswith("/alertas") else "Volver") if volver_url else ""
+    return render_template("cliente.html", volver_url=volver_url, volver_txt=volver_txt, c=info, s=s, n_notas=len(usuarios.notas(cuit)), claves_mal=mal, claves_al_dia=al_dia,
                            robots_pedir=pedidos.ROBOTS, pedidos_pend=pend, pedidos_ult=ult, pedir_listo=pedidos.listo(),
                            persona_fisica=cuit[:2] in ("20", "23", "24", "27"), periodos_vep_aut=_periodos_vep_autonomos(),
                            medios_vep_todos=MEDIOS_VEP_DEUDA,
