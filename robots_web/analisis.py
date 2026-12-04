@@ -21,6 +21,7 @@ import glob
 import json
 import os
 import re
+from datetime import date, timedelta
 
 from . import datos
 
@@ -175,11 +176,12 @@ def _mes_anterior(per: str) -> str:
     return f"{a - (m_ == 1)}-{(m_ - 2) % 12 + 1:02d}"
 
 
-def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None, _encadenar: bool = True) -> dict | None:
+def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None, _encadenar: bool = True,
+                       _foto: dict | None = None) -> dict | None:
     """02/12/2026 (Gaby, solapa "Proyección de IVA"): resultado del IVA de un mes con lo que baja la corrida diaria de Mis
     Comprobantes, el saldo a favor de la DJ anterior (Cuentas Tributarias) y lo que carga el equipo a mano (IVA de tickets
     y de despachos de importación, que no están en Mis Comprobantes). None si no hay datos del mes."""
-    d = _leer(os.path.join(datos.DATOS, cuit, per, "resultado.json"))
+    d = _foto if _foto is not None else _leer(os.path.join(datos.DATOS, cuit, per, "resultado.json"))
     if not isinstance(d, dict):
         return None
     arch = d.get("archivos") or {}
@@ -227,6 +229,40 @@ def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None, _encade
             "saldo_ant_fuente": fuente, "saldo_ant_estimado": estimado, "diferencia_sct": diferencia_sct,
             "resultado": resultado,
             "dj_presentada": per in _meses(cuit, "libro_iva")}
+
+
+def evolucion_proy_iva(cuit: str, per: str, ajustes: list | None = None, hist_db: list | None = None) -> list[dict]:
+    """04/12/2026 (Gaby): evolución de la proyección de un mes: T-3 (3 días antes de fin de mes), T (fin de mes) y la
+    última corrida. Cada punto es la proyección con los comprobantes que había a esa fecha (historial.json que deja
+    cada corrida; si no, lo guardado al mirar la pantalla). Un punto que todavía no llegó (mes en curso) no aparece."""
+    import calendar as _cal
+    a, m = int(per[:4]), int(per[5:7])
+    t = date(a, m, _cal.monthrange(a, m)[1])
+    marcas = [("T-3", (t - timedelta(days=3)).isoformat()), ("T", t.isoformat())]
+    fotos = sorted((h for h in (_leer(os.path.join(datos.DATOS, cuit, per, "historial.json")) or []) if isinstance(h, dict)),
+                   key=lambda h: str(h.get("fecha") or ""))
+    db = sorted((fe[:10], res) for fe, res in (hist_db or []) if fe)
+    out = []
+    for nom, lim in marcas:
+        if date.today().isoformat() < lim:
+            continue
+        f_ = [h for h in fotos if str(h.get("fecha") or "")[:10] <= lim]
+        pr = None
+        if f_:
+            try:
+                pr = proyeccion_iva_mes(cuit, per, ajustes, _foto=f_[-1])
+            except Exception:
+                pr = None
+        if pr:
+            out.append({"marca": nom, "fecha": str(f_[-1].get("fecha"))[:10], "resultado": pr["resultado"], "fecha_t": lim})
+            continue
+        d_ = [x for x in db if x[0] <= lim]
+        if d_:
+            out.append({"marca": nom, "fecha": d_[-1][0], "resultado": d_[-1][1], "fecha_t": lim})
+    actual = proyeccion_iva_mes(cuit, per, ajustes)
+    if actual:
+        out.append({"marca": "Última corrida", "fecha": str(actual.get("corrida") or "")[:10], "resultado": actual["resultado"]})
+    return out
 
 
 def _saldos_iva_ddjj(cuit: str, per: str) -> dict | None:

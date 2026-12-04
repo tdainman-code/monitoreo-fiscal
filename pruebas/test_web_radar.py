@@ -1710,6 +1710,36 @@ if _lk:
     ok("← Proyección de IVA" in cl2.get(f"/cliente/{_cu}").text, "y lo recuerda al volver a la ficha desde una pantalla del cliente")
     ok("← Proyección de IVA" not in cl2.get(f"/cliente/{C2 if _cu != C2 else C}").text, "otro cliente vuelve a Clientes")
 ok("← Proyección" not in cl2.get(f"/cliente/{C}?volver=//malo.com").text, "no acepta direcciones de afuera")
+
+# Proyección de IVA, pedidos de Gaby 04/12/2026: mensaje sin nombre, posición en negrita, cómo llegamos, evolución
+from robots_web import app as _apx  # noqa: E402
+_px = {"resultado": 800.0, "debito": 900.0, "credito": 100.0, "saldo_tecnico_ant": 0.0, "sld_ant": 0.0, "corrida": "2026-12-04",
+       "saldo_ant_periodo": "2026-11", "saldo_ant_estimado": True}
+_mx = _apx._mensaje_proy_iva("ACME SA", "2026-12", _px)
+ok(_mx.startswith("Buenos días!") and "ACME" not in _mx and "*IVA A PAGAR $ 800,00*" in _mx
+   and "¿Cómo llegamos a esta posición mensual?" in _mx and "No arrastrábamos saldo a favor" in _mx,
+   "mensaje de la proyección: sin nombre, posición en negrita y cómo llegamos")
+_px.update(resultado=-300.0, saldo_tecnico_ant=1000.0)
+_mx = _apx._mensaje_proy_iva("ACME SA", "2026-12", _px)
+ok("*SALDO A FAVOR $ 300,00*" in _mx and "arrastrábamos de períodos anteriores (noviembre 2026, estimado): $ 1.000,00" in _mx,
+   "mensaje: saldo a favor y lo que arrastraba de períodos anteriores")
+escribir(f"{D}/{_CQ}/2026-11/historial.json", [
+    {"fecha": "2026-11-26", "archivos": {"emitidos": {"resumen": {"Total IVA": 100.0}}, "recibidos": {"resumen": {"Total IVA": 50.0}}}},
+    {"fecha": "2026-11-30", "archivos": {"emitidos": {"resumen": {"Total IVA": 300.0}}, "recibidos": {"resumen": {"Total IVA": 50.0}}}},
+    {"fecha": "2026-12-03", "archivos": {"emitidos": {"resumen": {"Total IVA": 400.0}}, "recibidos": {"resumen": {"Total IVA": 50.0}}}}])
+_ev = analisis.evolucion_proy_iva(_CQ, "2026-11")
+ok([e["marca"] for e in _ev] == ["T-3", "T", "Última corrida"] and _ev[0]["fecha"] == "2026-11-26" and _ev[1]["fecha"] == "2026-11-30"
+   and _ev[0]["resultado"] == 100 - 50 - 500 and _ev[1]["resultado"] == 300 - 50 - 500,
+   f"evolución de la proyección: T-3, T y última corrida ({_ev})")
+_pv = cl2.get("/proyeccion_iva")
+ok(_pv.status_code == 200 and 'id="corridas-proy"' in _pv.text and 'id="toast-proy"' in _pv.text,
+   "proyección: lista anclada de corridas y avisos arriba a la derecha")
+_jc = cl2.get("/proyeccion_iva/corridas")
+ok(_jc.status_code == 200 and isinstance(_jc.get_json(), list), "proyección: estado de las corridas (para refrescar)")
+_fx = re.search(r'action="/proyeccion_iva/(\d{11})/seguimiento"', _pv.text)
+if _fx:
+    cl2.post(f"/proyeccion_iva/{_fx[1]}/seguimiento", data={"csrf": token(_pv.text), "accion": "similar", "similar": "1"})
+    ok("≈ no enviada" in cl2.get("/proyeccion_iva").text, "proyección: 'no se envió: similar a la anterior'")
 if os.environ.get("VOLCAR_HTML"):
     os.makedirs(os.environ["VOLCAR_HTML"], exist_ok=True)
     open(os.path.join(os.environ["VOLCAR_HTML"], "faltas.html"), "w", encoding="utf-8").write(_hf.text)

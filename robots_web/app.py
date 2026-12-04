@@ -12,7 +12,7 @@ import secrets
 from datetime import date, datetime, timedelta
 from functools import wraps
 
-from flask import (Flask, abort, flash, g, redirect, render_template, request, send_file, session, url_for)
+from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for)
 
 from . import analisis, asientos, claves, datos, pedidos, usuarios
 
@@ -1395,22 +1395,65 @@ def _importe(txt) -> float | None:
         return None
 
 
+def _txt_resultado_proy(r: float) -> str:
+    return f"IVA A PAGAR {pesos(r)}" if r > 0 else f"SALDO A FAVOR {pesos(-r)}" if r < 0 else "IVA EN CERO"
+
+
 def _mensaje_proy_iva(nombre: str, per: str, p: dict) -> str:
-    """Mensaje listo para mandarle al cliente (Gaby 03/12/2026)."""
+    """Mensaje listo para mandarle al cliente (Gaby 03/12/2026; 04/12/2026: sin el nombre, la posición en negrita y
+    "¿cómo llegamos a esta posición mensual?"). Negrita con *asteriscos*: es lo que usa WhatsApp."""
     meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
              "noviembre", "diciembre"]
     mes = f"{meses[int(per[5:7]) - 1]} {per[:4]}"
     al = (p.get("corrida") or "")[:10]
     al_txt = f" al {al[8:10]}/{al[5:7]}/{al[:4]}" if len(al) == 10 else ""
-    r = p["resultado"]
-    res = (f"un IVA a pagar de {pesos(r)}" if r > 0 else f"un saldo a favor de {pesos(-r)}" if r < 0 else "IVA en cero")
-    saldo = p["saldo_tecnico_ant"] + p["sld_ant"]
-    return (f"Hola {nombre}! Te compartimos la proyección de IVA de {mes}. Con los comprobantes emitidos y recibidos{al_txt}, "
-            f"el mes da {res}.\n"
-            f"Débito fiscal (ventas): {pesos(p['debito'])}\nCrédito fiscal (compras): {pesos(p['credito'])}\n"
-            + (f"Saldo a favor de la declaración anterior: {pesos(saldo)}\n" if saldo else "")
-            + "Es una estimación: puede cambiar con las facturas que todavía no estén cargadas. "
-              "Si tenés compras pendientes de facturar este mes, avisanos así las tenemos en cuenta. Saludos!")
+    saldo = round((p.get("saldo_tecnico_ant") or 0) + (p.get("sld_ant") or 0), 2)
+    pa = p.get("saldo_ant_periodo") or ""
+    de = f" ({meses[int(pa[5:7]) - 1]} {pa[:4]}{', estimado' if p.get('saldo_ant_estimado') else ''})" if len(pa) == 7 else ""
+    arrastre = (f"• Saldo a favor que arrastrábamos de períodos anteriores{de}: {pesos(saldo)}" if saldo > 0
+                else "• No arrastrábamos saldo a favor de períodos anteriores.")
+    return (f"Buenos días! Te compartimos la proyección de IVA de {mes}{al_txt}.\n\n"
+            f"Posición mensual: *{_txt_resultado_proy(p['resultado'])}*\n\n"
+            "¿Cómo llegamos a esta posición mensual?\n"
+            f"• Débito fiscal (IVA de las ventas, comprobantes emitidos): {pesos(p['debito'])}\n"
+            f"• Crédito fiscal (IVA de las compras, comprobantes recibidos): {pesos(p['credito'])}\n"
+            f"{arrastre}\n\n"
+            "Es una estimación: puede cambiar con las facturas que todavía no estén cargadas. "
+            "Si tenés compras pendientes de facturar este mes, avisanos así las tenemos en cuenta. Saludos!")
+
+
+def _corridas_proy() -> list[dict]:
+    """04/12/2026 (Gaby): corridas de proyección pedidas (hoy y en cola), con su estado: corriendo / en espera / terminada."""
+    nombres = {c["cuit"]: c.get("razon_social") or datos.cuit_fmt(c["cuit"]) for c in datos.lista_clientes(_solo())}
+    hoy = date.today().isoformat()
+    out, vistos = [], set()
+    for p in pedidos.pendientes():
+        if p.get("robot") in ("proyeccion_iva", "proyeccion_iva_todos") and (p.get("cuit") in nombres or p.get("robot") == "proyeccion_iva_todos"):
+            out.append({"id": p.get("id"), "cuit": p.get("cuit"), "estado": "espera", "por": p.get("por"),
+                        "fecha": p.get("fecha") or "", "nombre": "Todos los inscriptos" if p["robot"] == "proyeccion_iva_todos"
+                        else nombres.get(p.get("cuit"), p.get("cuit")), "detalle": "programada " + str(p.get("no_antes_de") or "")})
+            vistos.add(p.get("id"))
+    for p in pedidos.estado():
+        if p.get("robot") not in ("proyeccion_iva", "proyeccion_iva_todos") or p.get("id") in vistos:
+            continue
+        if not str(p.get("actualizado") or p.get("fecha") or "").startswith(hoy) and p.get("estado") not in ("corriendo", "en espera"):
+            continue
+        if p.get("robot") == "proyeccion_iva" and p.get("cuit") not in nombres:
+            continue
+        est = {"corriendo": "corriendo", "en espera": "espera", "terminado": "ok"}.get(p.get("estado"), "problema")
+        out.append({"id": p.get("id"), "cuit": p.get("cuit"), "estado": est, "por": p.get("por"), "fecha": p.get("fecha") or "",
+                    "actualizado": p.get("actualizado") or "", "detalle": (p.get("detalle") or "")[:160],
+                    "nombre": "Todos los inscriptos" if p["robot"] == "proyeccion_iva_todos" else nombres.get(p.get("cuit"), p.get("cuit"))})
+        vistos.add(p.get("id"))
+    orden = {"corriendo": 0, "espera": 1, "problema": 2, "ok": 3}
+    return sorted(out, key=lambda x: (orden[x["estado"]], x["fecha"]), reverse=False)[:60]
+
+
+@app.route("/proyeccion_iva/corridas")
+@requiere_login
+def proyeccion_iva_corridas():
+    """Estado de las corridas de proyección, para refrescar la lista anclada y avisar arriba a la derecha (JSON)."""
+    return jsonify(_corridas_proy())
 
 
 @app.route("/proyeccion_iva/<cuit>/seguimiento", methods=["POST"])
@@ -1425,6 +1468,10 @@ def proyeccion_iva_seguimiento(cuit):
         env = request.form.get("enviado") == "1"
         usuarios.guardar_iva_seguimiento(cuit, per, session["usuario"], enviado=env)
         usuarios.registrar(session["usuario"], f"proyección IVA {per}: {'marcó enviado' if env else 'desmarcó enviado'}", cuit, _ip())
+    elif acc == "similar":                       # 04/12/2026: no se mandó porque es parecida a la anterior
+        sim = request.form.get("similar") == "1"
+        usuarios.guardar_iva_seguimiento(cuit, per, session["usuario"], similar=sim)
+        usuarios.registrar(session["usuario"], f"proyección IVA {per}: {'no enviada (similar a la anterior)' if sim else 'desmarcó similar'}", cuit, _ip())
     elif acc == "comentario":
         usuarios.guardar_iva_seguimiento(cuit, per, session["usuario"], comentario=request.form.get("comentario", "").strip())
         usuarios.registrar(session["usuario"], f"proyección IVA {per}: comentario", cuit, _ip())
@@ -1458,6 +1505,22 @@ def proyeccion_iva():
         filas.append({"cuit": c["cuit"], "nombre": nombre, "p": p, "target": t, "seg": seg.get(c["cuit"]) or {},
                       "mensaje": _mensaje_proy_iva(nombre, per, p),
                       "dif": round(p["resultado"] - t, 2) if t is not None else None})
+    try:                                        # 04/12/2026: proyección de la corrida anterior, para comparar
+        ant = usuarios.iva_proy_anterior(per, {x["cuit"]: (x["p"].get("corrida"), x["p"]["resultado"], x["p"]["debito"],
+                                                          x["p"]["credito"]) for x in filas})
+    except Exception:
+        ant = {}
+    try:
+        hdb = usuarios.iva_proy_hist(per)
+    except Exception:
+        hdb = {}
+    for x in filas:
+        x["anterior"] = ant.get(x["cuit"])
+        x["resultado_txt"] = _txt_resultado_proy(x["p"]["resultado"])
+        try:                                    # Gaby 04/12/2026: T-3, T y última corrida
+            x["evolucion"] = analisis.evolucion_proy_iva(x["cuit"], per, ajustes.get(x["cuit"]), hdb.get(x["cuit"]))
+        except Exception:
+            x["evolucion"] = []
     orden = request.args.get("orden", "pagar")
     if orden == "nombre":
         filas.sort(key=lambda x: x["nombre"].upper())
@@ -1470,7 +1533,7 @@ def proyeccion_iva():
     except (OSError, ValueError):
         lectura = None
     programada = pedidos.proyeccion_programada() if _es_guido2() else None
-    return render_template("proyeccion_iva.html", per=per, meses=_meses_proy_iva(), filas=filas, sin_datos=sin_datos, lectura=lectura,
+    return render_template("proyeccion_iva.html", corridas=_corridas_proy(), txt_res=_txt_resultado_proy, per=per, meses=_meses_proy_iva(), filas=filas, sin_datos=sin_datos, lectura=lectura,
                            es_guido2=_es_guido2(), programada=programada,
                            en_cola={x.get("cuit") for x in pedidos.pendientes() if x.get("robot") == "proyeccion_iva"},
                            sin_saldo=sin_saldo, orden=orden, periodo_txt=analisis.periodo_txt,

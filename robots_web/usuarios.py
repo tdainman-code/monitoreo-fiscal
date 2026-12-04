@@ -439,6 +439,14 @@ def _tabla_seg_iva(con):
     con.execute("CREATE TABLE IF NOT EXISTS iva_seguimiento (cuit TEXT, periodo TEXT, enviado INTEGER DEFAULT 0, "
                 "enviado_por TEXT, enviado_fecha TEXT, comentario TEXT, comentario_por TEXT, comentario_fecha TEXT, "
                 "PRIMARY KEY (cuit, periodo))")
+    cols = {r[1] for r in con.execute("PRAGMA table_info(iva_seguimiento)")}
+    if "similar" not in cols:                      # 04/12/2026: "no se envió porque es similar a la anterior"
+        con.execute("ALTER TABLE iva_seguimiento ADD COLUMN similar INTEGER DEFAULT 0")
+        con.execute("ALTER TABLE iva_seguimiento ADD COLUMN similar_por TEXT")
+        con.execute("ALTER TABLE iva_seguimiento ADD COLUMN similar_fecha TEXT")
+    # 04/12/2026 (Gaby): historial de cada proyección (una por corrida) para comparar con la anterior
+    con.execute("CREATE TABLE IF NOT EXISTS iva_proy_hist (cuit TEXT, periodo TEXT, corrida TEXT, resultado REAL, "
+                "debito REAL, credito REAL, PRIMARY KEY (cuit, periodo, corrida))")
 
 
 def iva_seguimiento(periodo: str) -> dict:
@@ -446,14 +454,16 @@ def iva_seguimiento(periodo: str) -> dict:
     con = conectar()
     _tabla_seg_iva(con)
     r = {f[0]: {"enviado": bool(f[1]), "enviado_por": f[2], "enviado_fecha": f[3], "comentario": f[4] or "",
-                "comentario_por": f[5], "comentario_fecha": f[6]}
-         for f in con.execute("SELECT cuit, enviado, enviado_por, enviado_fecha, comentario, comentario_por, comentario_fecha "
-                              "FROM iva_seguimiento WHERE periodo=?", (periodo,))}
+                "comentario_por": f[5], "comentario_fecha": f[6], "similar": bool(f[7]), "similar_por": f[8],
+                "similar_fecha": f[9]}
+         for f in con.execute("SELECT cuit, enviado, enviado_por, enviado_fecha, comentario, comentario_por, comentario_fecha, "
+                              "similar, similar_por, similar_fecha FROM iva_seguimiento WHERE periodo=?", (periodo,))}
     con.close()
     return r
 
 
-def guardar_iva_seguimiento(cuit: str, periodo: str, usuario: str, enviado: bool | None = None, comentario: str | None = None) -> None:
+def guardar_iva_seguimiento(cuit: str, periodo: str, usuario: str, enviado: bool | None = None, comentario: str | None = None,
+                            similar: bool | None = None) -> None:
     con = conectar()
     with con:
         _tabla_seg_iva(con)
@@ -464,7 +474,40 @@ def guardar_iva_seguimiento(cuit: str, periodo: str, usuario: str, enviado: bool
         if comentario is not None:
             con.execute("UPDATE iva_seguimiento SET comentario=?, comentario_por=?, comentario_fecha=? WHERE cuit=? AND periodo=?",
                         (comentario[:2000], usuario, ahora(), cuit, periodo))
+        if similar is not None:
+            con.execute("UPDATE iva_seguimiento SET similar=?, similar_por=?, similar_fecha=? WHERE cuit=? AND periodo=?",
+                        (1 if similar else 0, usuario if similar else None, ahora() if similar else None, cuit, periodo))
     con.close()
+
+
+def iva_proy_hist(periodo: str) -> dict:
+    """cuit -> [(corrida, resultado), ...] guardado al mirar la Proyección de IVA."""
+    con = conectar()
+    _tabla_seg_iva(con)
+    out: dict = {}
+    for c, fe, r in con.execute("SELECT cuit, corrida, resultado FROM iva_proy_hist WHERE periodo=? ORDER BY corrida", (periodo,)):
+        out.setdefault(c, []).append((fe, r))
+    con.close()
+    return out
+
+
+def iva_proy_anterior(periodo: str, actuales: dict) -> dict:
+    """04/12/2026 (Gaby): guarda la proyección de cada corrida y devuelve, por cliente, la de la corrida ANTERIOR a la
+    actual ({resultado, corrida}). actuales: cuit -> (corrida, resultado, debito, credito)."""
+    con = conectar()
+    out = {}
+    with con:
+        _tabla_seg_iva(con)
+        for cuit, (corrida, res, deb, cred) in actuales.items():
+            if not corrida:
+                continue
+            con.execute("INSERT OR REPLACE INTO iva_proy_hist VALUES (?,?,?,?,?,?)", (cuit, periodo, corrida, res, deb, cred))
+            f = con.execute("SELECT corrida, resultado FROM iva_proy_hist WHERE cuit=? AND periodo=? AND corrida<? "
+                            "ORDER BY corrida DESC LIMIT 1", (cuit, periodo, corrida)).fetchone()
+            if f:
+                out[cuit] = {"corrida": f[0], "resultado": f[1]}
+    con.close()
+    return out
 
 
 def iva_targets() -> dict:

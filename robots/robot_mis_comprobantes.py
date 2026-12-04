@@ -24,6 +24,22 @@ BASE_MC = "https://fes.afip.gob.ar/mcmp/jsp/"
 DATOS = os.environ.get("ROBOTS_DATOS", "/var/lib/robots/datos")
 
 
+def guardar_historial(destino: str, resultado: dict) -> None:
+    """04/12/2026 (Gaby, evolución de la proyección: T-3, T y última corrida): cada corrida deja los totales del mes en
+    historial.json (resultado.json se pisa en cada corrida). Solo los resúmenes, uno por día."""
+    ruta = os.path.join(destino, "historial.json")
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            hist = json.load(f)
+    except (OSError, ValueError):
+        hist = []
+    foto = {"fecha": resultado.get("fecha"), "archivos": {t: {"resumen": (i or {}).get("resumen") or {}}
+                                                          for t, i in (resultado.get("archivos") or {}).items()}}
+    hist = [h for h in hist if h.get("fecha") != foto["fecha"]] + [foto]
+    with open(ruta, "w", encoding="utf-8") as f:
+        json.dump(hist[-60:], f, ensure_ascii=False, default=str)
+
+
 def _rango(periodo: str, hoy=None) -> str:
     """04/12/2026 (capturas de Affinito y Kioto, 10 clientes): para el mes en curso el 'hasta' no puede ser una fecha
     futura (01/12 - 31/12 con hoy 04/12): ARCA no hace la búsqueda y queda en la pantalla de consulta. Se corta en hoy."""
@@ -169,6 +185,10 @@ def correr(cuit: str, periodo: str, usuario: str, clave: str, metodo: str = "Dir
 
     with open(os.path.join(destino, "resultado.json"), "w", encoding="utf-8") as f:
         json.dump(resultado, f, ensure_ascii=False, indent=1, default=str)
+    try:
+        guardar_historial(destino, resultado)
+    except Exception:
+        pass
     return resultado
 
 
@@ -247,6 +267,10 @@ def paso_periodos(cuit: str, periodos: list[str], estado: dict, forzar: bool = F
                 arca.pausa(2, 4)
             with open(previo, "w", encoding="utf-8") as f:
                 json.dump(resultado, f, ensure_ascii=False, indent=1, default=str)
+            try:
+                guardar_historial(destino, resultado)
+            except Exception:
+                pass
             estado[periodo] = "OK"
         mc.close()
         return dict(estado)

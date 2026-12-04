@@ -3,6 +3,13 @@
 {% macro mes_txt(p) %}{{ MESES[p[5:7]|int - 1] }} {{ p[:4] }}{% endmacro %}
 {% block cuerpo %}
 <h1>Proyección de IVA</h1>
+{# 04/12/2026 (Gaby): corridas pedidas, ancladas arriba, con su estado (se refresca sola cada 30 s) #}
+<div id="corridas-proy" class="panel" style="position:sticky;top:0;z-index:20;padding:8px 12px;margin:6px 0 10px;max-height:170px;overflow:auto;{{ '' if corridas else 'display:none' }}">
+ <b>Corridas de proyección pedidas</b> <span class="sutil">▶ corriendo · 🕒 en espera · ✅ terminada · ⚠ con problemas</span>
+ <div id="corridas-lista" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px">
+ {% for k in corridas %}<span title="{{ k.detalle }}{{ ' · pidió ' ~ k.por if k.por }}">{{ {'corriendo': '▶', 'espera': '🕒', 'ok': '✅', 'problema': '⚠'}[k.estado] }} {{ k.nombre }}</span>{% endfor %}
+ </div></div>
+<div id="toast-proy" style="position:fixed;top:14px;right:14px;z-index:60;display:flex;flex-direction:column;gap:8px"></div>
 <form method="get" class="filtros">
  <label>Mes <select name="per" onchange="this.form.submit()">{% for m in meses %}<option value="{{ m }}" {{ 'selected' if m == per }}>{{ mes_txt(m) }}</option>{% endfor %}</select></label>
  <label>Orden <select name="orden" onchange="this.form.submit()"><option value="pagar" {{ 'selected' if orden == 'pagar' }}>Más a pagar primero</option>
@@ -43,13 +50,17 @@
  <td><span class="sutil" id="fl{{ x.cuit }}">▸</span> <b>{{ x.nombre }}</b>
   {% if x.seg.enviado %} <span class="chip-ok" title="enviado por {{ x.seg.enviado_por }} el {{ (x.seg.enviado_fecha or '')[:10]|fecha }}">✉ enviado</span>{% endif %}
   {% if x.seg.comentario %} <span class="sutil" title="{{ x.seg.comentario }}">💬</span>{% endif %}
+  {% if x.seg.similar %} <span class="sutil" title="no se envió: similar a la anterior">≈ no enviada</span>{% endif %}
   {% if not p.saldo_ant_cargado %} <span title="Saldo DDJJ anterior en cero porque todavía no está cargada · {{ p.motivo }}">⚠</span>{% endif %}
   {% if p.diferencia_sct %} <span title="el saldo de la DDJJ anterior no coincide con Cuentas Tributarias" style="color:var(--rojo)">≠ CT</span>{% endif %}
   {% if p.ajustes %} <span class="sutil" title="tiene tickets / despachos cargados a mano">✎</span>{% endif %}
   {% if p.dj_presentada %} <span class="sutil">(DDJJ ya presentada)</span>{% endif %}</td>
  <td class="num">{{ p.iva|pesos }}</td>
  <td class="num" style="font-weight:600;color:{{ 'var(--rojo)' if p.resultado > 0 else 'var(--verde)' }}">
-  {% if p.resultado > 0 %}A pagar {{ p.resultado|pesos }}{% elif p.resultado < 0 %}A favor {{ (-p.resultado)|pesos }}{% else %}$ 0{% endif %}</td>
+  <b style="font-weight:800;font-size:1.05em">{% if p.resultado > 0 %}A pagar {{ p.resultado|pesos }}{% elif p.resultado < 0 %}A favor {{ (-p.resultado)|pesos }}{% else %}$ 0{% endif %}</b>
+  {% if x.anterior %}{% set ra = x.anterior.resultado %}<div class="sutil" style="font-weight:400;color:var(--gris,#666)" title="proyección de la corrida anterior ({{ x.anterior.corrida[:16]|replace('T', ' ') }})">
+   antes: {% if ra > 0 %}a pagar {{ ra|pesos }}{% elif ra < 0 %}a favor {{ (-ra)|pesos }}{% else %}$ 0{% endif %}
+   {% set dv = p.resultado - ra %}{% if dv > 0.5 %} · ▲ {{ dv|pesos }} más a pagar{% elif dv < -0.5 %} · ▼ {{ (-dv)|pesos }} menos a pagar{% else %} · sin cambios{% endif %}</div>{% endif %}</td>
  <td class="num">{{ (x.target|pesos) if x.target is not none else '—' }}</td>
  <td class="num" style="color:{{ 'var(--rojo)' if x.dif is not none and x.dif > 0 else 'inherit' }}">{% if x.dif is none %}—{% elif x.dif > 0 %}+{{ x.dif|pesos }} arriba{% elif x.dif < 0 %}{{ (-x.dif)|pesos }} abajo{% else %}en el target{% endif %}</td>
  <td>{{ p.corrida|fecha if p.corrida else '—' }}</td>
@@ -59,8 +70,13 @@
   <button class="gris" title="corre ya la proyección de este contribuyente: Mis Comprobantes de {{ mes_txt(per) }} y la DDJJ anterior si falta">↻ Correr</button></form>{% endif %}</td></tr>
 <tr id="d{{ x.cuit }}" class="detalle-proy" hidden><td colspan="7">
  <div style="display:grid;grid-template-columns:minmax(260px,2fr) minmax(220px,1fr);gap:14px;padding:6px 2px">
-  <div><b>Mensaje para el cliente</b>
-   <textarea id="m{{ x.cuit }}" rows="7" style="width:100%" readonly>{{ x.mensaje }}</textarea>
+  <div><p style="margin:0 0 6px">Posición mensual: <b style="font-size:1.15em;color:{{ 'var(--rojo)' if p.resultado > 0 else 'var(--verde)' }}">{{ x.resultado_txt }}</b>
+   {% if x.anterior %}<span class="sutil"> · proyección anterior ({{ x.anterior.corrida[8:10] }}/{{ x.anterior.corrida[5:7] }}): {{ txt_res(x.anterior.resultado)|lower }}</span>{% endif %}</p>
+   {% if x.evolucion %}<p style="margin:0 0 8px"><b>Evolución de la proyección</b><br>
+    {% for e in x.evolucion %}<span style="display:inline-block;margin-right:16px"><span class="sutil">{{ e.marca }}{% if e.fecha_t %} ({{ e.fecha_t[8:10] }}/{{ e.fecha_t[5:7] }}){% else %} ({{ e.fecha[8:10] }}/{{ e.fecha[5:7] }}){% endif %}:</span>
+     <b>{{ txt_res(e.resultado)|lower }}</b></span>{% endfor %}</p>{% endif %}
+   <b>Mensaje para el cliente</b> <span class="sutil">(lo que va entre *asteriscos* sale en negrita en WhatsApp)</span>
+   <textarea id="m{{ x.cuit }}" rows="11" style="width:100%" readonly>{{ x.mensaje }}</textarea>
    <button type="button" onclick="copiarProy('{{ x.cuit }}', this)">📋 Copiar mensaje</button></div>
   <div>
    <form method="post" action="{{ url_for('proyeccion_iva_seguimiento', cuit=x.cuit) }}">
@@ -69,6 +85,13 @@
     <input type="hidden" name="enviado" value="{{ '0' if x.seg.enviado else '1' }}">
     <label style="cursor:pointer"><input type="checkbox" {{ 'checked' if x.seg.enviado }} onchange="this.form.submit()"> Enviado al cliente</label>
     {% if x.seg.enviado %}<div class="sutil">por {{ x.seg.enviado_por }} el {{ (x.seg.enviado_fecha or '')[:16]|replace('T', ' ') }}</div>{% endif %}
+   </form>
+   <form method="post" action="{{ url_for('proyeccion_iva_seguimiento', cuit=x.cuit) }}" style="margin-top:8px">
+    <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="similar">
+    <input type="hidden" name="per" value="{{ per }}"><input type="hidden" name="orden" value="{{ orden }}">
+    <input type="hidden" name="similar" value="{{ '0' if x.seg.similar else '1' }}">
+    <label style="cursor:pointer"><input type="checkbox" {{ 'checked' if x.seg.similar }} onchange="this.form.submit()"> No se envió: es similar a la anterior</label>
+    {% if x.seg.similar %}<div class="sutil">por {{ x.seg.similar_por }} el {{ (x.seg.similar_fecha or '')[:16]|replace('T', ' ') }}</div>{% endif %}
    </form>
    <form method="post" action="{{ url_for('proyeccion_iva_seguimiento', cuit=x.cuit) }}" style="margin-top:10px">
     <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="comentario">
@@ -125,6 +148,35 @@ document.querySelectorAll('.detalle-proy').forEach(d => d.addEventListener('clic
     else if (e.key === 'Escape') { sug.hidden = true; } });
   b.addEventListener('focus', () => { if (b.value.trim()) pintar(); });
   document.addEventListener('click', e => { if (!document.getElementById('b-caja').contains(e.target)) sug.hidden = true; });
+})();
+(() => {  // lista anclada de corridas + aviso arriba a la derecha cuando termina una (04/12/2026)
+  const ic = {corriendo: '▶', espera: '🕒', ok: '✅', problema: '⚠'};
+  const esc = t => String(t || '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  let previo = {};
+  {% for k in corridas %}previo[{{ k.id|tojson }}] = {{ k.estado|tojson }};{% endfor %}
+  function avisar(k) {
+    const d = document.createElement('div');
+    d.className = 'panel'; d.style.cssText = 'padding:10px 14px;box-shadow:0 4px 14px rgba(0,0,0,.18);max-width:340px;cursor:pointer';
+    d.innerHTML = (k.estado === 'ok' ? '✅ <b>Terminó la proyección</b> de ' : '⚠ <b>Proyección con problemas</b>: ') + esc(k.nombre)
+      + '<div class="sutil">Tocá para recargar y ver el número nuevo</div>';
+    d.onclick = () => location.reload();
+    document.getElementById('toast-proy').appendChild(d);
+    setTimeout(() => d.remove(), 60000);
+  }
+  async function refrescar() {
+    try {
+      const r = await fetch('{{ url_for('proyeccion_iva_corridas') }}', {headers: {'Accept': 'application/json'}});
+      if (!r.ok) return;
+      const l = await r.json();
+      const caja = document.getElementById('corridas-proy');
+      caja.style.display = l.length ? '' : 'none';
+      document.getElementById('corridas-lista').innerHTML = l.map(k =>
+        `<span title="${esc(k.detalle)}${k.por ? ' · pidió ' + esc(k.por) : ''}">${ic[k.estado]} ${esc(k.nombre)}</span>`).join('');
+      l.forEach(k => { const a = previo[k.id]; if (a && a !== k.estado && (k.estado === 'ok' || k.estado === 'problema')) avisar(k); });
+      previo = {}; l.forEach(k => previo[k.id] = k.estado);
+    } catch (e) { /* sin conexión: se reintenta en el próximo ciclo */ }
+  }
+  setInterval(refrescar, 30000);
 })();
 if (location.hash.startsWith('#c')) { const c = location.hash.slice(2); if (document.getElementById('d' + c)) abrirProy(c); }
 </script>
