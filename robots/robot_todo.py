@@ -36,6 +36,8 @@ def _de_noche() -> bool:
 
 def libros_iva_faltantes(cuit: str, hoy) -> list[str]:
     """Meses de los últimos 12 con DDJJ de IVA presentada (según el Portal IVA) y sin Libro IVA bajado."""
+    if robot_iva_ddjj.iva_activo_registral(cuit) is False:       # monotributista: no tiene Libro IVA
+        return []
     try:
         with open(os.path.join(DATOS, cuit, "iva_ddjj", "presentadas.json"), encoding="utf-8") as fh:
             pres = {str(x.get("periodo") or "") for x in json.load(fh)}

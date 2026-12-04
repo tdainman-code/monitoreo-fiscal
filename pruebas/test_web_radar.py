@@ -866,6 +866,13 @@ escribir(f"{D}/{C13}/corrida_todo_2026-11-28_completo.json", {"fecha": "2026-11-
 escribir(f"{D}/{C13}/iva_ddjj/presentadas.json", [{"periodo": "2026-10"}, {"periodo": "2026-09"}, {"periodo": "2026-08"}])
 _fl = {f["parte"]: f for f in datos.fallas(C13)}
 ok("libro_iva" in _fl and "2026-09, 2026-10" in _fl["libro_iva"]["texto"], "Libro IVA no encontrado con DDJJ presentada: va a Para corregir")
+escribir(f"{D}/{C13}/sistema_registral/2026-12-01.json", {"impuestos": [{"codigo": "20", "estado": "ACTIVO"}, {"codigo": "30", "estado": "BAJA"}]})
+ok("libro_iva" not in {f["parte"]: f for f in datos.fallas(C13)}, "monotributista (Registral sin IVA activo): no es falla del Libro IVA")
+os.remove(f"{D}/{C13}/sistema_registral/2026-12-01.json")
+usuarios.guardar_datos_cliente(C13, {"condicion_iva": "Monotributo"}, "gabriel")
+ok("libro_iva" not in {f["parte"]: f for f in datos.fallas(C13)}, "monotributo en la ficha (constancia de inscripción): no es falla del Libro IVA")
+usuarios.guardar_datos_cliente(C13, {"condicion_iva": "Responsable inscripto"}, "gabriel")
+ok("libro_iva" in {f["parte"]: f for f in datos.fallas(C13)}, "responsable inscripto en la ficha: sí es falla")
 # revisión de alícuotas de IIBB (Gaby 02/12/2026)
 _act = lambda al, base: {"901": {"determinado": 1.0, "actividades": [{"codigo": "461011", "descripcion": "Venta x", "alicuota": al, "base_imponible": base}]}}
 escribir(f"{D}/{C13}/sifere/2026-10.json", {"periodo": "2026-10", "jurisdicciones": _act(5.0, 1000000.0)})

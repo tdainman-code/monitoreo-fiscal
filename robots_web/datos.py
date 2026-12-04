@@ -1286,6 +1286,28 @@ def claves_al_dia(cuit: str) -> dict:
     return out
 
 
+def _no_inscripto_iva(cuit: str, base: str) -> bool:
+    """03/12/2026 (Gaby): qué es cada contribuyente lo dice la ficha (Condición frente al IVA, de la constancia de
+    inscripción); si la ficha no lo tiene, el Sistema Registral. Monotributo / exento / no alcanzado = sin Libro IVA."""
+    try:
+        from . import usuarios as _u
+        cond = str((_u.datos_cliente(cuit) or {}).get("condicion_iva") or "").strip()
+    except Exception:
+        cond = ""
+    if cond:
+        return cond != "Responsable inscripto"
+    return _iva_activo_registral(base) is False
+
+
+def _iva_activo_registral(base: str):
+    """True / False según el último Sistema Registral leído (impuesto 30 IVA ACTIVO); None si no hay lectura."""
+    rutas = sorted(glob.glob(os.path.join(base, "sistema_registral", "*.json")))
+    imp = ((_leer(rutas[-1]) or {}).get("impuestos") or []) if rutas else []
+    if not imp:
+        return None
+    return any(str(i.get("codigo")) == "30" and re.match(r"ACTIVO", str(i.get("estado") or ""), re.I) for i in imp)
+
+
 def fallas(cuit: str) -> list[dict]:
     """Lo que falló o falta en las últimas corridas del cliente: [{parte, nombre, boton, fecha, texto, que_hacer}].
     Se recorren las corridas 'todo' de las últimas semanas: una parte que salió bien después ya no figura."""
@@ -1322,6 +1344,12 @@ def fallas(cuit: str) -> list[dict]:
     # 02/12/2026 (Gaby, Maxifruit): la DDJJ de IVA de un mes está presentada pero el robot de Libro IVA dijo "no
     # presentado" (o "sin servicio"): no lo encontró en la lista. Era una falla silenciosa; ahora se avisa.
     pres = {x.get("periodo") for x in (_leer(os.path.join(base, "iva_ddjj", "presentadas.json")) or []) if isinstance(x, dict)}
+    # 03/12/2026 (Gaby, Acuña): un monotributista no tiene Libro IVA -> no es falla. Se mira el Sistema Registral (IVA
+    # activo) y solo cuentan las DDJJ de los últimos 12 meses (las de cuando era inscripto no van).
+    _hace12 = f"{date.today().year - 1}-{date.today().month:02d}"
+    pres = {p for p in pres if isinstance(p, str) and p >= _hace12}
+    if _no_inscripto_iva(cuit, base):
+        pres = set()
     if pres and estado.get("libro_iva") is None:
         ult_l = {}
         for ruta in sorted(glob.glob(os.path.join(base, "corrida_todo_*.json")))[-12:]:
@@ -1329,7 +1357,8 @@ def fallas(cuit: str) -> list[dict]:
             if isinstance(d.get("libro_iva"), dict) and d["libro_iva"]:
                 ult_l, f_l = d["libro_iva"], d.get("fecha") or ""
         sin_libro = sorted(p for p, v in ult_l.items() if p in pres and re.match(r"no presentado|fuera de la lista", str(v)))
-        if not sin_libro and re.match(r"sin (servicio|Libro IVA)|Portal IVA sin ning", str(ult_l.get("_servicio") or "")):
+        if not sin_libro and re.match(r"sin (servicio|Libro IVA)|Portal IVA sin ning", str(ult_l.get("_servicio") or "")) \
+                and _iva_activo_registral(base) is not None:          # sin Registral leído no se acusa al robot
             sin_libro = sorted(p for p in pres if p)[-3:]
         if sin_libro:
             estado["libro_iva"] = (f_l, "ErrorRobot: Libro IVA: la DDJJ de IVA de " + ", ".join(sin_libro[-6:]) +
