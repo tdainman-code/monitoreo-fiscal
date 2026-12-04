@@ -83,6 +83,17 @@ def relacion_dc(cuit: str, nombre: str, periodos: list[str], ruta: str) -> dict:
             d_["compras"]["Comprobantes B/C (sin IVA discriminado)"] = round(sum(
                 c["total"] for c in d_["comprobantes_compras"] if c.get("b_c") and int(c.get("tipo") or 0) in TIPOS_C), 2)
     es_ri = any(liva.values()) or bool(glob.glob(os.path.join(DATOS, cuit, "libro_iva", "*.json")))
+    # 04/12/2026 (Gaby): exento / monotributista (Sistema Registral sin IVA activo) no tiene Libro IVA: las ventas y
+    # compras salen de Mis Comprobantes (lo facturado). El inscripto sigue SOLO con el Libro IVA.
+    no_ri = False
+    if not es_ri:
+        try:
+            from . import robot_iva_ddjj
+            no_ri = robot_iva_ddjj.iva_activo_registral(cuit) is False
+        except Exception:
+            no_ri = False
+    if no_ri:
+        mc = {p: _leer(os.path.join(DATOS, cuit, p, "resultado.json")) for p in periodos}
     provisorio = [p for p in periodos if es_ri and not liva.get(p) and mc.get(p)]
     f931 = {p: _leer(os.path.join(DATOS, cuit, "f931", f"{p}.json")) for p in periodos}
     sif = {p: _leer(os.path.join(DATOS, cuit, "sifere", f"{p}.json")) for p in periodos}
@@ -168,6 +179,8 @@ def relacion_dc(cuit: str, nombre: str, periodos: list[str], ruta: str) -> dict:
         if liva.get(p):
             s_ = liva[p].get("secuencia_portal") or 0
             return "Libro IVA" + (f" (rect. {s_})" if s_ else "")
+        if no_ri:
+            return "Mis Comprobantes" if mc.get(p) else "sin Mis Comprobantes"
         return "sin DJ presentada"
     r_fte = datos("Fuente de ventas y compras", fuente, "@")
     for j, p in enumerate(periodos, 2):
@@ -178,7 +191,7 @@ def relacion_dc(cuit: str, nombre: str, periodos: list[str], ruta: str) -> dict:
             c.fill = _fill(NARANJA)
     ws.cell(r_fte, 1).font = Font(italic=True, color="595959")
     # VENTAS
-    seccion("VENTAS (Libro IVA – Portal IVA)")
+    seccion("VENTAS (Mis Comprobantes: exento / monotributo, sin Libro IVA)" if no_ri else "VENTAS (Libro IVA – Portal IVA)")
     r_v0 = fila[0]
     rv = [datos(t, lambda p, k=k: val(p, "emitidos", k)) for t, k in FILAS_VENTAS]
     r_vng = formula("Neto gravado total", f"SUM({{c}}{rv[0]}:{{c}}{rv[-1]})")
@@ -186,6 +199,8 @@ def relacion_dc(cuit: str, nombre: str, periodos: list[str], ruta: str) -> dict:
     r_vex = datos("Exento", lambda p: val(p, "emitidos", "Exento"))
     def _sin_desglose(p):                          # facturas C / alquileres sin desglose (20/11/2026)
         l = liva.get(p)
+        if not l and no_ri:                       # exento: sus facturas C / B son la venta (sin IVA)
+            return val(p, "emitidos", "Comprobantes B/C (sin IVA discriminado)")
         if not l:
             return None
         v = l.get("ventas") or {}
@@ -198,7 +213,7 @@ def relacion_dc(cuit: str, nombre: str, periodos: list[str], ruta: str) -> dict:
     r_vtot = formula("TOTAL VENTAS NETAS", f"{{c}}{r_vng}+{{c}}{r_vnog}+{{c}}{r_vex}+N({{c}}{r_vsd})")
     r_deb = datos("IVA Débito fiscal", lambda p: val(p, "emitidos", "Total IVA"))
     # COMPRAS
-    seccion("COMPRAS (Libro IVA – Portal IVA)")
+    seccion("COMPRAS (Mis Comprobantes: exento / monotributo, sin Libro IVA)" if no_ri else "COMPRAS (Libro IVA – Portal IVA)")
     rc = [datos(t, lambda p, k=k: val(p, "recibidos", k)) for t, k in FILAS_VENTAS]
     r_cng = formula("Neto gravado total", f"SUM({{c}}{rc[0]}:{{c}}{rc[-1]})")
     r_cnog = datos("No gravado", lambda p: val(p, "recibidos", "No gravado"))

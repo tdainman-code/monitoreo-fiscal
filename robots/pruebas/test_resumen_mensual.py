@@ -80,5 +80,22 @@ if soffice:
     chk("resumen: total de IIBB solo lo declarado (42)", rs.cell(4, 18).value == 42)
 else:
     print("(sin LibreOffice: no se recalculan las fórmulas)")
+# exento / monotributo (Registral sin IVA activo): el Excel sale de Mis Comprobantes, no vacío (04/12/2026)
+CE = "30722222228"
+os.makedirs(os.path.join(TMP, CE, "sistema_registral"))
+json.dump({"impuestos": [{"codigo": "32", "estado": "ACTIVO"}]}, open(os.path.join(TMP, CE, "sistema_registral", "2026-12-01.json"), "w"))
+for per, vt in (("2026-10", 2400000.0), ("2026-11", 2486400.0)):
+    os.makedirs(os.path.join(TMP, CE, per))
+    json.dump({"archivos": {"emitidos": {"registros": 280, "resumen": {"Comprobantes B/C (sin IVA discriminado)": vt,
+                                                                         "TOTAL COMPROBANTES": vt}},
+                            "recibidos": {"registros": 2, "resumen": {"Comprobantes B/C (sin IVA discriminado)": 1000.0}}}},
+              open(os.path.join(TMP, CE, per, "resultado.json"), "w"))
+rex = os.path.join(TMP, "rel_exento.xlsx")
+ic.relacion_dc(CE, "Asociación de prueba", ["2026-10", "2026-11"], rex)
+wsx = load_workbook(rex)["Relación DC"]
+vals = {str(wsx.cell(r, 1).value): [wsx.cell(r, 2).value, wsx.cell(r, 3).value] for r in range(1, wsx.max_row + 1)}
+chk(f"exento: ventas sin IVA de Mis Comprobantes ({vals.get('Otras ventas sin IVA (sin desglose)')})",
+    vals.get("Otras ventas sin IVA (sin desglose)") == [2400000.0, 2486400.0])
+chk("exento: la fuente dice Mis Comprobantes", vals.get("Fuente de ventas y compras") == ["Mis Comprobantes", "Mis Comprobantes"])
 print("OK" if ok else "FALLÓ")
 sys.exit(0 if ok else 1)
