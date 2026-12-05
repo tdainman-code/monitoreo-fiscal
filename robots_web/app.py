@@ -386,20 +386,34 @@ def cliente(cuit):
                                cuit, monotributo=bool(s.get("categoria")) and not str(s.get("categoria")).startswith("Responsable")))
 
 
+def _ultimo_mes_cerrado() -> str:
+    h = date.today().replace(day=1) - timedelta(days=1)
+    return f"{h.year}-{h.month:02d}"
+
+
+def _rango_pedido() -> tuple[str, str]:
+    """desde / hasta (AAAA-MM) de la URL, o ("", "") si no vinieron o no sirven."""
+    d, h = request.args.get("desde", ""), request.args.get("hasta", "")
+    return (d, h) if analisis.meses_rango(d, h, tope=10**4) else ("", "")
+
+
 def _ventas_bancos(cuit):
     """Reporte de ventas para bancos desde el Libro IVA (Portal IVA), 20/11/2026; exentos / monotributistas: desde
-    Mis Comprobantes emitidos (04/12/2026)."""
+    Mis Comprobantes emitidos (04/12/2026). 05/12/2026 (Gaby): cualquier rango de meses (p. ej. todo 2025, para
+    papeles de trabajo de inspecciones), aunque todavía no esté bajado: los meses que faltan se ven y se piden con
+    la corrida especial."""
     from . import reportes
     libro, fuente = analisis.libro_o_mis_comprobantes(cuit)
     pers = sorted(libro)
-    if not pers:
-        return None, libro
-    y, m = map(int, pers[-1].split("-"))
-    defecto_desde = f"{y - 1}-{m + 1:02d}" if m < 12 else f"{y}-01"
-    desde = request.args.get("desde") or defecto_desde
-    hasta = request.args.get("hasta") or pers[-1]
-    if not (re.fullmatch(r"\d{4}-\d{2}", desde) and re.fullmatch(r"\d{4}-\d{2}", hasta)) or desde > hasta:
-        desde, hasta = defecto_desde, pers[-1]
+    fin = pers[-1] if pers else _ultimo_mes_cerrado()
+    defecto = analisis.meses_rango(analisis._mas_meses(fin, -11), fin)
+    desde, hasta = _rango_pedido()
+    if not desde:
+        if not pers:
+            return None, libro
+        desde, hasta = defecto[0], defecto[-1]
+    meses = analisis.meses_rango(desde, hasta, tope=analisis.MAX_MESES_RANGO)
+    desde = meses[0]                                   # más de 36 meses: quedan los últimos 36
     r = reportes.ventas_bancos(libro, desde, hasta)
     r["fuente"] = fuente
     return r, libro
@@ -470,8 +484,15 @@ def cliente_seccion(cuit, seccion):
     if seccion in ("resultado", "relacion"):
         # Gaby 02/12/2026: elegir el balance (ejercicio según el mes de cierre de la ficha) o los últimos 12 meses seguidos
         ej = request.args.get("ej", "")
-        s = {**s, "ejercicios": analisis.ejercicios_resultado(cuit), "ej": ej}
-        if ej.isdigit():
+        r_desde, r_hasta = _rango_pedido()               # 05/12/2026: rango especial (inspecciones)
+        if r_desde:
+            r_desde = analisis.meses_rango(r_desde, r_hasta, tope=analisis.MAX_MESES_RANGO)[0]
+            ej = "esp"
+        s = {**s, "ejercicios": analisis.ejercicios_resultado(cuit), "ej": ej, "r_desde": r_desde, "r_hasta": r_hasta,
+             "fuente_mc": datos._no_inscripto_iva(cuit, os.path.join(datos.DATOS, cuit))}
+        if r_desde:
+            s["resultado"] = analisis.analizar_resultado(analisis.resultado_mensual(cuit, desde=r_desde, hasta=r_hasta))
+        elif ej.isdigit():
             s["resultado"] = analisis.analizar_resultado(analisis.resultado_mensual(cuit, int(ej)))
     if seccion == "ventas_bancos":
         _vb, _vl = _ventas_bancos(cuit)
@@ -855,6 +876,48 @@ def dfe_mail():
             flash(str(e), "error")
     destino = request.form.get("volver", "")
     return redirect(destino if destino.startswith("/") and not destino.startswith("//") else url_for("cartera", vista="dfe"))
+
+
+@app.route("/cliente/<cuit>/rango_especial", methods=["POST"])
+@requiere_login
+def pedir_rango_especial(cuit):
+    """Gaby 05/12/2026: «corrida especial» de un tramo elegido (p. ej. todo 2025) para Ventas para bancos o la
+    Relación débito crédito: baja SOLO ese rango (Libro IVA del Portal IVA si es responsable inscripto; Mis
+    Comprobantes si es exento / monotributista; F.931 para la relación), no la corrida completa."""
+    _controlar_csrf()
+    _cliente_info(cuit)
+    sec = request.form.get("seccion", "")
+    if sec not in ("ventas_bancos", "relacion", "resultado"):
+        abort(400)
+    desde, hasta = request.form.get("desde", ""), request.form.get("hasta", "")
+    volver = url_for("cliente_seccion", cuit=cuit, seccion=sec, desde=desde, hasta=hasta)
+    tope = _ultimo_mes_cerrado()
+    meses = analisis.meses_rango(desde, min(hasta, tope) if hasta else "", tope=10**4)
+    if not meses:
+        flash("Elegí un rango válido (desde ≤ hasta; el último mes cerrado es "
+              f"{analisis.periodo_txt(tope)}).", "error")
+        return redirect(volver)
+    if len(meses) > analisis.MAX_MESES_RANGO:
+        flash(f"El rango especial puede tener hasta {analisis.MAX_MESES_RANGO} meses (elegiste {len(meses)}).", "error")
+        return redirect(volver)
+    no_ri = datos._no_inscripto_iva(cuit, os.path.join(datos.DATOS, cuit))
+    robots = ["mis_comprobantes" if no_ri else "libro_iva"] + (["f931"] if sec != "ventas_bancos" else [])
+    ok, mal = [], []
+    for rb in robots:
+        try:
+            pedidos.encolar(cuit, rb, session["usuario"], periodo=meses[-1], meses=len(meses))
+            ok.append(pedidos.ROBOTS[rb].split(" (")[0])
+        except pedidos.ErrorPedido as e:
+            mal.append(f"{pedidos.ROBOTS[rb].split(' (')[0]}: {e}")
+    rango_txt = f"{analisis.periodo_txt(meses[0])} a {analisis.periodo_txt(meses[-1])}"
+    if ok:
+        usuarios.registrar(session["usuario"], f"pidió corrida especial {'+'.join(robots)} {meses[0]} a {meses[-1]}", cuit, _ip())
+        flash(f"Corrida especial pedida ({rango_txt}, {len(meses)} meses): {', '.join(ok)}. Arranca en un minuto "
+              "(si hay una corrida larga, por el carril rápido); tarda unos minutos según la cantidad de meses. "
+              "Después recargá la página.", "ok")
+    for m in mal:
+        flash(m, "error")
+    return redirect(volver)
 
 
 @app.route("/cliente/<cuit>/pedir", methods=["POST"])

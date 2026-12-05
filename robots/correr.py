@@ -415,7 +415,7 @@ def _correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None,
                                                          clave, metodo, visible, forzar)
             try:                                  # 04/12/2026: exentos / monotributo: el Excel sale de Mis Comprobantes
                 from . import informe
-                res["informes"] = informe.generar_cliente(cuit, arca.periodos_ultimos(12, periodo))
+                res["informes"] = informe.generar_cliente(cuit, arca.periodos_ultimos(max(meses, 12), periodo))
             except Exception:
                 pass
         elif robot == "observados":

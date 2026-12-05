@@ -1,4 +1,12 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }} · {{ c.razon_social or cuit_fmt(c.cuit) }}{% endblock %}
+{% macro rango_especial(sec_, d_, h_) %}
+  <form method="post" action="{{ url_for('pedir_rango_especial', cuit=c.cuit) }}" class="en-linea" id="rango-esp"
+        onsubmit="var g=document.getElementById('rango-ver'); this.desde.value=g.desde.value; this.hasta.value=g.hasta.value; return true;">
+    <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="seccion" value="{{ sec_ }}">
+    <input type="hidden" name="desde" value="{{ d_ }}"><input type="hidden" name="hasta" value="{{ h_ }}">
+    <button title="Baja de ARCA solo los meses de este rango (no la corrida completa); hasta 36 meses">↻ Bajar este rango (corrida especial)</button>
+  </form>
+{% endmacro %}
 {% block cuerpo %}
 <p><a href="{{ url_for('cliente', cuit=c.cuit) }}">← {{ c.razon_social or cuit_fmt(c.cuit) }}</a></p>
 <h1>{{ titulo }}</h1>
@@ -313,10 +321,20 @@
 
 {% elif sec == 'resultado' or sec == 'relacion' %}
   {% set a = s.resultado %}
-  <form method="get" class="filtros"><label>Período <select name="ej" onchange="this.form.submit()">
+  <form method="get" class="filtros"><label>Período <select name="ej" onchange="if(this.value=='esp'){document.getElementById('rango-ver').parentNode.style.display='';}else{this.form.submit();}">
    <option value="">Últimos 12 meses seguidos</option>
    {% for e in s.ejercicios or [] %}<option value="{{ e.anio }}" {{ 'selected' if s.ej == e.anio|string }}>{{ e.texto }} ({{ periodo_txt(e.desde) }} a {{ periodo_txt(e.hasta) }})</option>{% endfor %}
+   <option value="esp" {{ 'selected' if s.ej == 'esp' }}>Rango especial (elegir meses)…</option>
   </select></label> <span class="sutil">el mes de cierre sale de la ficha del cliente (Sistema Registral); si no está, diciembre</span></form>
+  <div {{ '' if s.ej == 'esp' else 'style=display:none' }}>
+  <form method="get" class="filtros" id="rango-ver">
+    <label>Desde <input type="month" name="desde" value="{{ s.r_desde or '' }}" required></label>
+    <label>Hasta <input type="month" name="hasta" value="{{ s.r_hasta or '' }}" required></label>
+    <button>Ver</button>
+  </form>
+  {{ rango_especial(sec, s.r_desde or '', s.r_hasta or '') }}
+  <p class="sutil">Rango especial (papeles de trabajo de inspecciones), hasta 36 meses. «Bajar este rango» trae de ARCA solo esos meses ({{ 'Mis Comprobantes' if s.fuente_mc else 'Libro IVA del Portal IVA' }} y F.931) y rearma el Excel de la relación con ese tramo.</p>
+  </div>
   {% if a %}
   <div class="tarjetas">
     <div class="tarjeta"><span class="sutil">Ventas netas</span><b>{{ a.total.ventas|pesos }}</b></div>
@@ -572,22 +590,24 @@
 
 {% elif sec == 'ventas_bancos' %}
   {% set r = s.vb %}
+  <form method="get" class="filtros" id="rango-ver">
+    <label>Desde <input type="month" name="desde" value="{{ r.desde if r else request.args.get('desde', '') }}" required></label>
+    <label>Hasta <input type="month" name="hasta" value="{{ r.hasta if r else request.args.get('hasta', '') }}" required></label>
+    <button>Ver</button>
+    {% if r %}<a class="boton" href="{{ url_for('ventas_bancos_bajar', cuit=c.cuit, formato='excel', desde=r.desde, hasta=r.hasta) }}">⬇ Excel</a>
+    <a class="boton" target="_blank" href="{{ url_for('ventas_bancos_bajar', cuit=c.cuit, formato='imprimir', desde=r.desde, hasta=r.hasta) }}">🖨 Imprimir / PDF</a>{% endif %}
+  </form>
+  {{ rango_especial('ventas_bancos', r.desde if r else '', r.hasta if r else '') }}
+  <p class="sutil">Cualquier rango de meses (por ejemplo, todo 2025 para una inspección), hasta 36 meses. Si faltan meses, «Bajar este rango» los baja de ARCA sin hacer la corrida completa.</p>
   {% if r %}
   {% if r.fuente == 'Mis Comprobantes' %}<p class="sutil">Exento / monotributo: no tiene Libro IVA; las ventas salen de lo facturado (Mis Comprobantes, emitidos).</p>{% endif %}
-  <form method="get" class="filtros">
-    <label>Desde <select name="desde">{% for p in s.vb_periodos %}<option value="{{ p }}" {{ 'selected' if p == r.desde }}>{{ p[5:] }}/{{ p[:4] }}</option>{% endfor %}</select></label>
-    <label>Hasta <select name="hasta">{% for p in s.vb_periodos %}<option value="{{ p }}" {{ 'selected' if p == r.hasta }}>{{ p[5:] }}/{{ p[:4] }}</option>{% endfor %}</select></label>
-    <button>Ver</button>
-    <a class="boton" href="{{ url_for('ventas_bancos_bajar', cuit=c.cuit, formato='excel', desde=r.desde, hasta=r.hasta) }}">⬇ Excel</a>
-    <a class="boton" target="_blank" href="{{ url_for('ventas_bancos_bajar', cuit=c.cuit, formato='imprimir', desde=r.desde, hasta=r.hasta) }}">🖨 Imprimir / PDF</a>
-  </form>
   <div class="tarjetas">
     <div class="tarjeta"><span class="sutil">Ventas netas (sin IVA)</span><b>{{ r.total.ventas_netas|pesos }}</b></div>
     <div class="tarjeta"><span class="sutil">Total facturado (con IVA)</span><b>{{ r.total.total|pesos }}</b></div>
     <div class="tarjeta"><span class="sutil">Promedio mensual neto ({{ r.total.meses }} meses)</span><b>{{ r.total.promedio_netas|pesos }}</b></div>
   </div>
   {% set mc_ = r.fuente == 'Mis Comprobantes' %}{% set sin_txt = 'Sin Mis Comprobantes bajado' if mc_ else 'Sin DDJJ de IVA presentada' %}
-  {% if r.faltan %}<div class="aviso">{{ sin_txt }}{{ '' if mc_ else ' (o sin bajar todavía)' }}: {{ r.faltan|join(', ') }}.{% if mc_ %} Tocá «Actualizar: Mis Comprobantes» arriba: baja los 12 meses que falten.{% endif %}</div>{% endif %}
+  {% if r.faltan %}<div class="aviso">{{ sin_txt }}{{ '' if mc_ else ' (o sin bajar todavía)' }}: {{ r.faltan|join(', ') }}.{% if mc_ %} Tocá «Bajar este rango» (o «Actualizar: Mis Comprobantes» arriba para los últimos 12 meses).{% else %} Tocá «Bajar este rango» para traerlos.{% endif %}</div>{% endif %}
   <table class="tabla"><thead><tr><th>Mes</th><th class="num">Neto gravado</th><th class="num">Exento / no gravado</th><th class="num">Ventas netas</th><th class="num">IVA</th><th class="num">Total facturado</th></tr></thead><tbody>
   {% for f in r.filas %}{% if f.sin_dj %}<tr><td>{{ f.mes }}</td><td colspan="5" class="sutil">{{ sin_txt }}</td></tr>
   {% else %}<tr><td>{{ f.mes }}</td><td class="num" data-l="Neto gravado">{{ f.neto|pesos }}</td><td class="num" data-l="Exento / no gravado">{{ f.exento|pesos }}</td>

@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import uuid
 
 from . import datos
@@ -35,12 +36,16 @@ ROBOTS = {
     "cruce_historico": "Cruce histórico de percepciones vs Libro IVA (5 años, una sola vez; tarda)",
     "proyeccion_iva": "Proyección de IVA (Mis Comprobantes del mes + DDJJ anterior)",
     "mis_comprobantes": "Mis Comprobantes (emitidos y recibidos, 12 meses)",
+    "f931": "Cargas sociales (F.931)",
     # 03/12/2026 (Gaby): cada pantalla del cliente puede actualizar solo lo suyo
     "sifere": "Ingresos Brutos Convenio Multilateral (SIFERE: DDJJ y alícuotas)",
     "arba": "Ingresos Brutos ARBA (DDJJ régimen local)",
     "observados": "Compras: proveedores observados (APOC)",
 }
 MAX_PENDIENTES = 30
+# 05/12/2026 (Gaby): rango especial (papeles de trabajo de inspecciones), igual que en robots/pedidos.py
+RANGO_ROBOTS = {"libro_iva", "mis_comprobantes", "f931", "sifere"}
+MAX_MESES_RANGO = 36
 
 
 class ErrorPedido(Exception):
@@ -234,7 +239,7 @@ def avisos() -> list[dict]:
         return []
 
 
-def encolar(cuit: str, robot: str, por: str, fecha_cierre: str = "", periodo: str = "") -> str:
+def encolar(cuit: str, robot: str, por: str, fecha_cierre: str = "", periodo: str = "", meses: int = 0) -> str:
     if robot not in ROBOTS:
         raise ErrorPedido("Robot desconocido")
     if not datos.CUIT_RE.match(cuit or ""):
@@ -252,6 +257,11 @@ def encolar(cuit: str, robot: str, por: str, fecha_cierre: str = "", periodo: st
         p["fecha_cierre"] = fecha_cierre
     if periodo and robot == "proyeccion_iva":               # Proyección de IVA de un cliente, de un mes (03/12/2026)
         p["periodo"] = periodo
+    if meses:                                               # rango especial (05/12/2026)
+        if robot not in RANGO_ROBOTS or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", periodo or "") \
+                or not 1 <= int(meses) <= MAX_MESES_RANGO:
+            raise ErrorPedido("Rango especial inválido")
+        p["periodo"], p["meses"] = periodo, int(meses)
     ruta = os.path.join(PEDIDOS, f"{p['fecha'].replace(':', '')}_{p['id'][:8]}.json")
     tmp = ruta + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o660)

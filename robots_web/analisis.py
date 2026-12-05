@@ -429,9 +429,26 @@ def _mas_meses(per: str, n: int) -> str:
     return f"{a}-{m:02d}"
 
 
-def ventana_resultado(cuit: str, disponibles: list[str], ejercicio: int | None = None) -> list[str]:
+MAX_MESES_RANGO = 36                                  # rango especial (Gaby 05/12/2026): hasta 3 años
+
+
+def meses_rango(desde: str, hasta: str, tope: int = 36) -> list[str]:
+    """Meses seguidos de desde a hasta (AAAA-MM), a lo sumo 'tope' (los últimos). Vacío si el rango no sirve."""
+    if not (_PER.match(desde or "") and _PER.match(hasta or "")) or desde > hasta:
+        return []
+    out = [hasta]
+    while out[-1] > desde and len(out) < tope:
+        out.append(_mas_meses(out[-1], -1))
+    return out[::-1]
+
+
+def ventana_resultado(cuit: str, disponibles: list[str], ejercicio: int | None = None,
+                      desde: str = "", hasta: str = "") -> list[str]:
     """Meses SEGUIDOS a mirar (Gaby 02/12/2026: no saltar de 2023 a 2026). Sin ejercicio: los 12 meses calendario
-    que terminan en el último mes con datos. Con ejercicio: el balance que cierra en el mes de cierre de ese año."""
+    que terminan en el último mes con datos. Con ejercicio: el balance que cierra en el mes de cierre de ese año.
+    Con desde/hasta: el rango especial que se eligió (papeles de trabajo de inspecciones, 05/12/2026)."""
+    if desde and hasta:
+        return meses_rango(desde, hasta)
     if ejercicio:
         fin = f"{int(ejercicio)}-{_mes_cierre_cliente(cuit):02d}"
     elif disponibles:
@@ -484,7 +501,7 @@ def libro_o_mis_comprobantes(cuit: str) -> tuple[dict, str]:
     return out, "Mis Comprobantes"
 
 
-def resultado_mensual(cuit: str, ejercicio: int | None = None) -> list[dict]:
+def resultado_mensual(cuit: str, ejercicio: int | None = None, desde: str = "", hasta: str = "") -> list[dict]:
     """Relación débito/crédito con las MISMAS fórmulas que el Excel del robot (informe_cliente.relacion_dc):
     erogaciones = compras + (remuneraciones + cargas sociales) + IIBB determinado;
     saldo = ventas − erogaciones; índice = erogaciones / ventas; margen = 1 − índice; y sus acumulados.
@@ -506,8 +523,10 @@ def resultado_mensual(cuit: str, ejercicio: int | None = None) -> list[dict]:
     # 03/12/2026 (Gaby, Peuya): la fuente es SIEMPRE el Libro IVA declarado (Portal IVA); Mis Comprobantes y las
     # percepciones son para conciliar contra él, nunca lo reemplazan. Sin Libro IVA el mes queda "falta Libro IVA".
     disponibles = sorted(set(liva) | set(f931))
-    ventana = set(ventana_resultado(cuit, disponibles, ejercicio))
-    for per in [p for p in disponibles if p in ventana]:
+    ventana = set(ventana_resultado(cuit, disponibles, ejercicio, desde, hasta))
+    # rango especial: TODOS los meses pedidos, también los que no tienen nada bajado (quedan como "falta")
+    meses_ver = sorted(ventana) if (desde and hasta) else [p for p in disponibles if p in ventana]
+    for per in meses_ver:
         faltan = []
         l, f = liva.get(per), f931.get(per)
         if l:

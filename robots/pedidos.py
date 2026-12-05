@@ -64,6 +64,11 @@ ROBOTS_PERMITIDOS["sifere"] = "Ingresos Brutos Convenio Multilateral (SIFERE)"
 ROBOTS_PERMITIDOS["arba"] = "Ingresos Brutos ARBA (DDJJ régimen local)"
 ROBOTS_PERMITIDOS["observados"] = "Compras: proveedores observados (APOC)"
 ROBOTS_PERMITIDOS["proyeccion_iva"] = "Proyección de IVA de un cliente (Mis Comprobantes del mes + DDJJ anterior)"
+ROBOTS_PERMITIDOS["f931"] = "Cargas sociales (F.931)"
+# 05/12/2026 (Gaby): "rango especial" (papeles de trabajo de inspecciones): estos robots aceptan periodo (último mes,
+# AAAA-MM) + meses (cuántos hacia atrás, hasta 36) y bajan ese tramo en vez de los últimos 12 meses.
+RANGO_ROBOTS = {"libro_iva", "mis_comprobantes", "f931", "sifere"}
+MAX_MESES_RANGO = 36
 ROBOTS_PERMITIDOS["proyeccion_iva_todos"] = "Proyección de IVA: Mis Comprobantes y DDJJ anterior de todos los inscriptos"
 # Corridas programadas desde el repo (una sola vez cada una): arrancan a su hora, o apenas se libere el candado si a
 # esa hora hay otra corrida (el cruce histórico les deja el lugar). Se dan por hechas con una marca en PUBLICO.
@@ -195,6 +200,10 @@ def _valido(p: dict) -> bool:
         ok = (re.fullmatch(r"\d{6}", str(p.get("periodo", ""))) is not None
               and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(p.get("vencimiento", ""))) is not None
               and (p.get("importe") is None or isinstance(p.get("importe"), (int, float))))
+    if ok and p.get("meses") is not None:                # rango especial (05/12/2026)
+        ok = (p["robot"] in RANGO_ROBOTS and isinstance(p["meses"], int) and not isinstance(p["meses"], bool)
+              and 1 <= p["meses"] <= MAX_MESES_RANGO
+              and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(p.get("periodo") or "")) is not None)
     if ok and p["robot"] in AVISOS:
         ok = re.fullmatch(rf"{p['cuit']}:[A-Za-z0-9-]{{1,20}}:\d{{1,3}}", str(p.get("aviso", ""))) is not None
     return ok
@@ -398,6 +407,9 @@ def _correr_lista(lista, rapido: bool = False) -> int:
                 res = correr_uno("todo", p["cuit"], p.get("periodo") or None, visible=False, modo="proyeccion")
             elif p["robot"] == "todo_rapida":                 # Gaby 02/12/2026: botón al lado de "datos al"
                 res = correr_uno("todo", p["cuit"], None, visible=False, modo="diaria")
+            elif p.get("meses"):                              # rango especial (Gaby 05/12/2026, inspecciones)
+                res = correr_uno(p["robot"], p["cuit"], p["periodo"], visible=False, modo="completo", meses=p["meses"])
+                res = f"{res} · rango especial: {p['meses']} meses hasta {p['periodo'][5:]}/{p['periodo'][:4]}"
             else:
                 res = correr_uno(p["robot"], p["cuit"], None, visible=False, modo="completo",
                                  fecha_cierre=p.get("fecha_cierre") or "",

@@ -726,6 +726,43 @@ ok(_x.status_code == 200 and _wv["A1"].value == "DETALLE DE VENTAS MENSUALES" an
 _pr = cl.get(f"/cliente/{C}/ventas_bancos/imprimir?desde=2025-11&hasta=2026-10").text
 ok("Detalle de ventas mensuales" in _pr and "window.print()" in _pr and "Noviembre 2025" in _pr, "versión para imprimir / PDF")
 ok(cb.get(f"/cliente/{C}/ventas_bancos/excel").status_code == 403, "ventas para bancos: solo clientes propios")
+# rango especial (Gaby 05/12/2026, papeles de trabajo de inspecciones): cualquier rango + corrida especial de ese tramo
+from robots_web import pedidos  # noqa: E402
+_ve = cl.get(f"/cliente/{C}/ventas_bancos?desde=2025-01&hasta=2025-12").text
+ok('type="month" name="desde" value="2025-01"' in _ve and "Promedio mensual neto" in _ve and "Enero 2025" in _ve
+   and "Diciembre 2025" in _ve and "Bajar este rango" in _ve, "ventas para bancos: rango especial (todo 2025), aunque falten meses")
+_vl = cl.get(f"/cliente/{C}/ventas_bancos?desde=2020-01&hasta=2026-10").text
+ok("Noviembre 2023" in _vl and "Octubre 2023" not in _vl, "ventas para bancos: rango especial de hasta 36 meses")
+for _f in os.listdir(pedidos.PEDIDOS):
+    os.remove(os.path.join(pedidos.PEDIDOS, _f))
+_rq = cl.post(f"/cliente/{C}/rango_especial", data={"csrf": token(_ve), "seccion": "ventas_bancos", "desde": "2025-01",
+                                                   "hasta": "2025-12"})
+_pp = pedidos.pendientes()
+ok(_rq.status_code == 302 and "desde=2025-01" in _rq.headers["Location"]
+   and [(p["robot"], p["periodo"], p["meses"]) for p in _pp] == [("libro_iva", "2025-12", 12)],
+   "corrida especial: inscripto -> Libro IVA de ese rango (periodo = último mes, meses = cantidad)")
+_rl = cl.get(f"/cliente/{C}/relacion?desde=2025-01&hasta=2025-06").text
+ok("Rango especial (elegir meses)" in _rl and 'value="esp" selected' in _rl and 'name="hasta" value="2025-06"' in _rl,
+   "relación D/C: rango especial")
+ok([m["periodo"] for m in analisis.resultado_mensual(C, desde="2025-01", hasta="2025-03")] == ["2025-01", "2025-02", "2025-03"],
+   "relación D/C: el rango especial muestra todos los meses (los que faltan, como falta)")
+for _f in os.listdir(pedidos.PEDIDOS):
+    os.remove(os.path.join(pedidos.PEDIDOS, _f))
+cl.post(f"/cliente/{C}/rango_especial", data={"csrf": token(_rl), "seccion": "relacion", "desde": "2025-01", "hasta": "2099-12"})
+ok(sorted(p["robot"] for p in pedidos.pendientes()) == ["f931", "libro_iva"]
+   and all(p["meses"] > 12 and p["periodo"] < "2099" for p in pedidos.pendientes()),
+   "corrida especial de la relación: Libro IVA + F.931, hasta el último mes cerrado")
+for _f in os.listdir(pedidos.PEDIDOS):
+    os.remove(os.path.join(pedidos.PEDIDOS, _f))
+cl.post(f"/cliente/{C}/rango_especial", data={"csrf": token(_rl), "seccion": "relacion", "desde": "2020-01", "hasta": "2025-12"})
+ok(pedidos.pendientes() == [], "corrida especial: más de 36 meses no se pide")
+ok(cb.post(f"/cliente/{C}/rango_especial", data={"csrf": _tk, "seccion": "relacion", "desde": "2025-01",
+                                                 "hasta": "2025-12"}).status_code == 403, "corrida especial: solo clientes propios")
+try:
+    pedidos.encolar(C, "dfe", "gabriel", periodo="2025-12", meses=12)
+    ok(False, "rango especial: solo robots que aceptan rango")
+except pedidos.ErrorPedido:
+    ok(True, "rango especial: solo robots que aceptan rango")
 # descartar alertas por motivo; a los 30 días, si sigue igual, vuelve (18/11/2026)
 _al = cl.get("/alertas").text
 _m = re.search(r'name="cuit" value="(\d{11})">\s*<input type="hidden" name="tipo" value="([^"]*)"><input type="hidden" name="texto" value="([^"]*)">', _al)
@@ -1586,6 +1623,20 @@ _kp = []
 rc.correr_uno = lambda robot, cuit, per, *a, **k: _kp.append((robot, cuit, per, k.get("modo"))) or "OK"
 rp.procesar()
 ok(("todo", _m[1], _per, "proyeccion") in _kp, "el robot corre la proyección de ese cliente en modo proyección")
+# rango especial: el robot acepta periodo + meses y baja solo ese tramo (05/12/2026)
+ok(rp._valido({"id": "a1b2c3d4", "cuit": C2, "robot": "libro_iva", "periodo": "2025-12", "meses": 12})
+   and not rp._valido({"id": "a1b2c3d4", "cuit": C2, "robot": "libro_iva", "periodo": "2025-12", "meses": 99})
+   and not rp._valido({"id": "a1b2c3d4", "cuit": C2, "robot": "dfe", "periodo": "2025-12", "meses": 12})
+   and not rp._valido({"id": "a1b2c3d4", "cuit": C2, "robot": "f931", "periodo": "2025", "meses": 12}),
+   "rango especial: el robot valida robot, mes y cantidad")
+for _f in os.listdir(rp.PEDIDOS):
+    os.remove(os.path.join(rp.PEDIDOS, _f))
+from robots_web import pedidos as _wp  # noqa: E402
+_wp.encolar(C2, "f931", "gabriel", periodo="2025-12", meses=12)
+_kr = []
+rc.correr_uno = lambda robot, cuit, per, *a, **k: _kr.append((robot, cuit, per, k.get("meses"))) or "OK"
+rp.procesar()
+ok(_kr == [("f931", C2, "2025-12", 12)], "rango especial: el robot corre ese robot con el rango pedido")
 
 # cada pantalla del cliente actualiza solo lo suyo (03/12/2026)
 _rs = cl2.get(f"/cliente/{C2}/relacion").text
