@@ -12,6 +12,9 @@ Marcas y porcentajes: ROBOTS_WEB_DATOS/intercliente.json
   porcentaje queda "sin porcentaje" (no se inventa comisión) y los dudosos se marcan "a consultar" con una nota.
   Los pares que ya se conocían salen del listado (quedan abajo, plegados, para destildarlos si hace falta).
   "porcentaje" (el general de antes) ya no se usa para calcular: solo se muestra como referencia.
+  "por_comprador": {cuit: %} = porcentaje del cliente comprador: vale para todos sus renglones que no tengan uno propio.
+  Lo cargado se recuerda (por par y por comprador, no por período) y, para un renglón nuevo sin nada, se SUGIERE el que
+  ya se usó con ese comprador (o, si no, con ese vendedor): la sugerencia no cuenta hasta que se confirma y se guarda.
 Exclusiones (Gaby 26/11/2026):
   - "propios": somos nosotros (BH, Tallpir, Arturo, Mancovsky, Dainman) que le facturamos al cliente -> nunca van.
   - "grupos": clientes del mismo dueño (Nabajuma y Dinafer) -> lo que se facturan entre ellos nunca va.
@@ -66,7 +69,8 @@ def conf() -> dict:
     out = {"porcentaje": float(d.get("porcentaje") or 0), "conocidos": list(d.get("conocidos") or []),
            "propios": d.get("propios"), "grupos": d.get("grupos"),
            "porcentajes": {k: float(v) for k, v in (d.get("porcentajes") or {}).items() if v is not None},
-           "consultar": dict(d.get("consultar") or {})}
+           "consultar": dict(d.get("consultar") or {}),
+           "por_comprador": {k: float(v) for k, v in (d.get("por_comprador") or {}).items() if v is not None}}
     out["propios"] = sorted(set(out["propios"] or []) | set(PROPIOS_CUITS))
     grupos = [list(g) for g in out["grupos"] or []]
     for g in GRUPOS_CUITS:
@@ -177,8 +181,27 @@ def resumen(desde: str = "", hasta: str = "", cliente: str = "") -> dict:
         p["comprobantes"] += 1
         for x in IMPORTES:
             p[x[0]] = round(p[x[0]] + o[x[0]], 2)
+    def _sugerido(vend: str, comp: str):
+        """Lo que ya se usó con ese comprador (o, si no, con ese vendedor), el más repetido."""
+        from collections import Counter
+        if f"{comp}>{vend}" in c["porcentajes"]:
+            return c["porcentajes"][f"{comp}>{vend}"], "entre estos dos clientes (al revés)", f"{comp}>{vend}"
+        for lado in (1, 0):
+            quien = comp if lado else vend
+            usados = Counter(v for k, v in c["porcentajes"].items() if k.split(">")[lado] == quien)
+            if usados:
+                v, _ = usados.most_common(1)[0]
+                otro = next(k for k, x in c["porcentajes"].items() if x == v and k.split(">")[lado] == quien)
+                return v, ("con este comprador" if lado else "con este vendedor"), otro
+        return None, "", ""
     for p in pares.values():
-        p["porcentaje"] = c["porcentajes"].get(p["clave"])
+        p["porcentaje_propio"] = c["porcentajes"].get(p["clave"])
+        p["porcentaje_cliente"] = c["por_comprador"].get(p["comprador"])
+        p["porcentaje"] = p["porcentaje_propio"] if p["porcentaje_propio"] is not None else p["porcentaje_cliente"]
+        p["sugerido"], p["sugerido_de"] = None, ""
+        if p["porcentaje"] is None:
+            v, de, _ = _sugerido(p["vendedor"], p["comprador"])
+            p["sugerido"], p["sugerido_de"] = v, de
         p["consultar"] = p["clave"] in c["consultar"]
         p["nota"] = c["consultar"].get(p["clave"]) or ""
         if p["conocidos"]:
@@ -203,6 +226,10 @@ def resumen(desde: str = "", hasta: str = "", cliente: str = "") -> dict:
             "pares": sorted((p for p in pares.values() if not p["conocidos"]), key=lambda p: (p["nombre_comprador"], -p["total"])),
             "ya_conocidos": sorted((p for p in pares.values() if p["conocidos"]), key=lambda p: (p["nombre_comprador"], -p["total"])),
             "todos_pares": sorted(pares.values(), key=lambda p: (p["nombre_comprador"], -p["total"])),
+            "compradores": sorted(({"cuit": cu, "nombre": nombres.get(cu, cu), "porcentaje": c["por_comprador"].get(cu),
+                                    "renglones": sum(1 for p in pares.values() if p["comprador"] == cu and not p["conocidos"])}
+                                   for cu in {p["comprador"] for p in pares.values() if not p["conocidos"]}),
+                                  key=lambda x: x["nombre"]),
             "total_comision": round(sum(p["comision"] or 0 for p in pares.values()), 2),
             "sin_porcentaje": sum(1 for p in pares.values() if not p["conocidos"] and p["porcentaje"] is None),
             "a_consultar": sum(1 for p in pares.values() if not p["conocidos"] and p["consultar"]),

@@ -2154,6 +2154,18 @@ def intercliente():
                     c["consultar"][k] = (request.form.get(f"nota:{k}") or "").strip()[:300]
                 else:
                     c["consultar"].pop(k, None)
+        for k in [k for k in request.form if k.startswith("pctc:")]:     # porcentaje del cliente comprador
+            cu = k[5:]
+            if not re.fullmatch(r"\d{11}", cu):
+                continue
+            t = (request.form.get(k) or "").strip().replace("%", "").replace(",", ".")
+            if not t:
+                c["por_comprador"].pop(cu, None)
+            else:
+                try:
+                    c["por_comprador"][cu] = max(0.0, min(100.0, float(t)))
+                except ValueError:
+                    malos.append(request.form.get(k))
         if malos:
             flash(f"Porcentaje que no es un número (no se guardó): {', '.join(malos[:5])}", "error")
         marcados = set(request.form.getlist("conocidos"))

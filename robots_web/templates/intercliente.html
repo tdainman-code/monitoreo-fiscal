@@ -20,6 +20,12 @@ tildá «a consultar» y anotá qué hay que preguntar. Los pares que ya se cono
     <div class="tarjeta"><span class="sutil">Renglones sin porcentaje</span><b>{{ r.sin_porcentaje }}</b></div>
     <div class="tarjeta"><span class="sutil">A consultar</span><b>{{ r.a_consultar }}</b></div>
   </div>
+  {% if r.compradores %}<details class="plegado" {{ 'open' if not r.compradores|selectattr('porcentaje')|list }}><summary>Porcentaje por cliente comprador (vale para todos sus renglones; un renglón con porcentaje propio manda)</summary>
+  <table class="tabla"><thead><tr><th>Comprador</th><th class="num">Renglones</th><th class="num">% del cliente</th></tr></thead><tbody>
+  {% for x in r.compradores %}<tr><td>{{ x.nombre }} <span class="sutil">{{ cuit_fmt(x.cuit) }}</span></td><td class="num">{{ x.renglones }}</td>
+    <td class="num"><input name="pctc:{{ x.cuit }}" type="text" inputmode="decimal" autocomplete="off" size="5"
+      value="{{ (x.porcentaje|string).replace('.', ',') if x.porcentaje is not none else '' }}" placeholder="—"> %</td></tr>{% endfor %}
+  </tbody></table><p><button>Guardar</button></p></details>{% endif %}
   {% if r.porcentaje %}<p class="sutil">Antes había un porcentaje general de {{ (r.porcentaje|string).replace('.', ',') }} %: ahora va por renglón y no se aplica solo.</p>{% endif %}
   {% if r.pares %}
   <div style="overflow-x:auto">
@@ -28,7 +34,12 @@ tildá «a consultar» y anotá qué hay que preguntar. Los pares que ya se cono
     <td>{{ p.nombre_vendedor }}<br><span class="sutil">{{ cuit_fmt(p.vendedor) }}</span></td>
     <td class="num" data-l="Total">{{ p.total|pesos }}</td>
     <td class="num" data-l="% comisión"><input type="hidden" name="par" value="{{ p.clave }}"><input name="pct:{{ p.clave }}" type="text" inputmode="decimal" autocomplete="off" size="5"
-        value="{{ (p.porcentaje|string).replace('.', ',') if p.porcentaje is not none else '' }}" placeholder="—"> %</td>
+        value="{{ (p.porcentaje_propio|string).replace('.', ',') if p.porcentaje_propio is not none else '' }}"
+        placeholder="{{ (p.porcentaje_cliente|string).replace('.', ',') if p.porcentaje_cliente is not none else '—' }}"> %
+      {% if p.porcentaje_propio is none and p.porcentaje_cliente is not none %}<br><span class="sutil">el del cliente</span>{% endif %}
+      {% if p.sugerido is not none %}<br><button type="button" class="chico sugerido" data-v="{{ (p.sugerido|string).replace('.', ',') }}"
+        onclick="var i=this.parentNode.querySelector('input[type=text]'); i.value=this.dataset.v; i.focus();"
+        title="Ya lo usaste {{ p.sugerido_de }}. Tocá para usarlo y después Guardar.">usar {{ (p.sugerido|string).replace('.', ',') }} %?</button>{% endif %}</td>
     <td class="num" data-l="Comisión">{% if p.comision is none %}<span class="sutil">sin %</span>{% else %}{{ p.comision|pesos }}{% endif %}</td>
     <td data-l="A consultar"><label><input type="checkbox" name="consultar" value="{{ p.clave }}" {{ 'checked' if p.consultar }}> sí</label>
       <input name="nota:{{ p.clave }}" value="{{ p.nota }}" placeholder="qué consultar" size="16"></td>

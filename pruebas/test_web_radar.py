@@ -1182,6 +1182,22 @@ _r = cl2.post("/intercliente", data={"csrf": token(_r.text), "par": _k, f"pct:{_
                                      "conocidos": _k}, follow_redirects=True)
 ok("9.075,00" not in _r.text and f'name="pct:{C2}&gt;{C}"' not in _r.text and "Ya se conocían de antes" in _r.text,
    "par marcado como conocido: sale del listado (queda abajo, plegado)")
+# porcentaje por cliente comprador y sugerencia de lo ya usado (05/12/2026)
+os.makedirs(os.path.join(D, C, "2026-09"), exist_ok=True)
+open(os.path.join(D, C, "2026-09", "emitidos.csv"), "w", encoding="utf-8").write(
+    "Fecha;Tipo;Punto de Venta;Número Desde;Nro. Doc. Receptor;Imp. Neto Gravado Total;IVA 21%;Total IVA;Imp. Op. Exentas;Imp. Total\n"
+    "2026-09-05;1 - Factura A;2;7;" + C2 + ";10.000,00;2.100,00;2.100,00;0;12.100,00\n")
+_k2 = f"{C}>{C2}"
+_s = cl2.get("/intercliente").text
+ok("usar 7,5 %?" in _s and "sin %" in _s, "renglón nuevo: sugiere el porcentaje ya usado, sin aplicarlo solo")
+_s = cl2.post("/intercliente", data={"csrf": token(_s), "par": _k2, f"pct:{_k2}": "", f"nota:{_k2}": "", f"pctc:{C2}": "5"},
+              follow_redirects=True).text
+ok("605,00" in _s and "el del cliente" in _s and _ic.conf()["por_comprador"] == {C2: 5.0},
+   "porcentaje del cliente comprador: vale para sus renglones sin porcentaje propio")
+_s = cl2.post("/intercliente", data={"csrf": token(_s), "par": _k2, f"pct:{_k2}": "3", f"nota:{_k2}": "", f"pctc:{C2}": "5"},
+              follow_redirects=True).text
+ok("363,00" in _s and "605,00" not in _s, "el porcentaje propio del renglón manda sobre el del cliente")
+os.remove(os.path.join(D, C, "2026-09", "emitidos.csv"))
 _ic_conf_antes = dict(_ic.conf()["porcentajes"])
 _r = cl2.post("/intercliente", data={"csrf": token(_r.text), "par": _k}, follow_redirects=True)
 ok(f'name="pct:{C2}&gt;{C}"' in _r.text and "9.075,00" in _r.text and _ic.conf()["porcentajes"] == _ic_conf_antes,
