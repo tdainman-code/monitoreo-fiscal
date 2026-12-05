@@ -3,7 +3,8 @@
 <h1>Facturación entre clientes{% if cliente %} — {{ nombre_cliente }}{% endif %}</h1>
 {% if cliente %}<p><a href="{{ url_for('cliente', cuit=cliente) }}">← volver al cliente</a> · <a href="{{ url_for('intercliente') }}">ver todos los clientes</a></p>{% endif %}
 <p class="sutil">De Mis Comprobantes emitidos de cada cliente: facturas a otros clientes del estudio. La comisión la paga el
-<b>comprador</b>, sobre el <b>total facturado</b>. Tildá los pares que ya se conocían de antes: quedan sin comisión. Solo administradores.</p>
+<b>comprador</b>, sobre el <b>total facturado</b>, con el <b>porcentaje de cada renglón</b> (cliente / negocio). Si tenés dudas,
+tildá «a consultar» y anotá qué hay que preguntar. Los pares que ya se conocían de antes salen del listado. Solo administradores.</p>
 <form method="get" class="en-linea">
   <label>Desde <input name="desde" value="{{ desde }}" placeholder="AAAA-MM" size="8"></label>
   <label>Hasta <input name="hasta" value="{{ hasta }}" placeholder="AAAA-MM" size="8"></label>
@@ -14,24 +15,24 @@
 <form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">
   <input type="hidden" name="desde" value="{{ desde }}"><input type="hidden" name="hasta" value="{{ hasta }}">
   {% if cliente %}<input type="hidden" name="cliente" value="{{ cliente }}">{% endif %}
-  <div class="caja-porcentaje">
-    <label for="porcentaje"><b>Comisión por gestión de negocios</b><br><span class="sutil">porcentaje sobre el total facturado final; la paga el comprador</span></label>
-    <div class="fila-porcentaje">
-      <input id="porcentaje" name="porcentaje" type="text" inputmode="decimal" autocomplete="off"
-             value="{{ (r.porcentaje|string).replace('.', ',') if r.porcentaje else '' }}" placeholder="ej.: 10 o 7,5">
-      <span class="pct">%</span>
-      <button>Guardar porcentaje</button>
-    </div>
-    {% if not r.porcentaje %}<p class="aviso-pct">Todavía no hay porcentaje cargado: escribilo acá y tocá Guardar.</p>{% endif %}
+  <div class="tarjetas">
+    <div class="tarjeta"><span class="sutil">Comisión con porcentaje cargado</span><b>{{ r.total_comision|pesos }}</b></div>
+    <div class="tarjeta"><span class="sutil">Renglones sin porcentaje</span><b>{{ r.sin_porcentaje }}</b></div>
+    <div class="tarjeta"><span class="sutil">A consultar</span><b>{{ r.a_consultar }}</b></div>
   </div>
+  {% if r.porcentaje %}<p class="sutil">Antes había un porcentaje general de {{ (r.porcentaje|string).replace('.', ',') }} %: ahora va por renglón y no se aplica solo.</p>{% endif %}
   {% if r.pares %}
   <div style="overflow-x:auto">
-  <table class="tabla"><thead><tr><th>Comprador (paga)</th><th>Vendedor</th><th class="num">Total</th><th class="num">Comisión</th><th>¿Ya se conocían?</th><th>No va nunca</th><th class="num">Comp.</th><th class="num">Neto gravado</th><th class="num">No gravado</th><th class="num">Exento</th><th class="num">IVA</th><th class="num">Otros trib.</th></tr></thead><tbody>
-  {% for p in r.pares %}<tr><td>{{ p.nombre_comprador }}<br><span class="sutil">{{ cuit_fmt(p.comprador) }}</span></td>
+  <table class="tabla"><thead><tr><th>Comprador (paga)</th><th>Vendedor</th><th class="num">Total</th><th class="num">% comisión</th><th class="num">Comisión</th><th>A consultar</th><th>¿Ya se conocían?</th><th>No va nunca</th><th class="num">Comp.</th><th class="num">Neto gravado</th><th class="num">No gravado</th><th class="num">Exento</th><th class="num">IVA</th><th class="num">Otros trib.</th></tr></thead><tbody>
+  {% for p in r.pares %}<tr{% if p.consultar %} class="fila-aviso"{% endif %}><td>{{ p.nombre_comprador }}<br><span class="sutil">{{ cuit_fmt(p.comprador) }}</span></td>
     <td>{{ p.nombre_vendedor }}<br><span class="sutil">{{ cuit_fmt(p.vendedor) }}</span></td>
     <td class="num" data-l="Total">{{ p.total|pesos }}</td>
-    <td class="num" data-l="Comisión">{{ p.comision|pesos }}</td>
-    <td data-l="¿Ya se conocían?"><input type="hidden" name="par" value="{{ p.clave }}">{% if p.conocido_fijo %}<span class="sutil">sí · fijo</span>{% else %}<label><input type="checkbox" name="conocidos" value="{{ p.clave }}" {{ 'checked' if p.conocidos }}> sí</label>{% endif %}</td>
+    <td class="num" data-l="% comisión"><input type="hidden" name="par" value="{{ p.clave }}"><input name="pct:{{ p.clave }}" type="text" inputmode="decimal" autocomplete="off" size="5"
+        value="{{ (p.porcentaje|string).replace('.', ',') if p.porcentaje is not none else '' }}" placeholder="—"> %</td>
+    <td class="num" data-l="Comisión">{% if p.comision is none %}<span class="sutil">sin %</span>{% else %}{{ p.comision|pesos }}{% endif %}</td>
+    <td data-l="A consultar"><label><input type="checkbox" name="consultar" value="{{ p.clave }}" {{ 'checked' if p.consultar }}> sí</label>
+      <input name="nota:{{ p.clave }}" value="{{ p.nota }}" placeholder="qué consultar" size="16"></td>
+    <td data-l="¿Ya se conocían?">{% if p.conocido_fijo %}<span class="sutil">sí · fijo</span>{% else %}<label><input type="checkbox" name="conocidos" value="{{ p.clave }}"> sí</label>{% endif %}</td>
     <td data-l="No va nunca"><select name="excluir"><option value="">—</option>
       <option value="{{ p.clave }}:vendedor">el vendedor es del estudio</option>
       <option value="{{ p.clave }}:comprador">el comprador es del estudio</option>
@@ -40,8 +41,14 @@
     <td class="num" data-l="No gravado">{{ p.no_gravado|pesos }}</td><td class="num" data-l="Exento">{{ p.exento|pesos }}</td>
     <td class="num" data-l="IVA">{{ p.iva|pesos }}</td><td class="num" data-l="Otros tributos">{{ p.otros_tributos|pesos }}</td></tr>{% endfor %}
   </tbody></table></div>
-  {% else %}<p class="sutil">No hay facturas entre clientes del estudio en Mis Comprobantes bajados{{ ' para esos períodos' if desde or hasta }}.</p>{% endif %}
-  <p><button>Guardar marcas</button></p>
+  {% elif not r.ya_conocidos %}<p class="sutil">No hay facturas entre clientes del estudio en Mis Comprobantes bajados{{ ' para esos períodos' if desde or hasta }}.</p>
+  {% else %}<p class="sutil">No queda ningún par con comisión: todos están marcados como que ya se conocían.</p>{% endif %}
+  <p><button>Guardar porcentajes y marcas</button></p>
+  {% if r.ya_conocidos %}<details class="plegado"><summary>Ya se conocían de antes, sin comisión ({{ r.ya_conocidos|length }}): destildá y guardá si alguno está mal</summary>
+  <table class="tabla"><thead><tr><th>Comprador</th><th>Vendedor</th><th class="num">Total</th><th>¿Ya se conocían?</th></tr></thead><tbody>
+  {% for p in r.ya_conocidos %}<tr><td>{{ p.nombre_comprador }}</td><td>{{ p.nombre_vendedor }}</td><td class="num">{{ p.total|pesos }}</td>
+    <td><input type="hidden" name="par" value="{{ p.clave }}">{% if p.conocido_fijo %}<span class="sutil">sí · fijo</span>{% else %}<label><input type="checkbox" name="conocidos" value="{{ p.clave }}" checked> sí</label>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></details>{% endif %}
   <details class="plegado"><summary>No van nunca: del estudio y mismo dueño (ver o corregir)</summary>
   <p class="sutil">Del estudio: somos nosotros que le facturamos al cliente. Mismo dueño: lo que se facturan entre ellos no va.
   Tildá "sacar" y guardá si alguno está mal.</p>

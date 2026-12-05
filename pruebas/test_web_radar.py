@@ -1169,11 +1169,25 @@ ok('name="conocidos"' in _hi, "facturación entre clientes: se puede sacar del g
 _a = cl2.post("/intercliente", data={"csrf": token(_hi), "porcentaje": "", "agregar_propio": C}, follow_redirects=True).text
 ok('name="conocidos"' not in _a and "del estudio</td>" in _a, "facturación entre clientes: agregar del estudio por CUIT")
 _hi = cl2.post("/intercliente", data={"csrf": token(_a), "porcentaje": "", "quitar_propio": C}, follow_redirects=True).text
-_r = cl2.post("/intercliente", data={"csrf": token(_hi), "porcentaje": "10", "par": f"{C2}>{C}"}, follow_redirects=True)
-ok("12.100,00" in _r.text, "comisión 10 % sobre el total, la paga el comprador")
-_r = cl2.post("/intercliente", data={"csrf": token(_r.text), "porcentaje": "10", "par": f"{C2}>{C}", "conocidos": f"{C2}>{C}"},
+_k = f"{C2}>{C}"
+ok("sin %" in _hi, "facturación entre clientes: sin porcentaje en el renglón no hay comisión inventada")
+_r = cl2.post("/intercliente", data={"csrf": token(_hi), "par": _k, f"pct:{_k}": "10", f"nota:{_k}": ""}, follow_redirects=True)
+ok("12.100,00" in _r.text and 'value="10,0"' in _r.text, "comisión por renglón: 10 % sobre el total, la paga el comprador, y queda guardado")
+_r = cl2.post("/intercliente", data={"csrf": token(_r.text), "par": _k, f"pct:{_k}": "7,5", "consultar": _k,
+                                     f"nota:{_k}": "preguntar a Tomás"}, follow_redirects=True)
+ok("9.075,00" in _r.text and "preguntar a Tomás" in _r.text and "fila-aviso" in _r.text,
+   "comisión por renglón con decimales y 'a consultar' con nota")
+ok(_ic.conf()["porcentajes"] == {_k: 7.5} and _ic.conf()["consultar"] == {_k: "preguntar a Tomás"}, "porcentaje y nota guardados por renglón")
+_r = cl2.post("/intercliente", data={"csrf": token(_r.text), "par": _k, f"pct:{_k}": "7,5", f"nota:{_k}": "preguntar a Tomás",
+                                     "conocidos": _k}, follow_redirects=True)
+ok("9.075,00" not in _r.text and f'name="pct:{C2}&gt;{C}"' not in _r.text and "Ya se conocían de antes" in _r.text,
+   "par marcado como conocido: sale del listado (queda abajo, plegado)")
+_ic_conf_antes = dict(_ic.conf()["porcentajes"])
+_r = cl2.post("/intercliente", data={"csrf": token(_r.text), "par": _k}, follow_redirects=True)
+ok(f'name="pct:{C2}&gt;{C}"' in _r.text and "9.075,00" in _r.text and _ic.conf()["porcentajes"] == _ic_conf_antes,
+   "destildar 'ya se conocían': vuelve al listado con su porcentaje")
+_r = cl2.post("/intercliente", data={"csrf": token(_r.text), "par": _k, f"pct:{_k}": "7,5", f"nota:{_k}": "", "conocidos": _k},
               follow_redirects=True)
-ok("12.100,00" not in _r.text and "checked" in _r.text, "par marcado como conocido: sin comisión")
 ok(cl.get("/intercliente").status_code == 403, "facturación entre clientes: un colaborador no la ve")
 import zipfile as _zf2, io as _io2
 _x = cl2.get("/intercliente?excel=1").data
@@ -1182,7 +1196,7 @@ from openpyxl import load_workbook as _lw
 _wb = _lw(_io2.BytesIO(_x))
 ok("Comprobantes" in _wb.sheetnames and any(r[8] == 100000.0 and r[11] == 21000.0 for r in _wb["Comprobantes"].iter_rows(values_only=True)),
    "facturación entre clientes: comprobantes uno por uno con neto e IVA como el Libro IVA")
-ok("100.000,00" in cl2.get(f"/intercliente?cliente={C}").text and "100.000,00" not in cl2.get("/intercliente?cliente=20111111112").text,
+ok("121.000,00" in cl2.get(f"/intercliente?cliente={C}").text and "121.000,00" not in cl2.get("/intercliente?cliente=20111111112").text,
    "facturación entre clientes: filtrada por el cliente")
 ok("Facturación entre clientes" in cl2.get("/mas").text and "Facturación entre clientes" not in cl.get("/mas").text
    and "Facturación entre clientes" not in cl2.get(f"/cliente/{C}/informes").text,

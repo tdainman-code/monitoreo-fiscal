@@ -5,8 +5,13 @@ gestión de negocios que paga EL QUE COMPRA, sobre el TOTAL FACTURADO FINAL (con
 antes se marcan y quedan afuera. Excel con una solapa por cliente comprador. Más adelante, el resultado va a la app de
 cuentas corrientes como débito interno (no se factura: es reposición de gastos de infraestructura y relaciones públicas).
 
-Marcas y porcentaje: ROBOTS_WEB_DATOS/intercliente.json
-  {"porcentaje": 0.0, "conocidos": ["vendedor>comprador", ...], "propios": [cuit, ...], "grupos": [[cuit, cuit], ...]}
+Marcas y porcentajes: ROBOTS_WEB_DATOS/intercliente.json
+  {"porcentajes": {"vendedor>comprador": 7.5, ...}, "consultar": {"vendedor>comprador": "nota", ...},
+   "conocidos": ["vendedor>comprador", ...], "propios": [cuit, ...], "grupos": [[cuit, cuit], ...]}
+  05/12/2026 (Gaby): el porcentaje NO es uno solo: va por renglón (cliente / negocio) y se guarda; un renglón sin
+  porcentaje queda "sin porcentaje" (no se inventa comisión) y los dudosos se marcan "a consultar" con una nota.
+  Los pares que ya se conocían salen del listado (quedan abajo, plegados, para destildarlos si hace falta).
+  "porcentaje" (el general de antes) ya no se usa para calcular: solo se muestra como referencia.
 Exclusiones (Gaby 26/11/2026):
   - "propios": somos nosotros (BH, Tallpir, Arturo, Mancovsky, Dainman) que le facturamos al cliente -> nunca van.
   - "grupos": clientes del mismo dueño (Nabajuma y Dinafer) -> lo que se facturan entre ellos nunca va.
@@ -59,7 +64,9 @@ def conf() -> dict:
     except (OSError, ValueError):
         d = {}
     out = {"porcentaje": float(d.get("porcentaje") or 0), "conocidos": list(d.get("conocidos") or []),
-           "propios": d.get("propios"), "grupos": d.get("grupos")}
+           "propios": d.get("propios"), "grupos": d.get("grupos"),
+           "porcentajes": {k: float(v) for k, v in (d.get("porcentajes") or {}).items() if v is not None},
+           "consultar": dict(d.get("consultar") or {})}
     out["propios"] = sorted(set(out["propios"] or []) | set(PROPIOS_CUITS))
     grupos = [list(g) for g in out["grupos"] or []]
     for g in GRUPOS_CUITS:
@@ -171,7 +178,16 @@ def resumen(desde: str = "", hasta: str = "", cliente: str = "") -> dict:
         for x in IMPORTES:
             p[x[0]] = round(p[x[0]] + o[x[0]], 2)
     for p in pares.values():
-        p["comision"] = 0.0 if p["conocidos"] else round(p["total"] * c["porcentaje"] / 100, 2)
+        p["porcentaje"] = c["porcentajes"].get(p["clave"])
+        p["consultar"] = p["clave"] in c["consultar"]
+        p["nota"] = c["consultar"].get(p["clave"]) or ""
+        if p["conocidos"]:
+            p["comision"], p["estado"] = 0.0, "ya se conocían (sin comisión)"
+        elif p["porcentaje"] is None:
+            p["comision"], p["estado"] = None, "a consultar" if p["consultar"] else "sin porcentaje"
+        else:
+            p["comision"] = round(p["total"] * p["porcentaje"] / 100, 2)
+            p["estado"] = "a consultar" if p["consultar"] else "ok"
     nombres = {x["cuit"]: x.get("razon_social") or x["cuit"] for x in datos.lista_clientes()}
     excl: dict[str, dict] = {}
     for o in todas:
@@ -184,7 +200,12 @@ def resumen(desde: str = "", hasta: str = "", cliente: str = "") -> dict:
     return {"porcentaje": c["porcentaje"], "excluidos": sorted(excl.values(), key=lambda e: (e["motivo"], -e["total"])),
             "propios": [{"cuit": x, "nombre": nombres.get(x, x), "fijo": x in c["fijos"]} for x in c["propios"]],
             "grupos": [[{"cuit": x, "nombre": nombres.get(x, x), "fijo": x in c["fijos"]} for x in g] for g in c["grupos"]],
-            "pares": sorted(pares.values(), key=lambda p: (p["nombre_comprador"], -p["total"])),
+            "pares": sorted((p for p in pares.values() if not p["conocidos"]), key=lambda p: (p["nombre_comprador"], -p["total"])),
+            "ya_conocidos": sorted((p for p in pares.values() if p["conocidos"]), key=lambda p: (p["nombre_comprador"], -p["total"])),
+            "todos_pares": sorted(pares.values(), key=lambda p: (p["nombre_comprador"], -p["total"])),
+            "total_comision": round(sum(p["comision"] or 0 for p in pares.values()), 2),
+            "sin_porcentaje": sum(1 for p in pares.values() if not p["conocidos"] and p["porcentaje"] is None),
+            "a_consultar": sum(1 for p in pares.values() if not p["conocidos"] and p["consultar"]),
             "operaciones": ops}
 
 
@@ -197,20 +218,21 @@ def excel(desde: str = "", hasta: str = "", cliente: str = "") -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Resumen"
-    ws.append([f"Facturación entre clientes — comisión {r['porcentaje']} % sobre el total facturado, la paga el comprador"
+    ws.append(["Facturación entre clientes — comisión por renglón (cliente / negocio) sobre el total facturado, la paga el comprador"
                + (f" — períodos {desde or 'inicio'} a {hasta or 'hoy'}" if desde or hasta else "")])
     ws["A1"].font = Font(bold=True)
     ws.append([])
     cab = ["Comprador (paga)", "CUIT comprador", "Vendedor", "CUIT vendedor", "Comprobantes", *tits,
-           "¿Ya se conocían?", "Comisión"]
+           "¿Ya se conocían?", "% comisión", "Comisión", "Estado", "Nota"]
     ws.append(cab)
     for c in ws[3]:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="1F4E78")
-    for p in r["pares"]:
+    for p in r["todos_pares"]:
         ws.append([p["nombre_comprador"], p["comprador"], p["nombre_vendedor"], p["vendedor"], p["comprobantes"],
-                   *[p[x[0]] for x in IMPORTES], "Sí (sin comisión)" if p["conocidos"] else "No", p["comision"]])
-    for i, w in enumerate((34, 14, 34, 14, 13, *[15] * len(IMPORTES), 18, 14), 1):
+                   *[p[x[0]] for x in IMPORTES], "Sí (sin comisión)" if p["conocidos"] else "No",
+                   p["porcentaje"], p["comision"], p["estado"], p["nota"]])
+    for i, w in enumerate((34, 14, 34, 14, 13, *[15] * len(IMPORTES), 18, 12, 14, 26, 40), 1):
         ws.column_dimensions[ws.cell(3, i).column_letter].width = w
     wc = wb.create_sheet("Comprobantes")
     wc.append(["Todos los comprobantes entre clientes, uno por uno (como el Libro IVA)"])
@@ -221,18 +243,25 @@ def excel(desde: str = "", hasta: str = "", cliente: str = "") -> bytes:
     for c in wc[3]:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="1F4E78")
-    conoc_all = {p["clave"] for p in r["pares"] if p["conocidos"]}
+    par_de = {p["clave"]: p for p in r["todos_pares"]}
+
+    def _com(o):                                  # comisión de un comprobante: la del renglón (vacía si no hay %)
+        p = par_de[f"{o['vendedor']}>{o['comprador']}"]
+        if p["conocidos"]:
+            return 0.0
+        return None if p["porcentaje"] is None else round(o["total"] * p["porcentaje"] / 100, 2)
+    conoc_all = {p["clave"] for p in r["todos_pares"] if p["conocidos"]}
     for o in sorted(r["operaciones"], key=lambda o: (o["periodo"], o["fecha"], o["nombre_vendedor"])):
         ex = f"{o['vendedor']}>{o['comprador']}" in conoc_all
         wc.append([o["periodo"], o["fecha"], o["tipo_txt"], o["comprobante"], o["nombre_vendedor"], o["vendedor"],
-                   o["nombre_comprador"], o["comprador"], *[o[x[0]] for x in IMPORTES], "Sí" if ex else "No",
-                   0.0 if ex else round(o["total"] * r["porcentaje"] / 100, 2)])
+                   o["nombre_comprador"], o["comprador"], *[o[x[0]] for x in IMPORTES], "Sí" if ex else "No", _com(o)])
     for i, w in enumerate((10, 12, 22, 18, 30, 14, 30, 14, *[15] * len(IMPORTES), 16, 14), 1):
         wc.column_dimensions[get_column_letter(i)].width = w
     wc.freeze_panes = "A4"
-    compradores = sorted({p["comprador"] for p in r["pares"]}, key=lambda x: next(p["nombre_comprador"] for p in r["pares"] if p["comprador"] == x))
+    tp = r["todos_pares"]
+    compradores = sorted({p["comprador"] for p in tp}, key=lambda x: next(p["nombre_comprador"] for p in tp if p["comprador"] == x))
     for comp in compradores:
-        nom = next(p["nombre_comprador"] for p in r["pares"] if p["comprador"] == comp)
+        nom = next(p["nombre_comprador"] for p in tp if p["comprador"] == comp)
         w2 = wb.create_sheet(re.sub(r"[\[\]:*?/\\]", "", nom)[:28] or comp)
         w2.append([f"{nom} — CUIT {comp} — compras a otros clientes del estudio"])
         w2["A1"].font = Font(bold=True)
@@ -241,11 +270,11 @@ def excel(desde: str = "", hasta: str = "", cliente: str = "") -> bytes:
         for c in w2[3]:
             c.font = Font(bold=True, color="FFFFFF")
             c.fill = PatternFill("solid", fgColor="1F4E78")
-        conoc = {p["vendedor"] for p in r["pares"] if p["comprador"] == comp and p["conocidos"]}
+        conoc = {p["vendedor"] for p in tp if p["comprador"] == comp and p["conocidos"]}
         for o in [o for o in r["operaciones"] if o["comprador"] == comp]:
             ex = o["vendedor"] in conoc
             w2.append([o["periodo"], o["fecha"], o["tipo_txt"], o["comprobante"], o["nombre_vendedor"], o["vendedor"],
-                       *[o[x[0]] for x in IMPORTES], "Sí" if ex else "No", 0.0 if ex else round(o["total"] * r["porcentaje"] / 100, 2)])
+                       *[o[x[0]] for x in IMPORTES], "Sí" if ex else "No", _com(o)])
         n = w2.max_row
         sumas = [f"=SUM({get_column_letter(i)}4:{get_column_letter(i)}{n})" for i in range(7, 7 + len(IMPORTES))]
         com = get_column_letter(8 + len(IMPORTES))

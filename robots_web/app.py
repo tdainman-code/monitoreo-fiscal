@@ -2136,11 +2136,26 @@ def intercliente():
     if request.method == "POST":
         _controlar_csrf()
         c = ic.conf()
-        try:
-            c["porcentaje"] = max(0.0, min(100.0, float((request.form.get("porcentaje") or "0").replace(",", "."))))
-        except ValueError:
-            flash("El porcentaje tiene que ser un número", "error")
         visibles = set(request.form.getlist("par"))
+        # 05/12/2026 (Gaby): porcentaje por renglón (cliente / negocio), y "a consultar" con nota para los dudosos
+        malos = []
+        for k in visibles:
+            if f"pct:{k}" in request.form:
+                t = (request.form.get(f"pct:{k}") or "").strip().replace("%", "").replace(",", ".")
+                if not t:
+                    c["porcentajes"].pop(k, None)
+                else:
+                    try:
+                        c["porcentajes"][k] = max(0.0, min(100.0, float(t)))
+                    except ValueError:
+                        malos.append(request.form.get(f"pct:{k}"))
+            if f"nota:{k}" in request.form:
+                if k in request.form.getlist("consultar"):
+                    c["consultar"][k] = (request.form.get(f"nota:{k}") or "").strip()[:300]
+                else:
+                    c["consultar"].pop(k, None)
+        if malos:
+            flash(f"Porcentaje que no es un número (no se guardó): {', '.join(malos[:5])}", "error")
         marcados = set(request.form.getlist("conocidos"))
         c["conocidos"] = sorted((set(c["conocidos"]) - visibles) | (marcados & visibles))
         # Exclusiones: del estudio (nosotros le facturamos) y mismo dueño (26/11/2026)
@@ -2166,8 +2181,9 @@ def intercliente():
         sacar = set(request.form.getlist("quitar_grupo"))
         c["grupos"] = [g for g in ([x for x in g if x not in sacar] for g in c["grupos"]) if len(g) > 1]
         ic.guardar_conf(c)
-        usuarios.registrar(session["usuario"], "facturación entre clientes: marcas y porcentaje",
-                           f"{c['porcentaje']} % · {len(c['conocidos'])} pares conocidos", _ip())
+        usuarios.registrar(session["usuario"], "facturación entre clientes: marcas y porcentajes",
+                           f"{len(c['porcentajes'])} con % · {len(c['consultar'])} a consultar · "
+                           f"{len(c['conocidos'])} pares conocidos", _ip())
         flash("Guardado", "ok")
         return redirect(url_for("intercliente", desde=desde, hasta=hasta, cliente=cliente or None))
     if request.args.get("excel"):
