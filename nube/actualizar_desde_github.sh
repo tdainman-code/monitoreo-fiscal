@@ -114,10 +114,11 @@ json.dump({"revisado": datetime.datetime.now().isoformat(timespec="seconds"), "i
 PRUEBA=$(mktemp -d /tmp/monitoreo_prueba.XXXX); chmod 755 "$PRUEBA"
 git --work-tree="$PRUEBA" checkout -q "$NUEVO" -- . && chown -R robot:robot "$PRUEBA"
 # 05/12/2026 (Gaby: "toco otra cosa del menú y no responde"): las pruebas corren con la prioridad más baja para que
-# no le saquen el procesador a la web ni a los robots mientras se prueba una versión nueva.
-SALIDA=$(cd "$PRUEBA" && timeout 1200 nice -n 19 sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
+# no le saquen el procesador a la web ni a los robots mientras se prueba una versión nueva. Con prioridad baja tardan
+# más cuando hay corridas: el tope pasa de 20/15 minutos a 1 hora (una versión se rechazó por tiempo, sin ✘).
+SALIDA=$(cd "$PRUEBA" && timeout 3600 nice -n 19 sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
          /home/robot/venv/bin/python pruebas/test_web_radar.py 2>&1; echo "CODIGO=$?")
-SALIDA2=$(cd "$PRUEBA" && timeout 900 nice -n 19 sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
+SALIDA2=$(cd "$PRUEBA" && timeout 3600 nice -n 19 sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
          /home/robot/venv/bin/python robots/pruebas/test_agip_simulado.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_conciliacion_compras.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_ccma.py 2>&1 && \
@@ -163,7 +164,9 @@ if echo "$SALIDA" | grep -q "CODIGO=0" && echo "$SALIDA2" | grep -q "CODIGO=0"; 
   fi
 else
   echo "$NUEVO" > /opt/monitoreo/rechazado
-  anotar "rechazada: fallaron las pruebas" "$CORTO" "$MSJ" "$(echo "$SALIDA" | grep -E '✘|Error|Traceback' | head -20; echo "$SALIDA2" | grep -E '✘|Error' | head -10)"
+  # 05/12/2026: el renglón "✘ Clave Ciudad incorrecta" sale siempre (es una prueba de que el robot lo detecta) y
+  # tapaba la falla real en la pantalla Sistema: se saca, y se muestran los totales "N/M OK" de cada prueba.
+  anotar "rechazada: fallaron las pruebas" "$CORTO" "$MSJ" "$( { echo "$SALIDA"; echo "$SALIDA2"; } | grep -v 'Clave Ciudad incorrecta' | grep -E '✘|Traceback|Error|FALL|[0-9]+/[0-9]+ OK' | head -25; { echo "$SALIDA"; echo "$SALIDA2"; } | grep -q 'CODIGO=124' && echo 'una prueba se pasó del tiempo (servidor muy cargado): se reintenta sola en la próxima versión')"
   echo "$(date) RECHAZADA $CORTO (pruebas)" >> "$LOG"
 fi
 rm -rf "$PRUEBA"
