@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 os.environ["ROBOTS_DATOS"] = D = tempfile.mkdtemp()
 from playwright.sync_api import sync_playwright  # noqa: E402
+import robots._pruebas_rapidas  # noqa: E402,F401  (esperas cortas: 05/12/2026)
 from robots import arca, percepciones, robot_mis_retenciones as rm  # noqa: E402
 
 arca.pausa = lambda *a, **k: None

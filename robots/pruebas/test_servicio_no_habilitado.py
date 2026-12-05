@@ -1,6 +1,7 @@
 """30/11/2026: un servicio que ya se abrió en la sesión y después 'no aparece' es falla de la página, no de delegación."""
 import sys; sys.path.insert(0,'.')
 from playwright.sync_api import sync_playwright
+import robots._pruebas_rapidas  # noqa: E402,F401  (esperas cortas: 05/12/2026)
 from robots import arca
 ok=True
 with sync_playwright() as p:

@@ -16,6 +16,7 @@ os.environ["ROBOTS_BANDEJA"] = tempfile.mkdtemp()
 os.environ["ROBOTS_DB"] = os.path.join(tempfile.mkdtemp(), "almacen.db")
 os.environ["ROBOTS_PUBLICO"] = tempfile.mkdtemp()
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import robots._pruebas_rapidas  # noqa: E402,F401  (esperas cortas: 05/12/2026)
 from robots import arca, robot_agip  # noqa: E402
 
 CUIT, REPRESENTANTE = "30717468631", "20142836751"
