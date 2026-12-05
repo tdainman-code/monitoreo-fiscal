@@ -113,9 +113,11 @@ json.dump({"revisado": datetime.datetime.now().isoformat(timespec="seconds"), "i
 
 PRUEBA=$(mktemp -d /tmp/monitoreo_prueba.XXXX); chmod 755 "$PRUEBA"
 git --work-tree="$PRUEBA" checkout -q "$NUEVO" -- . && chown -R robot:robot "$PRUEBA"
-SALIDA=$(cd "$PRUEBA" && timeout 1200 sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
+# 05/12/2026 (Gaby: "toco otra cosa del menú y no responde"): las pruebas corren con la prioridad más baja para que
+# no le saquen el procesador a la web ni a los robots mientras se prueba una versión nueva.
+SALIDA=$(cd "$PRUEBA" && timeout 1200 nice -n 19 sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
          /home/robot/venv/bin/python pruebas/test_web_radar.py 2>&1; echo "CODIGO=$?")
-SALIDA2=$(cd "$PRUEBA" && timeout 900 sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
+SALIDA2=$(cd "$PRUEBA" && timeout 900 nice -n 19 sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
          /home/robot/venv/bin/python robots/pruebas/test_agip_simulado.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_conciliacion_compras.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_ccma.py 2>&1 && \
