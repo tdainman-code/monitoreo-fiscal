@@ -1,10 +1,10 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }} · {{ c.razon_social or cuit_fmt(c.cuit) }}{% endblock %}
-{% macro rango_especial(sec_, d_, h_) %}
-  <form method="post" action="{{ url_for('pedir_rango_especial', cuit=c.cuit) }}" class="en-linea" id="rango-esp"
-        onsubmit="var g=document.getElementById('rango-ver'); this.desde.value=g.desde.value; this.hasta.value=g.hasta.value; return true;">
+{% macro rango_especial(sec_, d_, h_, fijo=false, texto='↻ Bajar este rango (corrida especial)') %}
+  <form method="post" action="{{ url_for('pedir_rango_especial', cuit=c.cuit) }}" class="en-linea"
+        {% if not fijo %}onsubmit="var g=document.getElementById('rango-ver'); if (g && g.desde.value && g.hasta.value) { this.desde.value=g.desde.value; this.hasta.value=g.hasta.value; } return true;"{% endif %}>
     <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="seccion" value="{{ sec_ }}">
     <input type="hidden" name="desde" value="{{ d_ }}"><input type="hidden" name="hasta" value="{{ h_ }}">
-    <button title="Baja de ARCA solo los meses de este rango (no la corrida completa); hasta 36 meses">↻ Bajar este rango (corrida especial)</button>
+    <button title="Baja de ARCA solo los meses de este rango (no la corrida completa); hasta 36 meses">{{ texto }}</button>
   </form>
 {% endmacro %}
 {% block cuerpo %}
@@ -326,6 +326,10 @@
    {% for e in s.ejercicios or [] %}<option value="{{ e.anio }}" {{ 'selected' if s.ej == e.anio|string }}>{{ e.texto }} ({{ periodo_txt(e.desde) }} a {{ periodo_txt(e.hasta) }})</option>{% endfor %}
    <option value="esp" {{ 'selected' if s.ej == 'esp' }}>Rango especial (elegir meses)…</option>
   </select></label> <span class="sutil">el mes de cierre sale de la ficha del cliente (Sistema Registral); si no está, diciembre</span></form>
+  {% for e in s.ejercicios or [] %}{% if s.ej == e.anio|string %}
+  {{ rango_especial(sec, e.desde, e.hasta, fijo=true, texto='↻ Bajar este balance (' ~ periodo_txt(e.desde) ~ ' a ' ~ periodo_txt(e.hasta) ~ ')') }}
+  <span class="sutil">baja de ARCA solo esos meses ({{ 'Mis Comprobantes' if s.fuente_mc else 'Libro IVA' }} y F.931); los que faltan figuran como «falta»</span>
+  {% endif %}{% endfor %}
   <div {{ '' if s.ej == 'esp' else 'style=display:none' }}>
   <form method="get" class="filtros" id="rango-ver">
     <label>Desde <input type="month" name="desde" value="{{ s.r_desde or '' }}" required></label>

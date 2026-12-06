@@ -917,8 +917,9 @@ for _p in ("2025-12", "2026-01", "2026-07"):
     escribir(f"{D}/{C13}/f931/{_p}.json", {"Remuneración total (Rem. 1)": 10.0})
 _rm = [m["periodo"] for m in _an.resultado_mensual(C13)]
 ok(_rm and min(_rm) >= "2025-08" and "2023-06" not in _rm, f"relación D/C: 12 meses seguidos, sin saltar a 2023 ({_rm})")
-ok([m["periodo"] for m in _an.resultado_mensual(C13, 2023)] == ["2023-06", "2023-07"] and any(e["anio"] == 2023 for e in _an.ejercicios_resultado(C13)),
-   "relación D/C: elegir el balance por año de cierre")
+_rm23 = _an.resultado_mensual(C13, 2023)
+ok(len(_rm23) == 12 and [m["periodo"] for m in _rm23 if "Libro IVA" not in m["faltantes"]] == ["2023-06", "2023-07"] and any(e["anio"] == 2023 for e in _an.ejercicios_resultado(C13)),
+   "relación D/C: elegir el balance por año de cierre (sus 12 meses; los que faltan, como falta)")
 ok("Balance que cierra en" in cl2.get(f"/cliente/{C13}/relacion").text, "relación D/C: selector de balance")
 usuarios.guardar_datos_cliente(C13, {"familia": "Bianchi"}, "gabriel")
 _lc = cl2.get("/clientes?familia=bianchi").text
@@ -1236,6 +1237,12 @@ ok(_an6.estado_f931(C3)[0] == "sin_servicio", "F.931: el robot no pudo entrar al
 escribir(os.path.join(D, C3, "corrida_todo_2026-12-02_diaria.json"), {"f931": {"2026-10": "sin DJ", "2026-11": "sin DJ"}, "errores": {}})
 ok(_an6.estado_f931(C3) == ("sin_empleados", ""), "F.931: ARCA sin DJ = sin empleados")
 ok(_an6.ventana_resultado(C3, ["2026-01", "2099-12"])[-1] == _an6.ultimo_mes_cerrado(), "relación: el mes en curso no entra")
+_ejs = _an6.ejercicios_resultado(C2)
+if _ejs:
+    _e0 = _ejs[-1]
+    _hr = cl2.get(f"/cliente/{C2}/relacion?ej={_e0['anio']}").text
+    ok("Bajar este balance" in _hr and f'name="desde" value="{_e0["desde"]}"' in _hr, "relación con un balance elegido: botón para bajar ese balance")
+    ok(len(_an6.resultado_mensual(C2, int(_e0["anio"]))) >= 1, "relación con un balance: muestra sus meses aunque falten")
 ok('value="f931"' in cl2.get(f"/cliente/{C2}/relacion").text, "relación D/C: botón para actualizar el F.931")
 # porcentaje por cliente comprador y sugerencia de lo ya usado (05/12/2026)
 os.makedirs(os.path.join(D, C, "2026-09"), exist_ok=True)

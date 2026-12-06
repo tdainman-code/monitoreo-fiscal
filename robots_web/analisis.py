@@ -557,7 +557,10 @@ def resultado_mensual(cuit: str, ejercicio: int | None = None, desde: str = "", 
     disponibles = sorted(set(liva) | set(f931))
     ventana = set(ventana_resultado(cuit, disponibles, ejercicio, desde, hasta))
     # rango especial: TODOS los meses pedidos, también los que no tienen nada bajado (quedan como "falta")
-    meses_ver = sorted(ventana) if (desde and hasta) else [p for p in disponibles if p in ventana]
+    # 06/12/2026: con un balance elegido también (Gaby: elegía 2025 y solo se veía dic-25, sin aviso de lo que falta)
+    meses_ver = sorted(ventana) if ((desde and hasta) or ejercicio) else [p for p in disponibles if p in ventana]
+    if ejercicio and not (desde and hasta):            # el balance en curso: hasta el último mes cerrado
+        meses_ver = [p for p in meses_ver if p <= ultimo_mes_cerrado() or p in disponibles]
     for per in meses_ver:
         faltan = []
         l, f = liva.get(per), f931.get(per)
