@@ -442,6 +442,35 @@ def meses_rango(desde: str, hasta: str, tope: int = 36) -> list[str]:
     return out[::-1]
 
 
+def estado_f931(cuit: str) -> tuple[str, str]:
+    """06/12/2026 (Gaby, Asociación Civil): sin F.931 bajados NO quiere decir sin empleados: puede que el robot no
+    haya entrado. Según las últimas corridas: ('sin_empleados', '') si ARCA no tiene DJ; ('sin_servicio', motivo) /
+    ('error', motivo) si no se pudo bajar; ('ok', '') si bajó; ('sin_dato', '') si nunca corrió."""
+    import glob as _g
+    for ruta in sorted(_g.glob(os.path.join(datos.DATOS, cuit, "corrida_todo_*.json")), reverse=True)[:8]:
+        c = _leer(ruta) or {}
+        err = (c.get("errores") or {}).get("f931") if isinstance(c.get("errores"), dict) else None
+        if err:
+            return "error", str(err)[:200]
+        f = c.get("f931")
+        if not isinstance(f, dict) or not f:
+            continue
+        if f.get("_servicio"):
+            return "sin_servicio", str(f["_servicio"])
+        pers = {k: v for k, v in f.items() if not str(k).startswith("_")}
+        if pers and all(str(v) == "sin DJ" for v in pers.values()):
+            return "sin_empleados", ""
+        if pers:
+            return "ok", ""
+    return "sin_dato", ""
+
+
+def ultimo_mes_cerrado(hoy=None) -> str:
+    from datetime import date as _d
+    h = (hoy or _d.today()).replace(day=1) - timedelta(days=1)
+    return f"{h.year}-{h.month:02d}"
+
+
 def ventana_resultado(cuit: str, disponibles: list[str], ejercicio: int | None = None,
                       desde: str = "", hasta: str = "") -> list[str]:
     """Meses SEGUIDOS a mirar (Gaby 02/12/2026: no saltar de 2023 a 2026). Sin ejercicio: los 12 meses calendario
@@ -452,7 +481,8 @@ def ventana_resultado(cuit: str, disponibles: list[str], ejercicio: int | None =
     if ejercicio:
         fin = f"{int(ejercicio)}-{_mes_cierre_cliente(cuit):02d}"
     elif disponibles:
-        fin = max(disponibles)
+        # 06/12/2026 (Gaby): el mes en curso no va (está a medias: dic-26 salía "negativo" en la Asociación Civil)
+        fin = min(max(disponibles), ultimo_mes_cerrado())
     else:
         return []
     return [_mas_meses(fin, -k) for k in range(REGLAS["meses"] - 1, -1, -1)]
@@ -518,6 +548,8 @@ def resultado_mensual(cuit: str, ejercicio: int | None = None, desde: str = "", 
     ajustes = ((_leer(os.path.join(datos.DATOS, cuit, "conciliacion", "ajustes_conciliacion.json")) or {})
                .get("por_mes") or {})
     hay_iibb = bool(iibb) or os.path.isdir(os.path.join(datos.DATOS, cuit, "sifere"))
+    est931, _mot931 = estado_f931(cuit) if not f931 else ("ok", "")
+    sin_empleados = not f931 and est931 in ("sin_empleados", "sin_dato")
     out = []
     acum_v = acum_e = acum_s = 0.0
     # 03/12/2026 (Gaby, Peuya): la fuente es SIEMPRE el Libro IVA declarado (Portal IVA); Mis Comprobantes y las
@@ -538,13 +570,15 @@ def resultado_mensual(cuit: str, ejercicio: int | None = None, desde: str = "", 
         else:
             ventas = compras = 0.0
             faltan.append("Libro IVA")
-        if f or not f931:                                 # sin ningún F.931 bajado = sin empleados (no "falta")
+        if f or sin_empleados:                            # sin F.931 y ARCA sin DJ (o nunca corrió) = sin empleados
             f = f or {}
             sueldos = _num(f.get("Remuneración total (con no remunerativos)", f.get("Remuneración total (Rem. 1)")))
             cargas = _num(f.get("TOTAL CARGAS SOCIALES"))
         else:
             sueldos = cargas = 0.0
             faltan.append("F.931")
+            if _mot931 and per == meses_ver[-1]:
+                faltan[-1] = f"F.931 (no se pudo bajar: {_mot931})"
         ib = iibb.get(per)
         if ib is None and hay_iibb and ventas:
             faltan.append("IIBB")
@@ -636,8 +670,12 @@ def analizar_resultado(meses: list[dict]) -> dict | None:
     if tot["sueldos"] or tot["cargas"]:
         c.append("Remuneraciones (Rem. 1) y cargas sociales (contribuciones S.S., O.S., ART, seguro de vida y RENATRE) "
                  "tomadas del F.931, igual que en la planilla Relación DC.")
+    elif any(any(str(x).startswith("F.931") for x in m.get("faltantes") or []) for m in meses):
+        c.append("No hay F.931 bajados y el robot no pudo entrar a «Declaración en línea»: los sueldos y cargas sociales "
+                 "NO están sumados. Revisar que el servicio esté delegado al estudio y tocar «Actualizar» / «Bajar este rango».")
     else:
-        c.append("No hay F.931 bajados: se toma como cliente sin empleados.")
+        c.append("No hay F.931 bajados: se toma como cliente sin empleados (ARCA no tiene DJ de F.931, o el robot "
+                 "todavía no lo revisó). Si tiene empleados, tocá «Actualizar: F.931».")
     return {"meses": meses, "total": tot, "negativos": negativos, "mejor": mejor, "peor": peor,
             "incompletos": incompletos, "variacion_3m": var3, "tendencia_mensual": pend, "conclusiones": c}
 

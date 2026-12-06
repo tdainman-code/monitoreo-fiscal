@@ -1210,6 +1210,15 @@ _r = cl2.post("/intercliente", data={"csrf": token(_r.text), "par": _k, f"pct:{_
                                      "conocidos": _k}, follow_redirects=True)
 ok("9.075,00" not in _r.text and f'name="pct:{C2}&gt;{C}"' not in _r.text and "Ya se conocían de antes" in _r.text,
    "par marcado como conocido: sale del listado (queda abajo, plegado)")
+# F.931 (06/12/2026, Asociación Civil): sin F.931 bajados no es "sin empleados" si el robot no pudo entrar
+from robots_web import analisis as _an6  # noqa: E402
+ok(_an6.estado_f931(C3) == ("sin_dato", ""), "F.931: sin corridas, sin dato")
+escribir(os.path.join(D, C3, "corrida_todo_2026-12-01_diaria.json"), {"f931": {"_servicio": "sin servicio (no habilitado)"}, "errores": {}})
+ok(_an6.estado_f931(C3)[0] == "sin_servicio", "F.931: el robot no pudo entrar al servicio")
+escribir(os.path.join(D, C3, "corrida_todo_2026-12-02_diaria.json"), {"f931": {"2026-10": "sin DJ", "2026-11": "sin DJ"}, "errores": {}})
+ok(_an6.estado_f931(C3) == ("sin_empleados", ""), "F.931: ARCA sin DJ = sin empleados")
+ok(_an6.ventana_resultado(C3, ["2026-01", "2099-12"])[-1] == _an6.ultimo_mes_cerrado(), "relación: el mes en curso no entra")
+ok('value="f931"' in cl2.get(f"/cliente/{C2}/relacion").text, "relación D/C: botón para actualizar el F.931")
 # porcentaje por cliente comprador y sugerencia de lo ya usado (05/12/2026)
 os.makedirs(os.path.join(D, C, "2026-09"), exist_ok=True)
 open(os.path.join(D, C, "2026-09", "emitidos.csv"), "w", encoding="utf-8").write(

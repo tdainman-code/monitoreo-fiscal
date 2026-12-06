@@ -413,7 +413,7 @@ def _correr_lista(lista, rapido: bool = False) -> int:
             else:
                 res = correr_uno(p["robot"], p["cuit"], None, visible=False, modo="completo",
                                  fecha_cierre=p.get("fecha_cierre") or "",
-                                 meses=12 if p["robot"] == "mis_comprobantes" else None)   # 04/12/2026: 12 meses
+                                 meses=12 if p["robot"] in ("mis_comprobantes", "f931") else None)   # 12 meses (F.931: 06/12/2026)
             _anotar(p, "terminado" if res.startswith("OK") else "con problemas",
                     res + (" · por el carril rápido (había una corrida larga en curso)" if rapido else ""))
         except Exception as e:                               # nunca dejar la tarea trabada

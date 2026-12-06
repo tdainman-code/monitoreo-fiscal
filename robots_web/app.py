@@ -317,8 +317,8 @@ SECCIONES = {"deuda": "Deuda ARCA (vencida)", "por_vencer": "Por vencer", "plane
 # pantalla del cliente tiene su botón, que corre SOLO el robot que la alimenta (por el carril rápido de pedidos)
 SECCION_ROBOTS = {"deuda": ["situacion_fiscal"], "por_vencer": ["situacion_fiscal"], "planes": ["situacion_fiscal"],
                   "vencimientos": ["situacion_fiscal"], "ddjj": ["situacion_fiscal"], "historica": ["sct_historico"],
-                  "notificaciones": ["dfe", "arba_dfe"], "iibb": ["sifere", "arba"], "relacion": ["libro_iva"],
-                  "resultado": ["libro_iva"], "iva": ["libro_iva"], "ventas_bancos": ["libro_iva"],
+                  "notificaciones": ["dfe", "arba_dfe"], "iibb": ["sifere", "arba"], "relacion": ["libro_iva", "f931"],
+                  "resultado": ["libro_iva", "f931"], "iva": ["libro_iva"], "ventas_bancos": ["libro_iva"],
                   "compras": ["observados", "mis_retenciones"], "fiscalizaciones": ["fiscalizaciones"], "agip": ["agip"],
                   "ccma": ["ccma"]}
 
