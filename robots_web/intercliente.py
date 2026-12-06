@@ -12,9 +12,9 @@ Marcas y porcentajes: ROBOTS_WEB_DATOS/intercliente.json
   porcentaje queda "sin porcentaje" (no se inventa comisión) y los dudosos se marcan "a consultar" con una nota.
   Los pares que ya se conocían salen del listado (quedan abajo, plegados, para destildarlos si hace falta).
   "porcentaje" (el general de antes) ya no se usa para calcular: solo se muestra como referencia.
-  "por_comprador": {cuit: %} = porcentaje del cliente comprador: vale para todos sus renglones que no tengan uno propio.
-  Lo cargado se recuerda (por par y por comprador, no por período) y, para un renglón nuevo sin nada, se SUGIERE el que
-  ya se usó con ese comprador (o, si no, con ese vendedor): la sugerencia no cuenta hasta que se confirma y se guarda.
+  06/12/2026 (Gaby): la comisión se negocia POR PAR (quién le compra a quién): un mismo comprador puede tener una
+  comisión distinta con cada vendedor. Por eso NO hay porcentaje por comprador ni se sugiere el de otro par: lo cargado
+  se recuerda por par (no por período) y solo se sugiere el del mismo par en sentido contrario.
 Exclusiones (Gaby 26/11/2026):
   - "propios": somos nosotros (BH, Tallpir, Arturo, Mancovsky, Dainman) que le facturamos al cliente -> nunca van.
   - "grupos": clientes del mismo dueño (Nabajuma y Dinafer) -> lo que se facturan entre ellos nunca va.
@@ -187,6 +187,7 @@ def resumen(desde: str = "", hasta: str = "", cliente: str = "") -> dict:
         from collections import Counter
         if f"{comp}>{vend}" in c["porcentajes"]:
             return c["porcentajes"][f"{comp}>{vend}"], "entre estos dos clientes (al revés)", f"{comp}>{vend}"
+        return None, "", ""
         for lado in (1, 0):
             quien = comp if lado else vend
             usados = Counter(v for k, v in c["porcentajes"].items() if k.split(">")[lado] == quien)
@@ -197,7 +198,7 @@ def resumen(desde: str = "", hasta: str = "", cliente: str = "") -> dict:
         return None, "", ""
     for p in pares.values():
         p["porcentaje_propio"] = c["porcentajes"].get(p["clave"])
-        p["porcentaje_cliente"] = c["por_comprador"].get(p["comprador"])
+        p["porcentaje_cliente"] = None                 # 06/12/2026: no hay porcentaje por comprador (va por par)
         p["porcentaje"] = p["porcentaje_propio"] if p["porcentaje_propio"] is not None else p["porcentaje_cliente"]
         p["sugerido"], p["sugerido_de"] = None, ""
         if p["porcentaje"] is None:

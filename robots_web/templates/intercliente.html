@@ -20,12 +20,7 @@ tildá «a consultar» y anotá qué hay que preguntar. Los pares que ya se cono
     <div class="tarjeta"><span class="sutil">Renglones sin porcentaje</span><b>{{ r.sin_porcentaje }}</b></div>
     <div class="tarjeta"><span class="sutil">A consultar</span><b>{{ r.a_consultar }}</b></div>
   </div>
-  {% if r.compradores %}<details class="plegado" {{ 'open' if not r.compradores|selectattr('porcentaje')|list }}><summary>Porcentaje por cliente comprador (vale para todos sus renglones; un renglón con porcentaje propio manda)</summary>
-  <table class="tabla"><thead><tr><th>Comprador</th><th class="num">Renglones</th><th class="num">% del cliente</th></tr></thead><tbody>
-  {% for x in r.compradores %}<tr><td>{{ x.nombre }} <span class="sutil">{{ cuit_fmt(x.cuit) }}</span></td><td class="num">{{ x.renglones }}</td>
-    <td class="num"><input name="pctc:{{ x.cuit }}" type="text" inputmode="decimal" autocomplete="off" size="5"
-      value="{{ (x.porcentaje|string).replace('.', ',') if x.porcentaje is not none else '' }}" placeholder="—"> %</td></tr>{% endfor %}
-  </tbody></table><p><button>Guardar</button></p></details>{% endif %}
+
   {% if r.porcentaje %}<p class="sutil">Antes había un porcentaje general de {{ (r.porcentaje|string).replace('.', ',') }} %: ahora va por renglón y no se aplica solo.</p>{% endif %}
   {% if r.pares %}
   <div style="overflow-x:auto">
