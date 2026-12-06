@@ -145,7 +145,8 @@ def operaciones(desde: str = "", hasta: str = "", cliente: str = "") -> list[dic
                 import csv
                 with open(ruta, encoding="utf-8-sig", errors="replace") as f:
                     for r in csv.DictReader(f, delimiter=";"):
-                        r = {(k or "").strip(): (v or "").strip() for k, v in r.items()}
+                        # 06/12/2026: un renglón con más campos que el encabezado trae una lista (clave None): se ignora
+                        r = {k.strip(): (v or "").strip() for k, v in r.items() if isinstance(k, str) and not isinstance(v, list)}
                         comp = re.sub(r"\D", "", r.get("Nro. Doc. Receptor") or r.get("CUIT contraparte") or "")
                         if comp == vend or comp not in clientes:
                             continue

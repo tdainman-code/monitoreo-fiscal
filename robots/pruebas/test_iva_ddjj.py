@@ -77,7 +77,7 @@ fallas = 0
 
 def ok(c, t):
     global fallas
-    print(("OK  " if c else "FALLA ") + t)
+    print(("OK  " if c else "✘ FALLA ") + t)
     fallas += 0 if c else 1
 
 
