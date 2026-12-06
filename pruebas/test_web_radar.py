@@ -491,6 +491,7 @@ rp.PEDIDOS, rp.PUBLICO, rp.CANDADO = os.path.join(BANDEJA, "pedidos"), os.path.j
 # en el servidor (con la lista real de clientes), y la prueba quedaba esperándolos: era la causa de los rechazos desde
 # el 05/12. En la prueba no se lee nada automático.
 rp._iva_ddjj_automatica = lambda: None
+rp.PROGRAMADAS = []          # tampoco las corridas programadas del repo (arrancarían robots de verdad en el servidor)
 import robots.correr as rc  # noqa: E402
 
 llamados = []
