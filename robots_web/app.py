@@ -775,6 +775,22 @@ def _version_nube(local: dict) -> dict | None:
     return n
 
 
+@app.route("/sistema/destrabar", methods=["POST"])
+@requiere_admin
+def sistema_destrabar():
+    """06/12/2026 (Gaby): si quedan robots colgados (no se instala nada, la web lenta), cortarlos desde acá sin
+    entrar a la consola del servidor. Lo hace el robot (mismo usuario) en menos de un minuto."""
+    _controlar_csrf()
+    try:
+        pedidos.encolar("00000000000", "destrabar", session["usuario"])
+        usuarios.registrar(session["usuario"], "pidió destrabar el servidor (cortar robots colgados)", "", _ip())
+        flash("Pedido: en menos de un minuto se cortan los robots colgados. Si había una corrida en curso, también se "
+              "corta (se puede volver a pedir). El resultado queda en Robots.", "ok")
+    except pedidos.ErrorPedido as e:
+        flash(str(e), "error")
+    return redirect(url_for("sistema"))
+
+
 @app.route("/sistema")
 @requiere_admin
 def sistema():

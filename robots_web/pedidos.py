@@ -37,6 +37,7 @@ ROBOTS = {
     "proyeccion_iva": "Proyección de IVA (Mis Comprobantes del mes + DDJJ anterior)",
     "mis_comprobantes": "Mis Comprobantes (emitidos y recibidos, 12 meses)",
     "f931": "Cargas sociales (F.931)",
+    "destrabar": "Destrabar el servidor: cortar robots colgados",
     # 03/12/2026 (Gaby): cada pantalla del cliente puede actualizar solo lo suyo
     "sifere": "Ingresos Brutos Convenio Multilateral (SIFERE: DDJJ y alícuotas)",
     "arba": "Ingresos Brutos ARBA (DDJJ régimen local)",

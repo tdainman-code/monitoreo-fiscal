@@ -1211,6 +1211,23 @@ _r = cl2.post("/intercliente", data={"csrf": token(_r.text), "par": _k, f"pct:{_
                                      "conocidos": _k}, follow_redirects=True)
 ok("9.075,00" not in _r.text and f'name="pct:{C2}&gt;{C}"' not in _r.text and "Ya se conocían de antes" in _r.text,
    "par marcado como conocido: sale del listado (queda abajo, plegado)")
+# Destrabar el servidor (06/12/2026): botón en Sistema; el robot corta las corridas sueltas (sin matar nada de verdad acá)
+_sis = cl2.get("/sistema").text
+ok("Destrabar servidor" in _sis, "Sistema: botón para destrabar el servidor")
+for _f in os.listdir(rp.PEDIDOS):
+    os.remove(os.path.join(rp.PEDIDOS, _f))
+cl2.post("/sistema/destrabar", data={"csrf": token(_sis)})
+ok([x["robot"] for x in pedidos.pendientes()] == ["destrabar"], "destrabar: queda pedido para el robot")
+_muertos = []
+_orig_pr, _orig_kill = rp._procesos_robot, os.kill
+rp._procesos_robot = lambda: [(900001, 1, "python -m robots.correr iva_ddjj --todos"), (900002, 900001, "/chrome --headless"),
+                              (900003, 1, "python -m robots.pedidos"), (900004, 1, "bash")]
+os.kill = lambda pid, sig: _muertos.append(pid)
+rp.procesar()
+os.kill, rp._procesos_robot = _orig_kill, _orig_pr
+ok(sorted(_muertos) == [900001, 900002], "destrabar: corta la corrida suelta y su navegador, nada más")
+ok(cl.post("/sistema/destrabar", data={"csrf": token(_sis)}).status_code in (302, 403) and
+   not [x for x in pedidos.pendientes() if x["robot"] == "destrabar"], "destrabar: solo administradores")
 # F.931 (06/12/2026, Asociación Civil): sin F.931 bajados no es "sin empleados" si el robot no pudo entrar
 from robots_web import analisis as _an6  # noqa: E402
 ok(_an6.estado_f931(C3) == ("sin_dato", ""), "F.931: sin corridas, sin dato")

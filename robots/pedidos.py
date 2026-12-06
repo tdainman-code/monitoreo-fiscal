@@ -65,6 +65,7 @@ ROBOTS_PERMITIDOS["arba"] = "Ingresos Brutos ARBA (DDJJ régimen local)"
 ROBOTS_PERMITIDOS["observados"] = "Compras: proveedores observados (APOC)"
 ROBOTS_PERMITIDOS["proyeccion_iva"] = "Proyección de IVA de un cliente (Mis Comprobantes del mes + DDJJ anterior)"
 ROBOTS_PERMITIDOS["f931"] = "Cargas sociales (F.931)"
+ROBOTS_PERMITIDOS["destrabar"] = "Destrabar el servidor: cortar robots colgados"
 # 05/12/2026 (Gaby): "rango especial" (papeles de trabajo de inspecciones): estos robots aceptan periodo (último mes,
 # AAAA-MM) + meses (cuántos hacia atrás, hasta 36) y bajan ese tramo en vez de los últimos 12 meses.
 RANGO_ROBOTS = {"libro_iva", "mis_comprobantes", "f931", "sifere"}
@@ -230,11 +231,72 @@ def pendientes() -> list[tuple[str, dict]]:
     return out
 
 
+def _procesos_robot() -> list[tuple[int, int, str]]:
+    """(pid, ppid, comando) de los procesos de este mismo usuario (Linux /proc)."""
+    out, uid = [], os.getuid()
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            if os.stat(f"/proc/{d}").st_uid != uid:
+                continue
+            with open(f"/proc/{d}/cmdline", "rb") as f:
+                cmd = f.read().replace(b"\0", b" ").decode("utf-8", "replace").strip()
+            with open(f"/proc/{d}/stat", encoding="utf-8") as f:
+                ppid = int(f.read().rsplit(")", 1)[1].split()[1])
+            out.append((int(d), ppid, cmd))
+        except (OSError, ValueError, IndexError):
+            continue
+    return out
+
+
+def destrabar() -> str:
+    """06/12/2026 (Gaby): pruebas cortadas dejaron robots sueltos que tenían tomados los candados y trababan el
+    servidor (no se instalaba nada y la web andaba lenta), y sin acceso a la consola no había cómo cortarlos.
+    Corta las corridas de robots (robots.correr y sus navegadores) del usuario robot, menos este proceso y los suyos."""
+    import signal
+    yo = os.getpid()
+    mios, p = {yo}, os.getppid()
+    while p > 1 and p not in mios:
+        mios.add(p)
+        try:
+            with open(f"/proc/{p}/stat", encoding="utf-8") as f:
+                p = int(f.read().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
+    procs = _procesos_robot()
+    hijos: dict[int, list[int]] = {}
+    for pid, pp, _ in procs:
+        hijos.setdefault(pp, []).append(pid)
+    raices = [pid for pid, _, cmd in procs if pid not in mios and re.search(r"robots[./]correr|test_web_radar|leer_todos", cmd)]
+    matar = set()
+    pend = list(raices)
+    while pend:
+        x = pend.pop()
+        if x in matar or x in mios:
+            continue
+        matar.add(x)
+        pend.extend(hijos.get(x, []))
+    for pid in matar:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    return f"OK destrabado: {len(raices)} corrida(s) de robots cortada(s), {len(matar)} proceso(s) en total"
+
+
 def _procesar_avisos(lista) -> list:
     """Los avisos SIN VEP se mandan al instante (no entran a ARCA, no esperan el candado de las corridas)."""
     from . import avisos
     resto = []
     for ruta, p in lista:
+        if p["robot"] == "destrabar":                     # 06/12/2026: botón de Sistema (solo administradores)
+            os.remove(ruta)
+            try:
+                _anotar(p, "terminado", destrabar())
+            except Exception as e:
+                _anotar(p, "error", f"{type(e).__name__}: {e}")
+            continue
         if p["robot"] == "reporte_revisiones":
             os.remove(ruta)
             try:
