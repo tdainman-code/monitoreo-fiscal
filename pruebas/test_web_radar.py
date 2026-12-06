@@ -487,6 +487,10 @@ ok("en la bandeja" in cl.get("/robots").text, "pedido visible en Robots")
 from robots import pedidos as rp  # noqa: E402
 
 rp.PEDIDOS, rp.PUBLICO, rp.CANDADO = os.path.join(BANDEJA, "pedidos"), os.path.join(R, "publico"), os.path.join(R, "candado.lock")
+# 06/12/2026: la lectura AUTOMÁTICA de DDJJ de IVA (entre las 6 y las 17) arrancaba robots de verdad desde esta prueba,
+# en el servidor (con la lista real de clientes), y la prueba quedaba esperándolos: era la causa de los rechazos desde
+# el 05/12. En la prueba no se lee nada automático.
+rp._iva_ddjj_automatica = lambda: None
 import robots.correr as rc  # noqa: E402
 
 llamados = []
@@ -1959,36 +1963,7 @@ if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: 
                      ("datos", f"/cliente/{C2}/datos"), ("biblioteca", "/biblioteca"), ("biblio_cli", f"/cliente/{C2}/biblioteca"), ("iva_cli", f"/cliente/{C2}/iva")):
         html = re.sub(r'<link[^>]+estilo\.css[^>]*>', "<style>" + css + "</style>", cl.get(url).text)
         open(os.path.join(os.environ["VOLCAR_HTML"], nom + ".html"), "w", encoding="utf-8").write(html)
-# 06/12/2026 DIAGNÓSTICO (solo en el servidor): desde el 05/12 el servidor rechaza todas las versiones sin mostrar la
-# prueba que falla (el instalador viejo solo muestra renglones con ✘ de esta prueba). Acá se corren las pruebas de los
-# robots una por una y, si alguna falla, se imprime con ✘ su código y sus últimos renglones, para verlo en Sistema.
-# No cambia el resultado de esta prueba. Se saca cuando se encuentre la causa.
 if EN_SERVIDOR:
-    print(f"✘ INFO prueba web: {sum(res)}/{len(res)} OK a los {int(_tm.time() - _T0)} s; ahora las de los robots una por una")
-    import subprocess as _sp
-    import time as _ti
-    _ini = _ti.time()
-    _orden = ["test_iva_ddjj", "test_dfe_rutinarias", "test_saldos_compensables", "test_sistema_registral",
-              "test_deuda_cierre", "test_abrir_servicio", "test_servicio_no_habilitado", "test_corridas",
-              "test_resumen_mensual", "test_bajas", "test_conciliacion_compras", "test_ccma", "test_vep_deuda",
-              "test_vep_iva90", "test_arba_retenciones", "test_iva_ddjj_simulado", "test_sircreb",
-              "test_sct_historico", "test_mis_retenciones", "test_agip_simulado"]
-    _env = {k: v for k, v in os.environ.items() if not k.startswith(("ROBOTS_", "VOLCAR"))}
-    for _t in _orden:
-        if _ti.time() - _ini > 9 * 60:
-            print(f"diagnóstico: sin tiempo para {_t} y los que siguen")
-            break
-        try:
-            _p = _sp.run([sys.executable, os.path.join(RAIZ, "robots", "pruebas", _t + ".py")], cwd=RAIZ, env=_env,
-                         capture_output=True, text=True, timeout=240)
-            if _p.returncode != 0:
-                _ult = [x for x in (_p.stdout + _p.stderr).splitlines() if x.strip() and "Clave Ciudad" not in x][-4:]
-                print(f"✘ DIAGNÓSTICO {_t}: código {_p.returncode} · " + " | ".join(_ult)[:600])
-        except _sp.TimeoutExpired:
-            print(f"✘ DIAGNÓSTICO {_t}: no terminó en 4 minutos")
-        except Exception as _e:
-            print(f"✘ DIAGNÓSTICO {_t}: no se pudo correr ({type(_e).__name__}: {_e})")
-    print(f"✘ INFO diagnóstico de robots terminado en {int(_ti.time() - _ini)} s")
     _sg.alarm(0)
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)
