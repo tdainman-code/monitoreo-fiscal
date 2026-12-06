@@ -10,6 +10,25 @@ import re
 import sys
 import tempfile
 
+# 06/12/2026 DIAGNÓSTICO (solo en el servidor, se saca cuando se encuentre la causa): el servidor rechaza las versiones
+# sin mostrar ninguna prueba con ✘. Si esta prueba se cuelga, el tope la corta y no queda ni un renglón (la salida va a
+# un búfer). Acá: salida renglón por renglón, y a los 15 minutos se imprime con ✘ DÓNDE está trabada y se corta.
+EN_SERVIDOR = os.path.isdir("/opt/monitoreo") and not os.environ.get("SIN_DIAGNOSTICO")
+if EN_SERVIDOR:
+    import signal as _sg
+    import time as _tm
+    import traceback as _tb
+    sys.stdout.reconfigure(line_buffering=True)
+    _T0 = _tm.time()
+
+    def _colgada(_n, frame):
+        pila = [f"{os.path.basename(f.filename)}:{f.lineno} {f.name}" for f in _tb.extract_stack(frame)][-6:]
+        print(f"✘ INFO prueba web colgada a los {int(_tm.time() - _T0)} s en: " + " <- ".join(reversed(pila)), flush=True)
+        os._exit(3)
+    _sg.signal(_sg.SIGALRM, _colgada)
+    _sg.alarm(15 * 60)
+    print(f"✘ INFO prueba web: empezó (usuario {os.getuid()}, python {sys.version.split()[0]})", flush=True)
+
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
 R = tempfile.mkdtemp()
@@ -1944,7 +1963,8 @@ if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: 
 # prueba que falla (el instalador viejo solo muestra renglones con ✘ de esta prueba). Acá se corren las pruebas de los
 # robots una por una y, si alguna falla, se imprime con ✘ su código y sus últimos renglones, para verlo en Sistema.
 # No cambia el resultado de esta prueba. Se saca cuando se encuentre la causa.
-if os.path.isdir("/opt/monitoreo") and not os.environ.get("SIN_DIAGNOSTICO"):
+if EN_SERVIDOR:
+    print(f"✘ INFO prueba web: {sum(res)}/{len(res)} OK a los {int(_tm.time() - _T0)} s; ahora las de los robots una por una")
     import subprocess as _sp
     import time as _ti
     _ini = _ti.time()
@@ -1955,7 +1975,7 @@ if os.path.isdir("/opt/monitoreo") and not os.environ.get("SIN_DIAGNOSTICO"):
               "test_sct_historico", "test_mis_retenciones", "test_agip_simulado"]
     _env = {k: v for k, v in os.environ.items() if not k.startswith(("ROBOTS_", "VOLCAR"))}
     for _t in _orden:
-        if _ti.time() - _ini > 12 * 60:
+        if _ti.time() - _ini > 9 * 60:
             print(f"diagnóstico: sin tiempo para {_t} y los que siguen")
             break
         try:
@@ -1968,6 +1988,7 @@ if os.path.isdir("/opt/monitoreo") and not os.environ.get("SIN_DIAGNOSTICO"):
             print(f"✘ DIAGNÓSTICO {_t}: no terminó en 4 minutos")
         except Exception as _e:
             print(f"✘ DIAGNÓSTICO {_t}: no se pudo correr ({type(_e).__name__}: {_e})")
-    print(f"diagnóstico: {int(_ti.time() - _ini)} s")
+    print(f"✘ INFO diagnóstico de robots terminado en {int(_ti.time() - _ini)} s")
+    _sg.alarm(0)
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)
