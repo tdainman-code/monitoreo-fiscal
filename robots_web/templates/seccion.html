@@ -340,6 +340,7 @@
   <p class="sutil">Rango especial (papeles de trabajo de inspecciones), hasta 36 meses. «Bajar este rango» trae de ARCA solo esos meses ({{ 'Mis Comprobantes' if s.fuente_mc else 'Libro IVA del Portal IVA' }} y F.931) y rearma el Excel de la relación con ese tramo.</p>
   </div>
   {% if a %}
+  <p><a class="boton" href="{{ url_for('relacion_excel', cuit=c.cuit, ej=(s.ej if s.ej and s.ej != 'esp' else None), desde=(s.r_desde or None), hasta=(s.r_hasta or None)) }}">⬇ Excel de esta relación</a></p>
   <div class="tarjetas">
     <div class="tarjeta"><span class="sutil">Ventas netas</span><b>{{ a.total.ventas|pesos }}</b></div>
     <div class="tarjeta"><span class="sutil">Total erogaciones</span><b>{{ a.total.erogaciones|pesos }}</b></div>

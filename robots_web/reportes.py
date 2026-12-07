@@ -301,3 +301,62 @@ def percepciones_excel(pc: dict, nombre: str, cuit: str, nombres: dict, hoy: dat
     b = BytesIO()
     wb.save(b)
     return b.getvalue()
+
+
+FILAS_RELACION = [("Ventas netas", "ventas", "pesos"), ("Compras netas", "compras", "pesos"),
+                  ("Facturas C de Mis Comprobantes no cargadas en el Libro IVA", "compras_bc_mc", "pesos"),
+                  ("Remuneraciones (F.931)", "sueldos", "pesos"), ("Cargas sociales (F.931)", "cargas", "pesos"),
+                  ("IIBB determinado (SIFERE / ARBA)", "iibb", "pesos"), ("Total erogaciones", "erogaciones", "pesos"),
+                  ("SALDO MENSUAL (ventas − erogaciones)", "resultado", "pesos"), ("Saldo acumulado", "saldo_acumulado", "pesos"),
+                  ("Índice erogaciones / ventas", "indice", "pct"), ("Índice acumulado", "indice_acumulado", "pct"),
+                  ("Margen de utilidad bruto (1 − índice)", "margen", "pct")]
+
+
+def relacion_excel(a: dict, nombre: str, cuit: str, titulo_rango: str) -> bytes:
+    """06/12/2026 (Gaby, papeles de trabajo): la relación débito crédito que se ve en pantalla, del rango elegido."""
+    from io import BytesIO
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Relación DC"
+    ws.append([f"Relación débito crédito — {nombre} (CUIT {cuit[:2]}-{cuit[2:10]}-{cuit[10:]})"])
+    ws["A1"].font = Font(bold=True, size=13)
+    ws.append([titulo_rango])
+    ws.append([])
+    meses = a.get("meses") or []
+    cab = ["Concepto"] + [f"{MESES_TXT[int(m['periodo'][5:]) - 1][:3]}-{m['periodo'][2:4]}" for m in meses] + ["Total"]
+    ws.append(cab)
+    for c in ws[ws.max_row]:
+        c.font = Font(bold=True)
+        c.fill = PatternFill("solid", fgColor="DCE6F1")
+    tot = a.get("total") or {}
+    for tit, k, fmt in FILAS_RELACION:
+        fila = [tit] + [m.get(k) for m in meses]
+        if k in ("indice", "indice_acumulado"):
+            fila.append(tot.get("indice"))
+        elif k == "margen":
+            fila.append(tot.get("margen"))
+        elif k == "saldo_acumulado":
+            fila.append(tot.get("resultado"))
+        else:
+            fila.append(tot.get(k))
+        ws.append(fila)
+        for c in ws[ws.max_row][1:]:
+            c.number_format = "0.0%" if fmt == "pct" else "#,##0.00"
+        if k in ("erogaciones", "resultado"):
+            for c in ws[ws.max_row]:
+                c.font = Font(bold=True)
+    ws.append(["Faltan"] + [", ".join(m.get("faltantes") or []) for m in meses])
+    ws.append([])
+    ws.append(["Conclusiones"])
+    ws[f"A{ws.max_row}"].font = Font(bold=True)
+    for x in a.get("conclusiones") or []:
+        ws.append([x])
+    ws.column_dimensions["A"].width = 55
+    for i in range(2, len(cab) + 1):
+        ws.column_dimensions[ws.cell(row=4, column=i).column_letter].width = 16
+    ws.freeze_panes = "B5"
+    b = BytesIO()
+    wb.save(b)
+    return b.getvalue()

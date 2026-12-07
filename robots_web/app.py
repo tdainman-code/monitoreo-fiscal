@@ -469,6 +469,32 @@ def ventas_bancos_bajar(cuit, formato):
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
+@app.route("/cliente/<cuit>/relacion/excel")
+@requiere_login
+def relacion_excel(cuit):
+    """06/12/2026 (Gaby): la relación débito crédito que se ve en pantalla, en Excel (mismo rango / balance)."""
+    info = _cliente_info(cuit)
+    desde, hasta = _rango_pedido()
+    ej = request.args.get("ej", "")
+    if desde:
+        desde = analisis.meses_rango(desde, hasta, tope=analisis.MAX_MESES_RANGO)[0]
+        a = analisis.analizar_resultado(analisis.resultado_mensual(cuit, desde=desde, hasta=hasta))
+    elif ej.isdigit():
+        a = analisis.analizar_resultado(analisis.resultado_mensual(cuit, int(ej)))
+    else:
+        a = analisis.analizar_resultado(analisis.resultado_mensual(cuit))
+    if not a or not a.get("meses"):
+        abort(404)
+    p0, p1 = a["meses"][0]["periodo"], a["meses"][-1]["periodo"]
+    from io import BytesIO
+    from . import reportes
+    nombre = info.get("razon_social") or datos.cuit_fmt(cuit)
+    usuarios.registrar(session["usuario"], "relación débito crédito (excel)", f"{cuit} {p0} a {p1}", _ip())
+    return send_file(BytesIO(reportes.relacion_excel(a, nombre, cuit, f"De {analisis.periodo_txt(p0)} a {analisis.periodo_txt(p1)}")),
+                     as_attachment=True, download_name=f"relacion_dc_{cuit}_{p0}_a_{p1}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
 @app.route("/cliente/<cuit>/<seccion>")
 @requiere_login
 def cliente_seccion(cuit, seccion):

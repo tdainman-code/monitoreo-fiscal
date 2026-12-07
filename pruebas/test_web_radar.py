@@ -1244,6 +1244,9 @@ if _ejs:
     ok("Bajar este balance" in _hr and f'name="desde" value="{_e0["desde"]}"' in _hr, "relación con un balance elegido: botón para bajar ese balance")
     ok(len(_an6.resultado_mensual(C2, int(_e0["anio"]))) >= 1, "relación con un balance: muestra sus meses aunque falten")
 ok('value="f931"' in cl2.get(f"/cliente/{C2}/relacion").text, "relación D/C: botón para actualizar el F.931")
+_rx = cl2.get(f"/cliente/{C2}/relacion/excel")
+ok(_rx.status_code == 200 and _rx.data[:2] == b"PK" and "Excel de esta relación" in cl2.get(f"/cliente/{C2}/relacion").text,
+   "relación D/C: se baja en Excel lo que se ve en pantalla")
 # porcentaje por cliente comprador y sugerencia de lo ya usado (05/12/2026)
 os.makedirs(os.path.join(D, C, "2026-09"), exist_ok=True)
 open(os.path.join(D, C, "2026-09", "emitidos.csv"), "w", encoding="utf-8").write(
