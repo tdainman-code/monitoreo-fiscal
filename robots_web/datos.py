@@ -1424,6 +1424,23 @@ def fallas(cuit: str) -> list[dict]:
     # ni el padrón de Convenio a quien no es de Convenio
     for k in no_corresponde_por_ficha(cuit):
         estado.pop(k, None)
+    # 06/12/2026 (Gaby, Alimentaria Sustentable: domicilio en el Mercado Central y ninguna percepción de ARBA leída):
+    # con domicilio fiscal en la Provincia de Buenos Aires, ARBA corresponde SIEMPRE. Sin CIT cargada, o con ARBA marcado
+    # "No corresponde" (o fuera de las jurisdicciones de la ficha), no se bajan sus percepciones: se avisa primero.
+    try:
+        if jurisdiccion_domicilio(cuit) == "Buenos Aires":
+            tiene = (al_dia.get("ARBA") or {}).get("estado") in ("cargada", "pendiente")
+            fuera_ficha = "arba_dfe" in no_corresponde_por_ficha(cuit)
+            if not tiene or "ARBA" in nc or fuera_ficha:
+                motivo = ("ARBA está marcado «No corresponde»" if "ARBA" in nc else
+                          "la ficha no tiene Buenos Aires entre las jurisdicciones de IIBB" if fuera_ficha and tiene else
+                          "sin CIT de ARBA cargada")
+                estado["arba_dfe"] = (date.today().isoformat(),
+                                      f"⚠ sin CIT / ARBA: domicilio fiscal en la Provincia de Buenos Aires y {motivo}: no se bajan "
+                                      "las percepciones de ARBA (corregir la marca o la ficha y cargar la CIT)")
+                veces["arba_dfe"] = max(veces.get("arba_dfe", 0), 2)
+    except Exception:
+        pass
     # 30/11/2026: el F.1272 (IVA a 90 días PyME) y el Padrón Web de Convenio "no habilitados" no son una falta: el
     # cliente no tiene ese trámite (no es PyME con IVA diferido / no está en Convenio). No van a Para corregir.
     for k in ("pyme_iva", "padron_cm"):

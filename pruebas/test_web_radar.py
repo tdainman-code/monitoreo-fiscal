@@ -1229,6 +1229,15 @@ os.kill, rp._procesos_robot = _orig_kill, _orig_pr
 ok(sorted(_muertos) == [900001, 900002], "destrabar: corta la corrida suelta y su navegador, nada más")
 ok(cl.post("/sistema/destrabar", data={"csrf": token(_sis)}).status_code in (302, 403) and
    not [x for x in pedidos.pendientes() if x["robot"] == "destrabar"], "destrabar: solo administradores")
+# ARBA con domicilio en Provincia de Buenos Aires (06/12/2026, Alimentaria Sustentable)
+from robots_web import datos as _dt6  # noqa: E402
+escribir(os.path.join(D, C3, "sistema_registral", "2026-12-01.json"),
+         {"domicilios": [{"tipo": "FISCAL", "estado": "", "direccion": "Mercado Central", "localidad": "Tapiales", "provincia": "BUENOS AIRES"}]})
+_fa = [f for f in _dt6.fallas(C3) if "Provincia de Buenos Aires" in str(f)]
+ok(_fa and "cargar la CIT" in str(_fa[0]), f"domicilio en Provincia de Buenos Aires sin CIT de ARBA: se avisa ({_fa[:1]})")
+escribir(os.path.join(D, C3, "sistema_registral", "2026-12-01.json"),
+         {"domicilios": [{"tipo": "FISCAL", "estado": "", "direccion": "Florida 1", "localidad": "CABA", "provincia": "CIUDAD AUTONOMA BUENOS AIRES"}]})
+ok(not [f for f in _dt6.fallas(C3) if "Provincia de Buenos Aires" in str(f)], "domicilio en CABA: no se reclama ARBA por el domicilio")
 # F.931 (06/12/2026, Asociación Civil): sin F.931 bajados no es "sin empleados" si el robot no pudo entrar
 from robots_web import analisis as _an6  # noqa: E402
 ok(_an6.estado_f931(C3) == ("sin_dato", ""), "F.931: sin corridas, sin dato")
