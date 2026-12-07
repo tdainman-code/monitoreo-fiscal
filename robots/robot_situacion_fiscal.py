@@ -126,19 +126,27 @@ class EspiaSCT:
 # ================================================================ Cuentas Tributarias
 def _frame_sct(page: Page, espera_s: int = 60) -> Frame:
     limite = datetime.now().timestamp() + espera_s
-    volvio = False
+    volvio = 0
     while datetime.now().timestamp() < limite:
         arca.verificar_sesion(page, "cuentas_tributarias")
         # 04/12/2026 (captura de pagos_sct, 9 clientes): la pestaña había quedado en "Estado de cumplimiento / Mostrar
         # Consulta" (otro paso) y ahí no hay solapas: se vuelve con VOLVER una vez.
-        if not volvio and datetime.now().timestamp() > limite - espera_s + 15:
-            volvio = True
+        # 06/12/2026 (captura de saldos_compensables, 61 clientes): también queda en "Ingreso de Parámetros" de Estado de
+        # cumplimiento, sin VOLVER: se sale con CANCELAR OPERACIÓN o con la miga "CUENTA CORRIENTE". Hasta 2 intentos.
+        if volvio < 2 and datetime.now().timestamp() > limite - espera_s + 15 + 15 * volvio:
+            volvio += 1
             for f in page.frames:
                 try:
-                    if re.search(r"Mostrar Consulta|Estado de Cumplimiento", f.locator("body").inner_text(timeout=2000), re.I):
-                        f.get_by_text(re.compile(r"^\s*VOLVER\s*$", re.I)).locator("visible=true").first.click(timeout=5000)
-                        page.wait_for_timeout(3000)
-                        break
+                    if not re.search(r"Mostrar Consulta|Estado de Cumplimiento|Ingreso de Par[aá]metros",
+                                     f.locator("body").inner_text(timeout=2000), re.I):
+                        continue
+                    for patron in (r"^\s*VOLVER\s*$", r"^\s*CANCELAR OPERACI[OÓ]N\s*$", r"^\s*CUENTA CORRIENTE\s*$"):
+                        b = f.get_by_text(re.compile(patron, re.I)).locator("visible=true")
+                        if b.count():
+                            b.first.click(timeout=5000)
+                            page.wait_for_timeout(3000)
+                            break
+                    break
                 except Exception:
                     continue
         for f in page.frames:

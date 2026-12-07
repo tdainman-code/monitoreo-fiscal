@@ -1252,7 +1252,7 @@ def que_hacer(msg: str) -> str:
                 "Adherir servicio; si entramos por representación, que el cliente se lo delegue al estudio")
     if re.search(r"captcha", m, re.I):
         return "ARCA pidió captcha: se reintenta solo en la próxima corrida"
-    if re.search(r"Timeout|corte|SesionPerdida|net::|ERR_|no respond|Trabada|cargando|falla de la p[aá]gina", m, re.I):
+    if re.search(r"Timeout|corte|SesionPerdida|net::|ERR_|no respond|Trabada|cargando|falla de la p[aá]gina|Error inesperado", m, re.I):
         return "falla de la página del organismo: se reintenta en el repechaje del domingo; si se repite, avisar"
     return "avisar para revisar el robot (copiar este texto)"
 

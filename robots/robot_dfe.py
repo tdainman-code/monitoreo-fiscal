@@ -115,12 +115,21 @@ JS_ELEGIDO = """([cuit, nombre]) => {
   // la solapa a veces trae solo el nombre: "Comunicaciones de NABAJUMA S.A. x" (el nombre del renglón que se tocó)
   const norm = x => (x || '').toUpperCase().normalize('NFD').replace(/[^A-Z0-9]/g, '');
   const nb = norm(nombre);
-  if (nb.length >= 4) {
-    for (const n of document.querySelectorAll('[role=tab], .nav-link, .nav-item, .nav-tabs *')) {
-      const t = n.textContent || '';
-      if (/Comunicaciones de/i.test(t) && !/Todos tus representados/i.test(t) && norm(t).includes(nb)) return 'nombre';
-    }
+  // 06/12/2026 (captura de 5 ESES SRL, 92 clientes así): la ficha trae un nombre CORTO ("5ESES (5) x") y el renglón
+  // elegido el largo ("5 ESES SRL"): vale que uno contenga al otro, sin el "(5)" de la cantidad.
+  const fichas = [];
+  for (const n of document.querySelectorAll('[role=tab], .nav-link, .nav-item, .nav-tabs *')) {
+    const t = n.textContent || '';
+    if (!/Comunicaciones de/i.test(t) || /Todos tus representados/i.test(t)) continue;
+    if (nb.length >= 4 && norm(t).includes(nb)) return 'nombre';
+    const corto = norm(t.replace(/Comunicaciones de/i, '').replace(/\(\s*\d+\s*\)/g, '').replace(/[×x]\s*$/i, ''));
+    if (corto.length >= 3) fichas.push(corto);
   }
+  if (nb.length >= 3 && fichas.some(f => nb.includes(f) || f.includes(nb))) return 'nombre corto';
+  // y el buscador quedó con el CUIT del cliente, con su ficha abierta en la solapa
+  const busc = [...document.querySelectorAll("input[placeholder*='uscar' i], input[type=search]")]
+    .some(i => (i.value || '').replace(/\D/g, '') === cuit);
+  if (busc && fichas.length === 1) return 'buscador';
   return '';
 }"""
 

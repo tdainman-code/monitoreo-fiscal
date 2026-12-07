@@ -46,5 +46,11 @@ with sync_playwright() as p:
         "otra razón social no coincide")
     chk(not d.coincide_representado("BH SOLUCIONES EMPRESARIALES (1) x", "30717468631", ""),
         "sin razón social no se da por buena")
+    # 06/12/2026 (captura de 5 ESES SRL, 92 clientes "se eligió [CUIT] y quedó nada"): la ficha trae el nombre corto
+    pg.set_content("""<input placeholder="Buscar" value="30716747332"><ul class="nav"><li role="tab" class="nav-link">Mis Comunicaciones (0)</li>
+    <li role="tab" class="nav-link"><span>Comunicaciones de</span> <span class="chip">5ESES (5) ×</span></li></ul>""")
+    chk(pg.evaluate(d.JS_ELEGIDO, ["30716747332", "5 ESES SRL"]), "ficha con el nombre corto (5ESES) y el CUIT en el buscador: elegido")
+    chk(pg.evaluate(d.JS_ELEGIDO, ["30716747332", ""]), "sin nombre: alcanza con el CUIT en el buscador y una sola ficha")
+    chk(not pg.evaluate(d.JS_ELEGIDO, ["30999999993", "OTRA EMPRESA SRL"]), "otro CUIT y otro nombre: no elegido")
     b.close()
 print("TODO OK" if ok else "FALLAS"); sys.exit(0 if ok else 1)

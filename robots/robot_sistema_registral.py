@@ -237,6 +237,21 @@ def _desplegar_todo(pag) -> None:
     pag.wait_for_timeout(1500)
 
 
+def _hay(pag, patron: str) -> bool:
+    for f in [pag.main_frame] + _en_marcos(pag):
+        try:
+            if re.search(patron, f.inner_text("body", timeout=2000), re.I):
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def _error_inesperado(pag) -> bool:
+    pag.wait_for_timeout(1500)
+    return _hay(pag, r"Error inesperado\.?\s*Por favor intent")
+
+
 def _marco_con(pag, patron: str, espera_s: int = 45):
     for _ in range(espera_s):
         for fr in _en_marcos(pag):
@@ -260,6 +275,26 @@ def leer(ctx, portal, cuit: str) -> dict:
         inicio = pag.inner_text("body")
         frc = _menu(pag, "Consulta", cuit)
         _ingresar_datos_registrales(pag, frc)
+        # 06/12/2026 (captura de 5 ESES, 193 clientes): en Datos registrales ARCA a veces contesta "Error inesperado.
+        # Por favor intentar en otro momento" (no es del robot): se espera y se vuelve a entrar hasta 3 veces; si
+        # sigue, queda como falla de la página (se reintenta en la corrida siguiente), no como error del robot.
+        for intento in range(3):
+            if not _error_inesperado(pag):
+                break
+            pag.wait_for_timeout(8000 + 7000 * intento)
+            try:
+                pag.reload(wait_until="domcontentloaded")
+                pag.wait_for_timeout(3000)
+                if _error_inesperado(pag) or not _hay(pag, r"Impuestos y/o Aportes"):
+                    frc = _menu(pag, "Consulta", cuit)
+                    _ingresar_datos_registrales(pag, frc)
+            except arca.ErrorRobot:
+                raise
+            except Exception:
+                continue
+        if _error_inesperado(pag):
+            raise arca.ErrorRobot("Sistema Registral: ARCA no respondió los datos registrales ('Error inesperado. "
+                                  "Por favor intentar en otro momento'), tampoco al reintentar")
         fr = _marco_con(pag, r"Impuestos y/o Aportes")
         texto = fr.inner_text("body")
         if cuit not in re.sub(r"\D", "", texto[:4000]) and cuit not in re.sub(r"\D", "", pag.inner_text("body")[:4000]):
