@@ -137,6 +137,10 @@ def _version_anterior(ctx, page):
 FORM: dict = {}                                 # lo que quedó cargado en el formulario (para el mensaje de error)
 
 
+class SinImpuesto(Exception):
+    pass
+
+
 def _navegando(page, accion, espera_ms: int = 8000) -> None:
     """Hace la acción y, si la página se recarga (el selector de CUIT y CONSULTAR recargan la página), espera."""
     try:
@@ -171,7 +175,9 @@ def _formulario(page, cuit: str, impuesto: str, desde: date, hasta: date) -> Non
     # impuesto: código en la caja chica (como un usuario: escribir y salir del campo) y el selector
     sel_imp = page.locator("select").filter(has=page.locator("option", has_text=re.compile(rf"^\s*{impuesto}\s*-")))
     if not sel_imp.count():
-        raise arca.ErrorRobot(f"Mis Retenciones: no está el impuesto {impuesto} en el selector")
+        # 07/12/2026 (6 clientes): ARCA solo ofrece los impuestos que el contribuyente tiene: si no está, no hay
+        # percepciones / retenciones de ese impuesto (no es una falla del robot)
+        raise SinImpuesto(f"Mis Retenciones: el impuesto {impuesto} no figura para este contribuyente")
     n_cod = page.evaluate("""(imp) => { const s = [...document.querySelectorAll('select')].find(x =>
         [...x.options].some(o => o.text.trim().startsWith(imp + ' -'))); if (!s) return -1;
         const ins = [...document.querySelectorAll('input[type=text], input:not([type])')];
@@ -334,7 +340,12 @@ def leer(ctx, page, cuit: str, hoy: date, meses: int = MESES) -> dict:
                 _menu(page, menu)
                 _escuchar_avisos(page)
                 AVISOS.clear()
-                _formulario(page, cuit, imp, d, h)
+                try:
+                    _formulario(page, cuit, imp, d, h)
+                except SinImpuesto:
+                    consultas.append({"menu": menu, "impuesto": imp, "desde": d.isoformat(), "hasta": h.isoformat(),
+                                      "renglones": 0, "nota": "el impuesto no figura para este contribuyente"})
+                    break                                  # tampoco va a figurar en los otros tramos
                 r = _resultados(page, cuit, f"{menu.lower()}_{imp}")
                 for x in r:
                     x["aduana"] = menu == "Aduaneras"

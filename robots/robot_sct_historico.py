@@ -286,7 +286,13 @@ def _ir_a_parametros(page):
                 return
         raise arca.ErrorRobot("sin botón VOLVER")
 
-    for paso_ in (volver, cancelar, menu, lambda: (page.reload(wait_until="domcontentloaded"), page.wait_for_timeout(3000), menu())):
+    def filtrar():                                     # 07/12/2026 (6 clientes): el cuadro FILTRAR del menú izquierdo
+        from .robot_pagos_sct import _filtrar_menu
+        _filtrar_menu(page, "estado de cumplimiento")
+        _clic_texto(page, r"^\s*ESTADO DE CUMPLIMIENTO\s*$", espera_s=10)
+
+    for paso_ in (volver, cancelar, menu, filtrar,
+                  lambda: (page.reload(wait_until="domcontentloaded"), page.wait_for_timeout(3000), menu())):
         try:
             paso_()
         except Exception:

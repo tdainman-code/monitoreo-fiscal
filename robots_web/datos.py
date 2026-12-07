@@ -1252,7 +1252,10 @@ def que_hacer(msg: str) -> str:
                 "Adherir servicio; si entramos por representación, que el cliente se lo delegue al estudio")
     if re.search(r"captcha", m, re.I):
         return "ARCA pidió captcha: se reintenta solo en la próxima corrida"
-    if re.search(r"Timeout|corte|SesionPerdida|net::|ERR_|no respond|Trabada|cargando|falla de la p[aá]gina|Error inesperado", m, re.I):
+    # 07/12/2026: "Frame was detached", navegador cerrado y sesión vencida de ARCA (401) también son de la página / sesión
+    if re.search(r"Timeout|corte|SesionPerdida|net::|ERR_|no respond|Trabada|cargando|falla de la p[aá]gina|Error inesperado"
+                 r"|Frame was detached|TargetClosedError|context or browser has been closed|MISSING_AUTHENTICATION_INFO"
+                 r"|HTTP Status 401|no termin[oó] de cargar", m, re.I):
         return "falla de la página del organismo: se reintenta en el repechaje del domingo; si se repite, avisar"
     return "avisar para revisar el robot (copiar este texto)"
 

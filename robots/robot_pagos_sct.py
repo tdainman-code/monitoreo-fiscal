@@ -62,6 +62,21 @@ def leer_csv(texto: str) -> list[dict]:
     return out
 
 
+def _filtrar_menu(page, texto: str) -> None:
+    """Menú izquierdo de Cuentas Tributarias: escribe en el cuadro FILTRAR para que quede a la vista solo esa opción."""
+    for fr in page.frames:
+        try:
+            if not re.search(r"FILTRAR", fr.locator("body").inner_text(timeout=2000), re.I):
+                continue
+            caja = fr.locator("input[type=text]:visible, input:not([type]):visible").first
+            if caja.count():
+                caja.fill(texto)
+                page.wait_for_timeout(1500)
+                return
+        except Exception:
+            continue
+
+
 def leer(ctx, portal, cuit: str, desde: date, hasta: date) -> list[dict]:
     from . import robot_situacion_fiscal as rsf
     from .robot_sct_historico import _clic_texto, _marco_con
@@ -72,8 +87,10 @@ def leer(ctx, portal, cuit: str, desde: date, hasta: date) -> list[dict]:
         fr = rsf._frame_sct(page)
         rsf._controlar_cuit(page.inner_text("body") + fr.locator("body").inner_text(), cuit, "Cuentas Tributarias")
         fr = None
-        for vuelta in range(2):                      # 28/11/2026: si no aparece "Consultar Pagos", de nuevo por el menú
+        for vuelta in range(3):                      # 28/11/2026: si no aparece "Consultar Pagos", de nuevo por el menú
             try:
+                if vuelta == 2:
+                    _filtrar_menu(page, "pagos")         # 07/12/2026: quedaba en Compensaciones (7 clientes)
                 _clic_texto(page, r"^\s*PAGOS\s*$", espera_s=10)
             except arca.ErrorRobot:
                 _clic_texto(page, r"^\s*CONSULTAS\s*$")
@@ -82,7 +99,7 @@ def leer(ctx, portal, cuit: str, desde: date, hasta: date) -> list[dict]:
                 fr = _marco_con(page, r"Fecha Operaci[oó]n Desde", espera_s=45)
                 break
             except arca.ErrorRobot:
-                if vuelta:
+                if vuelta == 2:
                     raise
                 try:
                     _clic_texto(page, r"^\s*Inicio\s*$", espera_s=5)
