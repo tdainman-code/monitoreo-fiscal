@@ -132,6 +132,7 @@ SALIDA=$(cd "$PRUEBA" && timeout 3600 nice -n 19 sudo -u robot env PYTHONPATH="$
          /home/robot/venv/bin/python pruebas/test_web_radar.py 2>&1; echo "CODIGO=$?")
 SALIDA2=$(cd "$PRUEBA" && timeout 3600 nice -n 19 sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
          /home/robot/venv/bin/python robots/pruebas/test_agip_simulado.py 2>&1 && \
+         /home/robot/venv/bin/python robots/pruebas/test_observados_pantalla.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_conciliacion_compras.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_ccma.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_sct_historico.py 2>&1 && \

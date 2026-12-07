@@ -57,49 +57,97 @@ def filas_con_datos(page) -> int:
         return 0
 
 
-def _pantalla(page, base: str) -> str:
-    """Abre la pantalla de observados. Devuelve 'ok' o 'sin observados'."""
-    page.goto(base + "#/comprobantes_observados", wait_until="domcontentloaded")
-    # 07/12/2026 (Gaby, Hernán Rodríguez: ARCA muestra "tenés 9 al 11/11/2026" y el sistema decía "nunca tuvo"): la
-    # tabla aparece vacía ("no se encontraron…") ANTES de que lleguen los datos, y el robot se iba con "sin
-    # observados". Ahora manda el cartel "Comprobantes observados: tenés N": con N > 0 se esperan las filas; "sin
-    # observados" solo si el cartel dice 0 o si la tabla sigue vacía 20 s después de cargar y no hay cartel con N.
-    limite = time.time() + 60
-    vacia_desde, n = None, None
+INDICIO = re.compile(r"comprobantes?\s+(electr[oó]nicos\s+)?observados|ten[eé]s\s+[1-9]\d*\s+mensajes? importantes", re.I)
+
+
+def _ir(page, base: str, ruta: str) -> None:
+    """Cambia de pantalla DENTRO de la aplicación (solo el #), sin recargar: con apoderado, recargar puede perder el
+    representado elegido y mostrar los datos del estudio (que no tiene observados)."""
+    try:
+        page.evaluate("(r) => { location.hash = r; }", ruta)
+    except Exception:
+        page.goto(base + "#" + ruta, wait_until="domcontentloaded")
+    page.wait_for_timeout(1500)
+
+
+def _esperar_tabla(page, segundos: int = 45) -> tuple[str, int | None, str]:
+    """('ok' | 'cero' | 'vacia' | 'nada', N del cartel, texto). 'vacia': título + 'no se encontraron' 20 s seguidos."""
+    limite = time.time() + segundos
+    vacia_desde, n, t = None, None, ""
     while time.time() < limite:
         t = page.inner_text("body") if page.locator("body").count() else ""
         n = cantidad_cartel(t)
-        filas = page.locator("table tbody tr").count()
-        if n is not None and n > 0:
-            if filas_con_datos(page):
-                return "ok"
-        elif n == 0:
-            return "sin observados"
-        elif TITULO.search(t) and filas_con_datos(page):
-            return "ok"
-        elif TITULO.search(t) and SIN_DATOS.search(t) and not filas_con_datos(page):
+        if filas_con_datos(page) and (n is None or n > 0) and (n is not None or TITULO.search(t)):
+            return "ok", n, t
+        if n == 0:
+            return "cero", n, t
+        if n is None and TITULO.search(t) and SIN_DATOS.search(t):
             vacia_desde = vacia_desde or time.time()
             if time.time() - vacia_desde > 20:
-                return "sin observados"
+                return "vacia", n, t
         page.wait_for_timeout(1500)
+    return "nada", n, t
+
+
+def _por_menu(page, base: str) -> bool:
+    """Inicio -> 'Ver detalle' de los mensajes importantes -> 'Ver detalle' de 'Comprobantes electrónicos observados'."""
+    _ir(page, base, "/")
+    page.wait_for_timeout(2500)
+    t = page.inner_text("body")
+    if not INDICIO.search(t):
+        return False
+    try:
+        tit = page.get_by_text(TITULO).first
+        if not tit.count() or not tit.is_visible():
+            page.locator(f"xpath=//{_xp_texto('ver detalle')}").first.click()
+            arca.pausa(1.0, 2.0)
+            tit = page.get_by_text(TITULO).first
+        tit.wait_for(state="visible", timeout=30_000)
+        tit.locator(f"xpath=ancestor::*[.//{_xp_texto('ver detalle')}][1]").locator(f"xpath=.//{_xp_texto('ver detalle')}").first.click()
+        return True
+    except Exception:
+        return False
+
+
+def _dejar_constancia(page, cuit: str, texto: str) -> str:
+    """Cuando el robot concluye 'sin observados', guarda la pantalla y su texto (para poder revisarlo después)."""
+    carpeta = os.path.join(DATOS, cuit, "capturas")
+    os.makedirs(carpeta, exist_ok=True)
+    sello = time.strftime("%Y%m%d_%H%M%S")
+    try:
+        page.screenshot(path=os.path.join(carpeta, f"observados_sin_{sello}.png"), full_page=True)
+    except Exception:
+        pass
+    with open(os.path.join(carpeta, f"observados_sin_{sello}.txt"), "w", encoding="utf-8") as f:
+        f.write(texto or "")
+    m = re.search(r".{0,80}observad.{0,80}", texto or "", re.I | re.S)
+    return re.sub(r"\s+", " ", m[0] if m else (texto or "")[:160]).strip()
+
+
+def _pantalla(page, base: str, cuit: str = "") -> str:
+    """Abre la pantalla de observados. Devuelve 'ok' o 'sin observados: <lo que decía la pantalla>'.
+    07/12/2026 (Gaby, Hernán Rodríguez: ARCA muestra "tenés 9 al 11/11/2026" y el sistema seguía diciendo 0):
+    - se navega sin recargar (con apoderado, recargar puede perder al representado);
+    - antes de aceptar un 0 se controla que el encabezado siga siendo el del cliente;
+    - si la pantalla directa no da filas, se prueba por el menú (inicio -> mensajes importantes -> observados);
+    - "sin observados" solo si ninguna de las dos muestra nada, y queda la captura y el texto de la pantalla."""
+    _ir(page, base, "/comprobantes_observados")
+    r, n, t = _esperar_tabla(page)
+    if r == "ok":
+        return "ok"
+    if cuit:
+        _controlar_cuit(page, cuit, "Nuestra Parte (observados)")
+    if _por_menu(page, base):
+        r2, n2, t2 = _esperar_tabla(page)
+        if r2 == "ok":
+            return "ok"
+        n = n2 if n2 is not None else n
+        t = t2 or t
     if n:                                            # el cartel dice que hay y la tabla no cargó: no es "sin observados"
         raise arca.ErrorRobot(f"Nuestra Parte: ARCA informa {n} comprobantes observados pero la tabla no cargó")
-    # Camino por menús: Mensajes importantes -> Comprobantes electrónicos observados
-    page.goto(base + "#/", wait_until="domcontentloaded")
-    page.wait_for_timeout(3000)
-    t = page.inner_text("body")
-    if not re.search(r"mensajes importantes", t, re.I):
-        return "sin observados"                      # sin mensajes importantes: no hay observados
-    page.locator(f"xpath=//{_xp_texto('ver detalle')}").first.click()
-    arca.pausa(1.0, 2.0)
-    tit = page.get_by_text(TITULO).first
-    try:
-        tit.wait_for(state="visible", timeout=30_000)
-    except Exception:
-        return "sin observados"
-    tit.locator(f"xpath=ancestor::*[.//{_xp_texto('ver detalle')}][1]").locator(f"xpath=.//{_xp_texto('ver detalle')}").first.click()
-    page.get_by_text(re.compile(r"cuit del emisor", re.I)).first.wait_for(timeout=45_000)
-    return "ok"
+    if cuit:
+        _controlar_cuit(page, cuit, "Nuestra Parte (observados)")
+    return "sin observados: " + (_dejar_constancia(page, cuit, t) if cuit else "")
 
 
 def _exportar(page, ruta: str) -> bool:
@@ -259,9 +307,10 @@ def paso(cuit: str, estado: dict):
         elegir_representado(page, cuit)
         _controlar_cuit(page, cuit, "Nuestra Parte")
         base = page.url.split("#")[0]
-        if _pantalla(page, base) == "sin observados":
-            guardar(cuit, [], "pantalla")
-            estado["resultado"] = "sin observados"
+        r = _pantalla(page, base, cuit)
+        if r.startswith("sin observados"):
+            guardar(cuit, [], "pantalla", aviso=r[len("sin observados: "):][:200])
+            estado["resultado"] = r[:250]
             page.close()
             return dict(estado)
         aviso = ""
