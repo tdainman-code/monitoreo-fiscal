@@ -1134,6 +1134,7 @@ ORGANISMOS_OPCIONALES = ("ARBA", "AGIP")
 @app.route("/cliente/<cuit>/no_corresponde", methods=["POST"])
 @requiere_login
 def marcar_no_corresponde(cuit):
+    datos._FALLAS_CACHE.clear()                       # que Robots muestre la marca al instante
     """22/11/2026 (Gaby, Acuña Ana María: local de ARBA, nunca va a tener AGIP): marcar que un organismo no le
     corresponde al cliente, desde 'Para corregir'. Se puede desmarcar en Datos del cliente."""
     _controlar_csrf()
@@ -2468,6 +2469,7 @@ def excel_para_corregir():
 @app.route("/robots/no_corresponde_varios", methods=["POST"])
 @requiere_login
 def no_corresponde_varios():
+    datos._FALLAS_CACHE.clear()                       # que Robots muestre la marca al instante
     """Gaby 29/11/2026: marcar 'no corresponde' (AGIP / ARBA) de a muchos clientes desde 'Para corregir'."""
     _controlar_csrf()
     n = 0

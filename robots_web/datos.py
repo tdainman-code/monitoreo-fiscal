@@ -1318,6 +1318,32 @@ def _iva_activo_registral(base: str):
     return any(str(i.get("codigo")) == "30" and re.match(r"ACTIVO", str(i.get("estado") or ""), re.I) for i in imp)
 
 
+_REG_CACHE: dict = {}
+
+
+def _ultimo_registro_por_cuit() -> dict:
+    """07/12/2026 (Gaby: "toco y no actualiza"): cada cliente releía y desarmaba las últimas 3000 líneas del registro de
+    ejecuciones (900 clientes = millones de líneas por cada carga de Robots). Ahora se lee una vez por cambio del archivo."""
+    try:
+        st = os.stat(REGISTRO)
+    except OSError:
+        return {}
+    clave = (st.st_mtime, st.st_size)
+    if _REG_CACHE.get("clave") == clave:
+        return _REG_CACHE["datos"]
+    out: dict = {}
+    with open(REGISTRO, encoding="utf-8") as fh:
+        for l in fh.readlines()[-3000:]:
+            try:
+                e = json.loads(l)
+            except ValueError:
+                continue
+            if e.get("cuit") and e.get("robot") not in ("arba", "agip"):
+                out[e["cuit"]] = e
+    _REG_CACHE.update(clave=clave, datos=out)
+    return out
+
+
 def fallas(cuit: str) -> list[dict]:
     """Lo que falló o falta en las últimas corridas del cliente: [{parte, nombre, boton, fecha, texto, que_hacer}].
     Se recorren las corridas 'todo' de las últimas semanas: una parte que salió bien después ya no figura."""
@@ -1391,15 +1417,7 @@ def fallas(cuit: str) -> list[dict]:
     except Exception:
         pass
     try:                                               # ingreso a ARCA rechazado: queda en el registro de ejecuciones
-        with open(REGISTRO, encoding="utf-8") as fh:
-            ult = None
-            for l in fh.readlines()[-3000:]:
-                try:
-                    e = json.loads(l)
-                except ValueError:
-                    continue
-                if e.get("cuit") == cuit and e.get("robot") not in ("arba", "agip"):
-                    ult = e
+        ult = _ultimo_registro_por_cuit().get(cuit)
         if ult and ult.get("estado") in ("Clave inválida", "Requiere intervención"):
             estado["clave"] = ((ult.get("fecha") or "")[:10], f"{ult['estado']}: {ult.get('detalle') or ''}")
     except OSError:
@@ -1577,9 +1595,26 @@ def causas_fallas(fallas: list[dict]) -> list[dict]:
     return sorted(out, key=lambda g: (orden.index(g["grupo"]) if g["grupo"] in orden else 99, -g["n"], g["nombre"]))
 
 
+_FALLAS_CACHE: dict = {}
+
+
 def fallas_todos(solo: set | None = None) -> list[dict]:
     """30/11/2026 (Gaby): una falla de la página del organismo no se informa si al reintentar sale; solo si falló en dos o
-    más corridas seguidas (la diaria y el repechaje, por ejemplo)."""
+    más corridas seguidas (la diaria y el repechaje, por ejemplo).
+    07/12/2026: se guarda 2 minutos (los botones de Robots recalculaban todo en cada toque y la web no respondía)."""
+    import time as _t
+    k = tuple(sorted(solo)) if solo is not None else None
+    c = _FALLAS_CACHE.get(k)
+    if c and _t.time() - c[0] < 120:
+        return [dict(x) for x in c[1]]
+    out = _fallas_todos(solo)
+    _FALLAS_CACHE[k] = (_t.time(), out)
+    if len(_FALLAS_CACHE) > 50:
+        _FALLAS_CACHE.clear()
+    return [dict(x) for x in out]
+
+
+def _fallas_todos(solo: set | None = None) -> list[dict]:
     out = []
     for c in lista_clientes(solo):
         for f in fallas(c["cuit"]):

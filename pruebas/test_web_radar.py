@@ -552,6 +552,7 @@ _fc = cl.get(f"/cliente/{C2}").text
 ok("⚠ Libro IVA:" in _fc and "cargar la CIT de ARBA" in _fc and "sub falla" in _fc, "ficha: la falla en letra chica en el botón")
 os.makedirs(f"{D}/{C2}/capturas", exist_ok=True)
 open(f"{D}/{C2}/capturas/error_libro_iva_20261122-101010_0.png", "wb").write(b"\x89PNG\r\n\x1a\n")
+datos._FALLAS_CACHE.clear()          # la lista de Robots se guarda 2 minutos (07/12/2026)
 _rb0 = cl.get("/robots").text
 ok("Para corregir" in _rb0 and "cargar la Clave Ciudad de AGIP" in _rb0 and "ver pantalla" in _rb0, "Más -> Robots: lista para corregir con la pantalla")
 ok(cl.get(f"/cliente/{C2}/captura/error_libro_iva_20261122-101010_0.png").status_code == 200
