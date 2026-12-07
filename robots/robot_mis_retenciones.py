@@ -168,8 +168,23 @@ def _formulario(page, cuit: str, impuesto: str, desde: date, hasta: date) -> Non
             op = next((o for o in s.locator("option").all_inner_texts() if cuit in re.sub(r"\D", "", o)), cuit)
             _navegando(page, lambda: s.select_option(label=op))
     else:
-        fijo = page.evaluate("""(c) => [...document.querySelectorAll('input')].some(i => (i.value || '').replace(/\\D/g, '') === c)
-            || ((document.body && document.body.innerText) || '').replace(/[-.]/g, '').includes(c)""", cuit)
+        # 07/12/2026 (Gaby: Acuña y Gandara tienen Mis Retenciones adherido -"ya existe"- y daba "no figura"): se
+        # espera a que cargue (hasta 20 s) y se busca el CUIT también dentro de los marcos de la página, con o sin
+        # guiones / espacios.
+        js_fijo = """(c) => [...document.querySelectorAll('input')].some(i => (i.value || '').replace(/\\D/g, '') === c)
+            || ((document.body && document.body.innerText) || '').replace(/[-.\\s]/g, '').includes(c)"""
+        fijo = False
+        for _ in range(10):
+            for fr in page.frames:
+                try:
+                    if fr.evaluate(js_fijo, cuit):
+                        fijo = True
+                        break
+                except Exception:
+                    continue
+            if fijo:
+                break
+            page.wait_for_timeout(2000)
         if not fijo:
             raise arca.SinRepresentado(f"Mis Retenciones: {arca.cuit_fmt(cuit)} no figura en 'CUIT del retenido'")
     # impuesto: código en la caja chica (como un usuario: escribir y salir del campo) y el selector
