@@ -841,6 +841,13 @@ def ficha(cuit: str) -> dict:
         altas = [n for n in lista if n["importancia"] == "ALTA"]
         organismos.append({"id": org, "titulo": titulo, "nuevas": len(nuevas), "altas": len(altas), "total": len(lista),
                            "color": "rojo" if nuevas else "amarillo" if altas else "verde"})
+    cruce = (_leer(os.path.join(base, "conciliacion", "observados_cruce.json")) or {}).get("filas") or []
+    if obs and cruce:                                     # 07/12/2026: cada observado con su cruce y su historia en las DDJJ
+        idx = {(str(f.get("CUIT emisor")), int(f.get("Pto. venta") or 0), int(f.get("Número") or 0)): f for f in cruce}
+        for o in obs.get("comprobantes") or []:
+            f = idx.get((str(o.get("cuit")), int(o.get("punto_venta") or 0), int(o.get("numero") or 0)))
+            if f:
+                o.update(en_libro=f.get("En Libro IVA"), riesgo=f.get("Riesgo"), historia=f.get("Historia en las DDJJ"))
     s.update(notificaciones=notif, arba_dfe=arba, organismos=organismos, cm=cm, observados=obs, categoria=cat, meses_liva=meses_liva,
              proximos=sorted(proximos, key=lambda x: x["fecha"]), informes_lista=inf)
 

@@ -41,15 +41,49 @@ JS_TABLA = r"""() => {
 }"""
 
 
+RE_CARTEL = re.compile(r"Comprobantes observados:?\s*ten[eé]s\s*(\d+)", re.I)
+
+
+def cantidad_cartel(texto: str):
+    m = RE_CARTEL.search(texto or "")
+    return int(m.group(1)) if m else None
+
+
+def filas_con_datos(page) -> int:
+    try:
+        return page.evaluate("""() => [...document.querySelectorAll('table tbody tr')]
+            .filter(tr => /\\d{11}/.test((tr.innerText || '').replace(/[-\\s.]/g, ''))).length""")
+    except Exception:
+        return 0
+
+
 def _pantalla(page, base: str) -> str:
     """Abre la pantalla de observados. Devuelve 'ok' o 'sin observados'."""
     page.goto(base + "#/comprobantes_observados", wait_until="domcontentloaded")
-    limite = time.time() + 45
+    # 07/12/2026 (Gaby, Hernán Rodríguez: ARCA muestra "tenés 9 al 11/11/2026" y el sistema decía "nunca tuvo"): la
+    # tabla aparece vacía ("no se encontraron…") ANTES de que lleguen los datos, y el robot se iba con "sin
+    # observados". Ahora manda el cartel "Comprobantes observados: tenés N": con N > 0 se esperan las filas; "sin
+    # observados" solo si el cartel dice 0 o si la tabla sigue vacía 20 s después de cargar y no hay cartel con N.
+    limite = time.time() + 60
+    vacia_desde, n = None, None
     while time.time() < limite:
         t = page.inner_text("body") if page.locator("body").count() else ""
-        if TITULO.search(t) and (page.locator("table").count() or SIN_DATOS.search(t)):
-            return "sin observados" if SIN_DATOS.search(t) and not page.locator("table tbody tr").count() else "ok"
+        n = cantidad_cartel(t)
+        filas = page.locator("table tbody tr").count()
+        if n is not None and n > 0:
+            if filas_con_datos(page):
+                return "ok"
+        elif n == 0:
+            return "sin observados"
+        elif TITULO.search(t) and filas_con_datos(page):
+            return "ok"
+        elif TITULO.search(t) and SIN_DATOS.search(t) and not filas_con_datos(page):
+            vacia_desde = vacia_desde or time.time()
+            if time.time() - vacia_desde > 20:
+                return "sin observados"
         page.wait_for_timeout(1500)
+    if n:                                            # el cartel dice que hay y la tabla no cargó: no es "sin observados"
+        raise arca.ErrorRobot(f"Nuestra Parte: ARCA informa {n} comprobantes observados pero la tabla no cargó")
     # Camino por menús: Mensajes importantes -> Comprobantes electrónicos observados
     page.goto(base + "#/", wait_until="domcontentloaded")
     page.wait_for_timeout(3000)

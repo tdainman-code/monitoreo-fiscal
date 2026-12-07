@@ -347,6 +347,7 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
         else:
             guardar_categoria(cuit, "Responsable inscripto")
         os.makedirs(carpeta, exist_ok=True)
+        guardar_presentaciones(carpeta, page.evaluate(JS_FILAS))
         mas_viejo = min(lista) if lista else None
         for per in periodos:
             if per in estado:
@@ -378,18 +379,95 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
                 elegir_representado(page, cuit)
                 _controlar_cuit(page, cuit, "Portal IVA")
                 _ir_a_lista(page)
+        # 07/12/2026 (Gaby: en una inspección hay que poder decir si un comprobante APOC se tomó, si se rectificó y
+        # cuándo): si el cliente tiene comprobantes observados, de cada período rectificado se bajan también las
+        # presentaciones anteriores (original y rectificativas previas) a libro_iva/versiones/.
+        if tiene_observados(cuit):
+            for per in periodos:
+                for v in versiones_a_bajar(carpeta, per):
+                    try:
+                        estado[f"{per} (presentación {v})"] = _bajar_periodo(ctx, page, base, cuit, per, None, carpeta, version=v)
+                    except (arca.SesionPerdida, arca.SinRepresentado, arca.ClaveInvalida, arca.RequiereIntervencion):
+                        raise
+                    except Exception as e:
+                        estado[f"{per} (presentación {v})"] = f"ERROR {type(e).__name__}: {str(e).splitlines()[0][:150]}"
+                        for extra in [x for x in ctx.pages if x is not page]:
+                            try:
+                                extra.close()
+                            except Exception:
+                                pass
+                        page.goto(base, wait_until="domcontentloaded")
+                        elegir_representado(page, cuit)
+                        _controlar_cuit(page, cuit, "Portal IVA")
+                        _ir_a_lista(page)
         page.close()
         return dict(estado)
     return fn
 
 
-def _bajar_periodo(ctx, page, base: str, cuit: str, per: str, f: dict, carpeta: str) -> str:
-    """Baja el Libro IVA de un mes (vista previa -> XML) y vuelve a la lista. Devuelve el estado del mes."""
-    ruta_json = os.path.join(carpeta, f"{per}.json")
-    f = _lista(page).get(per) or f            # la lista se regenera al volver: marcar las filas de nuevo
+def guardar_presentaciones(carpeta: str, filas: list[dict]) -> dict:
+    """Todas las presentaciones de cada período ({per: [{secuencia, secuencia_txt, fecha}]}), sumadas a lo ya visto."""
+    ruta = os.path.join(carpeta, "_presentaciones.json")
+    try:
+        with open(ruta, encoding="utf-8") as fh:
+            todas = json.load(fh)
+    except (OSError, ValueError):
+        todas = {}
+    for f in filas or []:
+        per = f.get("periodo")
+        if not per:
+            continue
+        lst = todas.setdefault(per, [])
+        x = {"secuencia": f.get("secuencia", 0), "secuencia_txt": f.get("secuencia_txt", ""), "fecha": f.get("fecha", "")}
+        if not any((y.get("secuencia"), y.get("fecha")) == (x["secuencia"], x["fecha"]) for y in lst):
+            lst.append(x)
+            lst.sort(key=lambda y: (y.get("secuencia") or 0, y.get("fecha") or ""))
+    with open(ruta, "w", encoding="utf-8") as fh:
+        json.dump(todas, fh, ensure_ascii=False, indent=1)
+    return todas
+
+
+def tiene_observados(cuit: str) -> bool:
+    for nombre in ("observados.json", "observados_historial.json"):
+        try:
+            with open(os.path.join(DATOS, cuit, "observados", nombre), encoding="utf-8") as fh:
+                d = json.load(fh) or {}
+            if d.get("comprobantes"):
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
+
+
+def versiones_a_bajar(carpeta: str, per: str) -> list[int]:
+    """Secuencias anteriores a la última de un período que todavía no están en libro_iva/versiones/."""
+    try:
+        with open(os.path.join(carpeta, "_presentaciones.json"), encoding="utf-8") as fh:
+            lst = (json.load(fh) or {}).get(per) or []
+    except (OSError, ValueError):
+        return []
+    secs = sorted({int(x.get("secuencia") or 0) for x in lst})
+    if len(secs) < 2:
+        return []
+    return [v for v in secs[:-1] if not os.path.exists(os.path.join(carpeta, "versiones", f"{per}_s{v}.json"))]
+
+
+def _bajar_periodo(ctx, page, base: str, cuit: str, per: str, f: dict, carpeta: str, version: int | None = None) -> str:
+    """Baja el Libro IVA de un mes (vista previa -> XML) y vuelve a la lista. Devuelve el estado del mes.
+    Con version: esa presentación (secuencia) en vez de la última, a libro_iva/versiones/<per>_s<N>.json."""
+    if version is None:
+        ruta_json = os.path.join(carpeta, f"{per}.json")
+        f = _lista(page).get(per) or f        # la lista se regenera al volver: marcar las filas de nuevo
+    else:
+        os.makedirs(os.path.join(carpeta, "versiones"), exist_ok=True)
+        ruta_json = os.path.join(carpeta, "versiones", f"{per}_s{version}.json")
+        f = next((x for x in page.evaluate(JS_FILAS) if x.get("periodo") == per and int(x.get("secuencia") or 0) == version), None)
+        if not f:
+            raise arca.ErrorRobot(f"Libro IVA {per}: no aparece la presentación {version} en la lista")
+        carpeta = os.path.join(carpeta, "versiones")
     vp = _abrir_vista_previa(ctx, page, f["fila"], per)
     _controlar_cuit(vp, cuit, "Libro IVA")
-    ruta_zip = os.path.join(carpeta, f"{per}.zip")
+    ruta_zip = os.path.join(carpeta, f"{per}.zip" if version is None else f"{per}_s{version}.zip")
     with vp.expect_download(timeout=180_000) as dl:
         vp.locator("#btnDescargarVistaPrevia").click()
     tmp = ruta_zip + ".descarga"

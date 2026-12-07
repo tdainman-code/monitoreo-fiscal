@@ -203,11 +203,12 @@
 {% elif sec == 'compras' or sec == 'informes' %}
   {% if sec == 'compras' and s.observados %}
   <h2>Comprobantes observados por ARCA (APOC): {{ s.observados.comprobantes|length }}</h2>
-  <table class="tabla"><thead><tr><th>Fecha</th><th>Emisor</th><th>Comprobante</th><th class="num">IVA</th><th class="num">Total</th><th>Anulación</th></tr></thead><tbody>
+  <table class="tabla"><thead><tr><th>Fecha</th><th>Emisor</th><th>Comprobante</th><th class="num">IVA</th><th class="num">Total</th><th>Anulación</th><th>¿Se tomó? / ¿se rectificó? / cuándo</th></tr></thead><tbody>
   {% for o in s.observados.comprobantes %}<tr class="{{ '' if o.anulada_con else 'fila-roja' }}"><td>{{ o.fecha|fecha }}</td><td data-l="Emisor">{{ o.nombre }}<div class="sutil">{{ o.cuit }}</div></td>
-  <td data-l="Comprobante">{{ o.tipo_txt }} {{ '%04d'|format(o.punto_venta) }}-{{ '%08d'|format(o.numero) }}</td><td class="num" data-l="IVA">{{ o.iva|pesos }}</td><td class="num" data-l="Total">{{ o.total|pesos }}</td><td data-l="Anulación">{{ o.anulada_con }}</td></tr>{% endfor %}
+  <td data-l="Comprobante">{{ o.tipo_txt }} {{ '%04d'|format(o.punto_venta) }}-{{ '%08d'|format(o.numero) }}</td><td class="num" data-l="IVA">{{ o.iva|pesos }}</td><td class="num" data-l="Total">{{ o.total|pesos }}</td><td data-l="Anulación">{{ o.anulada_con }}</td>
+  <td data-l="Libro IVA">{% if o.riesgo %}<b class="{{ 'txt-rojo' if o.riesgo.startswith('ALTO') }}">{{ o.riesgo }}</b><div>{{ o.en_libro }}</div><div class="sutil">{{ o.historia }}</div>{% else %}<span class="sutil">falta cruzar con el Libro IVA (se hace al bajar el Libro IVA)</span>{% endif %}</td></tr>{% endfor %}
   </tbody></table>
-  <p class="sutil">El cruce con el Libro IVA (si quedaron computados) está en el Excel de conciliación.</p>
+  <p class="sutil">Cada observado se cruza con el Libro IVA de la DDJJ vigente y, si el período se rectificó, con las presentaciones anteriores (original y rectificativas) para saber si se tomó, si se sacó y cuándo. Todo también en el Excel de conciliación.</p>
   {% endif %}
   {% if sec == 'compras' %}{% set sal = s.apoc_salieron %}
   {% if sal and sal.lista %}

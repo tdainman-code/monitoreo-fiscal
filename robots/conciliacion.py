@@ -213,6 +213,64 @@ def conciliar_ventas(cuit: str) -> dict:
             "solo_libro_iva": solo_liva, "resumen": resumen, "alertas": alertas}
 
 
+def _fecha_ar(f: str) -> str:
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", str(f or ""))
+    return f"{m.group(3)}/{m.group(2)}/{m.group(1)}" if m else str(f or "")
+
+
+def historia_presentaciones(cuit: str, liva: dict):
+    """07/12/2026 (Gaby: en una inspección hay que poder decir si cada comprobante observado se tomó, si se rectificó y
+    cuándo). Usa libro_iva/_presentaciones.json (todas las presentaciones de cada período) y libro_iva/versiones/
+    (Libros IVA de las presentaciones anteriores, que el robot baja si el cliente tiene observados).
+    Devuelve una función (clave, período del comprobante, período donde está computado hoy) -> texto."""
+    carpeta = os.path.join(DATOS, cuit, "libro_iva")
+    pres = _leer_json(os.path.join(carpeta, "_presentaciones.json")) if os.path.exists(
+        os.path.join(carpeta, "_presentaciones.json")) else {}
+    vig = {}
+    for r in glob.glob(os.path.join(carpeta, "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")):
+        d = _leer_json(r)
+        vig[os.path.basename(r)[:7]] = (d.get("secuencia_portal"), d.get("fecha_presentacion"))
+    versiones: dict = {}                                  # per -> {sec: set(claves)}
+    for r in glob.glob(os.path.join(carpeta, "versiones", "*_s*.json")):
+        m = re.match(r"(\d{4}-\d{2})_s(\d+)\.json$", os.path.basename(r))
+        if not m:
+            continue
+        d = _leer_json(r)
+        versiones.setdefault(m.group(1), {})[int(m.group(2))] = {
+            _clave(c["cuit"], c["tipo"], c["punto_venta"], c["numero"]) for c in d.get("comprobantes_compras") or []}
+
+    def nombre(per, sec):
+        fecha = next((x.get("fecha") for x in pres.get(per) or [] if int(x.get("secuencia") or 0) == int(sec or 0)), "")
+        t = "original" if not sec else f"rectificativa {sec}"
+        return f"{per} {t}" + (f" del {_fecha_ar(fecha)}" if fecha else "")
+
+    def texto(k: str, per_cbte: str, donde: str | None) -> str:
+        partes = []
+        pers = sorted(set(versiones) | ({donde} if donde else set()))
+        for per in pers:
+            if per_cbte and per < per_cbte:
+                continue
+            sec_vig = (vig.get(per) or (None, None))[0]
+            antes = versiones.get(per) or {}
+            en_antes = [s_ for s_, ks in sorted(antes.items()) if k in ks]
+            en_vig = donde == per
+            if en_antes and not en_vig:
+                partes.append(f"computado en {nombre(per, en_antes[0])} y SACADO en {nombre(per, sec_vig)}")
+            elif en_vig and en_antes:
+                partes.append(f"computado desde {nombre(per, en_antes[0])} y sigue en la vigente ({nombre(per, sec_vig)})")
+            elif en_vig:
+                n_pres = len(pres.get(per) or [])
+                falta = n_pres > 1 and len(antes) < n_pres - 1
+                partes.append(f"computado en la vigente ({nombre(per, sec_vig)})" +
+                              (f"; el período tiene {n_pres} presentaciones: faltan bajar las anteriores" if falta else ""))
+        if partes:
+            return " · ".join(partes)
+        rect = [per for per in pres if (not per_cbte or per >= per_cbte) and len(pres[per]) > 1 and per not in versiones]
+        return ("nunca computado en lo bajado" + (f" (períodos rectificados sin bajar las presentaciones anteriores: "
+                                                   f"{', '.join(sorted(rect)[:6])})" if rect else ""))
+    return texto
+
+
 def conciliar(cuit: str) -> dict:
     liva = {}
     for r in sorted(glob.glob(os.path.join(DATOS, cuit, "libro_iva", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json"))):
@@ -345,6 +403,7 @@ def conciliar(cuit: str) -> dict:
     # Observados por ARCA cruzados con el Libro IVA
     desde = min(liva)
     obs_filas = []
+    hist = historia_presentaciones(cuit, liva)
     for o in observados:
         k = _clave(o["cuit"], o["tipo"], o["punto_venta"], o["numero"])
         donde = tomado.get(k) or tomado_sin_tipo.get(k[:1] + k[2:])
@@ -371,7 +430,8 @@ def conciliar(cuit: str) -> dict:
         obs_filas.append({"Fecha": o.get("fecha"), "Comprobante": o.get("tipo_txt"), "Pto. venta": o["punto_venta"],
                           "Número": o["numero"], "CUIT emisor": o["cuit"], "Emisor": o["nombre"],
                           "IVA": o["iva"] * (-1 if o["nc"] else 1), "Total": o["total"] * (-1 if o["nc"] else 1),
-                          "Anulación": anul, "En Libro IVA": comp, "Riesgo": riesgo})
+                          "Anulación": anul, "En Libro IVA": comp, "Riesgo": riesgo,
+                          "Historia en las DDJJ": hist(k, per_cbte, donde)})
     apoc_alertas = [f for f in no_tomadas + otro_mes if f["APOC"].startswith("SÍ")] + \
                    [f for f in obs_filas if f["Riesgo"].startswith("ALTO")]
     return {"no_tomadas": no_tomadas, "otro_mes": otro_mes, "solo_libro_iva": solo_liva, "resumen": resumen,
@@ -596,6 +656,13 @@ def generar(cuit: str, nombre: str, ruta: str) -> dict | None:
     r = conciliar(cuit)
     if r.get("sin_libro_iva"):
         return None
+    try:                                                  # 07/12/2026: el cruce de observados también en la web
+        os.makedirs(os.path.join(DATOS, cuit, "conciliacion"), exist_ok=True)
+        with open(os.path.join(DATOS, cuit, "conciliacion", "observados_cruce.json"), "w", encoding="utf-8") as fh:
+            json.dump({"fecha": date.today().isoformat(), "filas": r.get("observados") or []}, fh, ensure_ascii=False,
+                      indent=1, default=str)
+    except OSError:
+        pass
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -658,7 +725,7 @@ def generar(cuit: str, nombre: str, ruta: str) -> dict | None:
          "Comprobantes electrónicos observados (Nuestra Parte): proveedores sin capacidad técnico-económica según ARCA. "
          f"No deben computarse como crédito ni deducción. {r['apoc']}.", r["observados"],
          ["Fecha", "Comprobante", "Pto. venta", "Número", "CUIT emisor", "Emisor", "IVA", "Total", "Anulación",
-          "En Libro IVA", "Riesgo"],
+          "En Libro IVA", "Riesgo", "Historia en las DDJJ"],
          lambda f: ROJO_FUERTE if f["Riesgo"].startswith("ALTO") else AMARILLO if f["Riesgo"].startswith(("Revisar", "Neutro")) else None)
     os.makedirs(os.path.join(DATOS, cuit, "conciliacion"), exist_ok=True)
     with open(os.path.join(DATOS, cuit, "conciliacion", "compras_bc_fuera_libro.json"), "w", encoding="utf-8") as f:

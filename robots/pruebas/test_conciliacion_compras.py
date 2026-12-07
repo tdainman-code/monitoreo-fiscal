@@ -124,5 +124,31 @@ chk("importaciones (régimen común o simplificado) aparte, no como 'Tique Factu
     _t == 1100.0 and list(_d) == [conciliacion.IMPORTACION])
 chk("despacho por número también es importación",
     conciliacion.es_importacion({"tipo": 1, "cuit": "30700000001", "nombre": "X", "numero_txt": "26001IC04212899D"}))
+# 07/12/2026 (Gaby, APOC en inspecciones): ¿se tomó, se rectificó y cuándo?
+C9 = "20999999995"
+lv = os.path.join(TMP, C9, "libro_iva")
+os.makedirs(os.path.join(lv, "versiones"), exist_ok=True)
+cbte = {"cuit": "30719014867", "tipo": 1, "punto_venta": 1, "numero": 57}
+otro = {"cuit": "30700000009", "tipo": 1, "punto_venta": 1, "numero": 1}
+json.dump({"2026-04": [{"secuencia": 0, "fecha": "2026-05-15"}, {"secuencia": 1, "fecha": "2026-09-02"}],
+           "2026-05": [{"secuencia": 0, "fecha": "2026-06-15"}]}, open(os.path.join(lv, "_presentaciones.json"), "w"))
+json.dump({"comprobantes_compras": [otro], "secuencia_portal": 1, "fecha_presentacion": "2026-09-02"},
+          open(os.path.join(lv, "2026-04.json"), "w"))
+json.dump({"comprobantes_compras": [cbte, otro]}, open(os.path.join(lv, "versiones", "2026-04_s0.json"), "w"))
+json.dump({"comprobantes_compras": [], "secuencia_portal": 0, "fecha_presentacion": "2026-06-15"},
+          open(os.path.join(lv, "2026-05.json"), "w"))
+h = conciliacion.historia_presentaciones(C9, {})
+k = conciliacion._clave(cbte["cuit"], cbte["tipo"], cbte["punto_venta"], cbte["numero"])
+t = h(k, "2026-04", None)
+chk(f"APOC computado en la original y sacado en la rectificativa ({t})",
+    "computado en 2026-04 original del 15/05/2026" in t and "SACADO en 2026-04 rectificativa 1 del 02/09/2026" in t)
+k2 = conciliacion._clave(otro["cuit"], otro["tipo"], otro["punto_venta"], otro["numero"])
+t2 = h(k2, "2026-04", "2026-04")
+chk(f"sigue computado desde la original ({t2})", "sigue en la vigente" in t2)
+from robots import robot_observados as _ro  # noqa: E402
+chk("cartel de Nuestra Parte: 'tenés 9 al 11/11/2026'", _ro.cantidad_cartel("Comprobantes observados: tenés 9 al 11/11/2026.") == 9)
+from robots import robot_libro_iva as _rl  # noqa: E402
+chk("versiones a bajar: la original de un período rectificado", _rl.versiones_a_bajar(lv, "2026-04") == [] and
+    (os.remove(os.path.join(lv, "versiones", "2026-04_s0.json")) or _rl.versiones_a_bajar(lv, "2026-04") == [0]))
 print("OK" if ok else "FALLÓ")
 sys.exit(0 if ok else 1)
