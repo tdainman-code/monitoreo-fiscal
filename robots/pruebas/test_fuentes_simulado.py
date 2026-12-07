@@ -120,6 +120,7 @@ def arba(route, url):
                     "<select id=selectLoguin><option value=op_Cuit>C.U.I.T.</option><option value=op_Host>Host</option></select>"
                     "<input type=text id=CUIT name=CUIT><input type=password id=clave_Cuit name=clave>"
                     "<input type=text id=USER name=USER style='display:none'>"
+                    "<button type=button onclick=\"location.href='https://auth.afip.gob.ar/contribuyente_/login.xhtml?service=app.arba.gov.ar'\">Ingresar con Clave Fiscal ARCA</button>"
                     "<button type=button>Olvidé mi clave</button><button type=submit>Ingresar</button></form></body></html>")
     if "Gestionar" in url:
         return html(f"<html><body><div>20331162788</div><a>Otros trámites</a></body></html>")

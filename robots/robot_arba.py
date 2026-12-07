@@ -24,7 +24,11 @@ from . import arca
 from .lector_situacion import importe
 
 DATOS = os.environ.get("ROBOTS_DATOS", "/var/lib/robots/datos")
-URL_LOGIN = "https://sso.arba.gov.ar/Login/login?service=https%3A%2F%2Fapp.arba.gov.ar%3A443%2FGestionar%2Fdist%2Fgestionar"
+# 07/12/2026 (Gaby, Belvedere): entrando con service=app.arba.gov.ar ARBA manda a algunos CUIT a la página de ARCA
+# ("Ingresar con Clave Fiscal"). Como lo hace una persona: login con service = Panel de Autogestión de www.arba.gov.ar y
+# después "Ingresá" (app.arba.gov.ar/Gestionar/dist/gestionar), que ya entra con la sesión de ARBA.
+URL_LOGIN = "https://sso.arba.gov.ar/Login/login?service=https%3A//www.arba.gov.ar/Gestionar/PanelAutogestion.asp"
+URL_LOGIN_VIEJO = "https://sso.arba.gov.ar/Login/login?service=https%3A%2F%2Fapp.arba.gov.ar%3A443%2FGestionar%2Fdist%2Fgestionar"
 URL_GESTIONAR = "https://app.arba.gov.ar/Gestionar/dist/gestionar"
 URL_BUSCAR = "https://app.arba.gov.ar/IBPresentaciones/preBuscarDDJJCerradas.do"
 
@@ -53,11 +57,28 @@ def login(ctx, cuit: str, cit: str):
     arca._tipear(usuario, cuit)
     arca._tipear(clave, cit)
     arca.pausa(0.5, 1.2)
-    boton = page.locator("button[type=submit]:visible, input[type=submit]:visible").filter(
-        has_text=re.compile(r"ingres|iniciar|entrar|acceder", re.I))
-    (boton.first if boton.count() else page.locator("button[type=submit], input[type=submit]").first).click()
+    # 07/12/2026 (Gaby: "si te mandó a ARCA es porque tocaste otro botón"): solo el botón "Ingresar" del formulario de la
+    # CIT, nunca uno de "Clave Fiscal" / ARCA / AFIP ni "¿Olvidaste…?" (ARBA también ofrece entrar con Clave Fiscal).
+    malo = re.compile(r"clave fiscal|arca|afip|olvid|registr|solicit", re.I)
+    boton = None
+    for cand in (page.locator("button:visible, input[type=submit]:visible, a:visible").filter(
+                     has_text=re.compile(r"^\s*Ingresar\s*$", re.I)),
+                 page.locator("button[type=submit]:visible, input[type=submit]:visible")):
+        for i in range(cand.count()):
+            b = cand.nth(i)
+            txt = (b.inner_text(timeout=2000) if b.evaluate("e => e.tagName") != "INPUT" else b.get_attribute("value")) or ""
+            if not malo.search(txt):
+                boton = b
+                break
+        if boton is not None:
+            break
+    if boton is None:
+        _guardar_pantalla(page, cuit)
+        raise arca.ErrorRobot("ARBA: no se encontró el botón 'Ingresar' del formulario de la CIT")
+    boton.click()
     try:
-        page.wait_for_url(re.compile(r"app\.arba\.gov\.ar|Gestionar", re.I), timeout=45_000)
+        page.wait_for_url(lambda u: bool(re.match(r"https?://(www\.|app\.)?arba\.gov\.ar/", u, re.I)) or
+                          bool(re.match(r"https?://[^/]*(afip|arca)\.gob\.ar/", u, re.I)), timeout=45_000)
     except Exception:
         texto = page.inner_text("body")
         if re.search(r"(clave|contrase[nñ]a|usuario|CIT).{0,40}(incorrect|inv[aá]lid|err[oó]ne)", texto, re.I):
@@ -65,6 +86,19 @@ def login(ctx, cuit: str, cit: str):
         if re.search(r"bloquead", texto, re.I):
             raise arca.RequiereIntervencion("ARBA informa usuario bloqueado")
         raise arca.ErrorRobot("ARBA: no se pudo confirmar el ingreso (revisar captura)")
+    if re.match(r"https?://(www\.)?arba\.gov\.ar/", page.url, re.I):     # Panel de Autogestión -> "Ingresá"
+        try:
+            ing = page.get_by_text(re.compile(r"^\s*Ingres[aá]\s*$", re.I)).locator("visible=true")
+            if ing.count():
+                ing.first.click(timeout=10_000)
+                page.wait_for_url(re.compile(r"app\.arba\.gov\.ar/Gestionar", re.I), timeout=30_000)
+            else:
+                page.goto(URL_GESTIONAR, wait_until="domcontentloaded")
+        except Exception:
+            try:
+                page.goto(URL_GESTIONAR, wait_until="domcontentloaded")
+            except Exception:
+                pass
     try:
         page.wait_for_load_state("networkidle", timeout=20_000)
     except Exception:
