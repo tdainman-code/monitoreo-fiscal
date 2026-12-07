@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from flask import abort, flash, redirect, render_template, request, session, url_for
+from flask import Response, abort, flash, redirect, render_template, request, session, url_for
 
 from . import facturador as fz
 
@@ -40,7 +40,25 @@ def registrar(app, A):
             A._controlar_csrf()
             acc, f = request.form.get("accion"), request.form
             try:
-                if acc == "config":
+                if acc in ("config", "cert_csr", "cert_subir", "cert_probar") and not puede_admin():
+                    abort(403)          # 07/12/2026: configuración, emisión automática y certificado: admin/supervisor
+                if acc == "cert_csr":
+                    A.pedidos.encolar_facturador_cert(cuit, "csr", session["usuario"],
+                                                      razon_social=fz.config(cuit)["razon_social"] or info.get("razon_social", ""))
+                    flash("Pedido enviado: en un minuto aparece el .csr para bajar", "ok")
+                elif acc == "cert_subir" and request.files.get("crt"):
+                    crt = request.files["crt"].read(20001).decode("ascii", "replace")
+                    if "BEGIN CERTIFICATE" not in crt or len(crt) > 20000:
+                        flash("Ese archivo no es un certificado .crt de ARCA", "error")
+                    else:
+                        A.pedidos.encolar_facturador_cert(cuit, "certificado", session["usuario"], crt=crt,
+                                                          ambiente=fz.config(cuit)["ambiente"])
+                        flash("Certificado enviado al robot: en un minuto se ve si quedó guardado", "ok")
+                elif acc == "cert_probar":
+                    c = fz.config(cuit)
+                    A.pedidos.encolar_facturador_cert(cuit, "probar", session["usuario"], ambiente=c["ambiente"], pv=c["pv"])
+                    flash("Prueba de conexión pedida", "ok")
+                elif acc == "config":
                     c = fz.config(cuit)
                     c["pv"] = int(fz._num(f.get("pv")))
                     c["ambiente"] = "homologacion" if f.get("ambiente") == "homologacion" else "produccion"
@@ -75,16 +93,28 @@ def registrar(app, A):
                     lo = fz.armar_mes(cuit, hoy.year, hoy.month, session["usuario"])
                     return redirect(url_for("facturador_lote", lid=lo["id"]))
                 A.usuarios.registrar(session["usuario"], f"facturador: {acc}", cuit, A._ip())
-            except fz.ErrorFacturador as e:
+            except (fz.ErrorFacturador, A.pedidos.ErrorPedido) as e:
                 flash(str(e), "error")
             return redirect(url_for("facturador_cliente", cuit=cuit))
         c = fz.config(cuit)
         if not c["razon_social"]:
             c["razon_social"] = info.get("razon_social", "")
         editar = next((x for x in c["fichas"] if x["id"] == request.args.get("editar")), None)
-        return render_template("facturador_cliente.html", c=c, info=info, lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
+        cert = fz.estado_certificado(cuit)
+        return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
                                condiciones=fz.CONDICIONES, cond_receptor=fz.COND_RECEPTOR, ivas=fz.IVAS,
                                estados=fz.ESTADOS_FICHA, editar=editar)
+
+    @app.route("/facturador/<cuit>/csr")
+    @A.requiere_login
+    def facturador_csr(cuit):
+        if not A.datos.CUIT_RE.match(cuit) or not puede_admin() or not A._puede(cuit):
+            abort(403)
+        pem = fz.estado_certificado(cuit).get("csr")
+        if not pem:
+            abort(404)
+        return Response(pem, mimetype="application/pkcs10",
+                        headers={"Content-Disposition": f"attachment; filename=facturador_{cuit}.csr"})
 
     @app.route("/facturador/lote/<lid>", methods=["GET", "POST"])
     @A.requiere_login

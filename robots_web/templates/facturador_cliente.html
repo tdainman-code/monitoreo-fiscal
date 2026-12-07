@@ -14,6 +14,25 @@
 <td><input name="desc_{{ k }}" value="{{ a.desc }}" size="80"></td></tr>{% endfor %}</table>{% endif %}
 <button>Guardar</button></form>
 
+{% if es_admin %}<h2>Certificado de ARCA (una vez por contribuyente)</h2>
+<div class="caja">
+{% set e = cert.estado or {} %}
+<p>Llave en la bóveda: <b>{{ 'sí' if e.llave else 'no' }}</b> · Certificado de {{ c.ambiente }}: <b>{{ 'sí' if e.get(c.ambiente) else 'no' }}</b>
+{% if cert.ultimo %}<br><small class="sutil">Último resultado ({{ (cert.fecha or '')[:16].replace('T', ' ') }}): {{ cert.ultimo }}</small>{% endif %}</p>
+<ol>
+<li>{% if not e.llave %}<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="cert_csr"><button class="gris">Generar el pedido de certificado (.csr)</button></form>
+{% else %}Pedido de certificado generado{% endif %}
+{% if cert.csr %} · <a href="{{ url_for('facturador_csr', cuit=c.cuit) }}">bajar el .csr</a>{% endif %}
+<small class="sutil">La llave privada la genera el robot y queda cifrada en la bóveda: nadie la ve.</small></li>
+<li>Con la clave fiscal del contribuyente, en ARCA: <i>Administración de Certificados Digitales</i> → agregar alias → subir el .csr → bajar el .crt.
+Después <i>Administrador de Relaciones</i> → nueva relación → «Facturación electrónica» (wsfe) → al alias.
+Y en <i>Administración de puntos de venta</i>, uno nuevo «Factura electrónica – Web Services» (ese número va arriba, en Punto de venta WS).</li>
+<li><form method="post" enctype="multipart/form-data" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="cert_subir">
+Subir el .crt de ARCA: <input type="file" name="crt" accept=".crt,.pem,.cer"> <button class="gris">Subir</button></form></li>
+<li><form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="cert_probar"><button class="gris">Probar la conexión con ARCA</button></form>
+<small class="sutil">Muestra el último número de factura B del punto de venta: tiene que coincidir con el de ARCA.</small></li>
+</ol></div>{% endif %}
+
 <h2>Fichas</h2>
 <form method="post" enctype="multipart/form-data" style="margin:6px 0"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="importar">
 Importar agenda (Excel, hoja «Agenda»): <input type="file" name="archivo" accept=".xlsx"> <button class="gris">Importar</button></form>

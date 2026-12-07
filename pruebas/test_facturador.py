@@ -171,6 +171,29 @@ try:
     chk(False, "rechaza certificado de otra llave")
 except ValueError:
     chk(True, "rechaza certificado de otra llave")
+# ---------- el mismo trámite desde la web (07/12/2026): pedido 'facturador_cert' → robot → publico/cert_<cuit>.json
+from robots_web import pedidos as wp  # noqa: E402
+OTRA = "27900011127"
+wp.encolar_facturador_cert(OTRA, "csr", "gaby", razon_social="OTRA DE PRUEBA")
+pc = [json.load(open(x)) for x in glob.glob(f"{R}/bandeja/pedidos/*.json")]
+pc = [x for x in pc if x["robot"] == "facturador_cert"]
+chk(len(pc) == 1 and rp._valido(pc[0]), "el robot acepta el pedido de certificado de la web")
+chk(fe.tramite(pc[0]).startswith("OK"), "csr generado desde la web")
+est = fz.estado_certificado(OTRA)
+chk(est["estado"]["llave"] and not est["estado"]["produccion"] and "BEGIN CERTIFICATE REQUEST" in est["csr"]
+    and "PRIVATE" not in json.dumps(est), "la web ve el .csr y el estado, nunca la llave")
+_, ll2, _ = boveda.obtener_clave(OTRA, "ARCA", "prueba", fe.DET_LLAVE)
+k2 = serialization.load_pem_private_key(ll2.encode(), None)
+n2 = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "x"), x509.NameAttribute(NameOID.SERIAL_NUMBER, f"CUIT {OTRA}")])
+c2 = (x509.CertificateBuilder().subject_name(n2).issuer_name(n2).public_key(k2.public_key()).serial_number(3)
+      .not_valid_before(dt.datetime(2026, 1, 1)).not_valid_after(dt.datetime(2028, 1, 1)).sign(k2, hashes.SHA256()))
+pcrt = {**pc[0], "id": "ab" * 16, "accion": "certificado", "crt": c2.public_bytes(serialization.Encoding.PEM).decode()}
+_r = fe.tramite(pcrt)
+chk(rp._valido(pcrt) and _r.startswith("OK") and fz.estado_certificado(OTRA)["estado"]["produccion"],
+    "certificado subido desde la web y guardado en la bóveda")
+chk(not rp._valido({**pcrt, "crt": "cualquier cosa"}), "el robot rechaza un .crt que no es certificado")
+chk(fe.tramite({**pc[0], "accion": "csr"}).startswith("error"), "no pisa una llave que ya existe")
+
 carp = os.path.join(R, "fact", "arca", PSI)
 with fe.cliente(PSI, "produccion", "prueba") as cli:
     chk(os.path.exists(os.path.join(carp, "clave.key")) and oct(os.stat(os.path.join(carp, "clave.key")).st_mode)[-3:] == "600",

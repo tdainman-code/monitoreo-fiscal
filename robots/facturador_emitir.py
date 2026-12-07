@@ -203,6 +203,47 @@ def procesar(p: dict, hoy: dt.date | None = None, fabrica=None) -> str:
     return f"OK {ok} emitidas" + (f", {err} con error" if err else "")
 
 
+# ---------------------------------------------------------------- certificado desde la web (07/12/2026)
+def _estado_cert(cuit: str) -> dict:
+    est = {}
+    for clave, det in (("llave", DET_LLAVE), ("produccion", _det_cert("produccion")), ("homologacion", _det_cert("homologacion"))):
+        try:
+            boveda.obtener_clave(cuit, "ARCA", "facturador: estado", det)
+            est[clave] = True
+        except boveda.ErrorAlmacen:
+            est[clave] = False
+    return est
+
+
+def tramite(p: dict) -> str:
+    """Pedido 'facturador_cert' de la web: csr | certificado | probar | estado. La llave nunca sale de la bóveda;
+    a la web solo vuelven el .csr (público), el estado y el resultado, en publico/facturador/cert_<cuit>.json."""
+    cuit, acc = p["cuit"], p["accion"]
+    ruta = os.path.join(PUBLICO, "facturador", f"cert_{cuit}.json")
+    pub = _leer(ruta, {})
+    try:
+        if acc == "csr":
+            r = generar_csr(cuit, p.get("razon_social") or cuit)
+            pub["csr"] = open(r, encoding="ascii").read()
+            msg = "OK pedido de certificado (.csr) generado: bajalo y subilo en ARCA"
+        elif acc == "certificado":
+            r = guardar_certificado(cuit, p["crt"].encode(), p.get("ambiente") or "produccion")
+            msg = f"OK certificado guardado en la bóveda: {r['sujeto']}, vence {r['vence']}"
+        elif acc == "probar":
+            with cliente(cuit, p.get("ambiente") or "produccion", "facturador: prueba desde la web") as cli:
+                partes = [f"ARCA {cli.dummy()}", f"dólar {cli.cotizacion('DOL')}"]
+                if int(p.get("pv") or 0):
+                    partes.append(f"último B del punto de venta {p['pv']}: {cli.ultimo(int(p['pv']), 6)}")
+            msg = "OK conexión: " + "; ".join(str(x) for x in partes)
+        else:
+            msg = "OK estado"
+    except (boveda.ErrorAlmacen, arca_fe.ErrorArca, ValueError, OSError) as e:
+        msg = f"error: {type(e).__name__}: {e}"
+    pub.update({"estado": _estado_cert(cuit), "ultimo": msg[:400], "fecha": dt.datetime.now().isoformat(timespec="seconds")})
+    _guardar(ruta, pub)
+    return msg
+
+
 # ---------------------------------------------------------------- consola
 def _main():
     a = sys.argv[1:]

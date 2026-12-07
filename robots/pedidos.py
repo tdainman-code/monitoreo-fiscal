@@ -61,6 +61,7 @@ ROBOTS_PERMITIDOS["vep_iva90"] = "VEP del IVA a 90 días (automático, 10 días 
 # 07/12/2026 (Gaby): facturador del estudio. No entran al portal de ARCA (la emisión es por web service), no esperan el candado
 ROBOTS_PERMITIDOS["facturador_aviso"] = "Facturador: aviso de facturas para confirmar"
 ROBOTS_PERMITIDOS["facturador_emitir"] = "Facturador: emisión por web service (WSFE)"
+ROBOTS_PERMITIDOS["facturador_cert"] = "Facturador: certificado de ARCA (pedido .csr, guardar .crt, probar)"
 MAX_ESTADO = 50
 ROBOTS_PERMITIDOS["mis_comprobantes"] = "Mis Comprobantes (emitidos y recibidos, 12 meses)"
 ROBOTS_PERMITIDOS["sifere"] = "Ingresos Brutos Convenio Multilateral (SIFERE)"
@@ -204,6 +205,13 @@ def _valido(p: dict) -> bool:
         ok = (isinstance(p.get("para"), list) and isinstance(p.get("cc"), list) and len(p["para"]) <= 10
               and all(isinstance(x, str) and "@" in x for x in p["para"] + p["cc"])
               and isinstance(p.get("asunto"), str) and isinstance(p.get("cuerpo"), str) and len(p["cuerpo"]) <= 20000)
+    if ok and p["robot"] == "facturador_cert":
+        ok = (p.get("accion") in ("csr", "certificado", "probar", "estado")
+              and p.get("ambiente", "produccion") in ("produccion", "homologacion")
+              and isinstance(p.get("razon_social", ""), str) and len(p.get("razon_social", "")) <= 120
+              and str(p.get("pv", 0)).isdigit()
+              and (p["accion"] != "certificado" or (isinstance(p.get("crt"), str) and len(p["crt"]) <= 20000
+                                                    and "BEGIN CERTIFICATE" in p["crt"])))
     if ok and p["robot"] == "facturador_emitir":
         its = p.get("items")
         ok = (re.fullmatch(r"[\w-]{6,80}", str(p.get("lote", ""))) is not None and isinstance(its, list) and 0 < len(its) <= 500
@@ -326,6 +334,15 @@ def _procesar_avisos(lista) -> list:
                 r = (avisos.mail_cliente(p) if p["robot"] == "mail_cliente" else avisos.aviso_vencimientos_anuales(p)
                      if p["robot"] == "aviso_venc_anuales" else avisos.reset_clave(p) if p["robot"] == "reset_clave"
                      else avisos.escalar_borradores(p))
+                _anotar(p, "terminado" if r.startswith("OK") else "con problemas", r)
+            except Exception as e:
+                _anotar(p, "error", f"{type(e).__name__}: {e}")
+            continue
+        if p["robot"] == "facturador_cert":                              # 07/12/2026
+            os.remove(ruta)
+            try:
+                from . import facturador_emitir
+                r = facturador_emitir.tramite(p)
                 _anotar(p, "terminado" if r.startswith("OK") else "con problemas", r)
             except Exception as e:
                 _anotar(p, "error", f"{type(e).__name__}: {e}")

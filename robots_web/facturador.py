@@ -124,6 +124,11 @@ def config(cuit: str) -> dict:
     return c
 
 
+def estado_certificado(cuit: str) -> dict:
+    """Lo que publica el robot del certificado (07/12/2026): estado en la bóveda, último resultado y el .csr."""
+    return _leer(os.path.join(PUBLICO, "facturador", f"cert_{cuit}.json"), {})
+
+
 def guardar_config(c: dict) -> None:
     _guardar(_ruta(f"{c['cuit']}.json"), c)
 
