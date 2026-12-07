@@ -313,3 +313,27 @@ def encolar_vep_deuda(cuit: str, conceptos: list[dict], medio: str, enviar: bool
         json.dump(p, f, default=str)
     os.replace(tmp, ruta)
     return p["id"]
+
+
+# ---------------------------------------------------------------- facturador (07/12/2026)
+def encolar_facturador_aviso(cuit: str, para: list[str], cc: list[str], asunto: str, cuerpo: str) -> str:
+    """Aviso de facturación lista para confirmar: lo manda el robot por mail (la web no manda mails)."""
+    if not listo():
+        raise ErrorPedido("Los pedidos todavía no están habilitados en el servidor")
+    return _escribir({"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": "sistema",
+                      "cuit": cuit, "robot": "facturador_aviso", "para": [x[:120] for x in para[:10]],
+                      "cc": [x[:120] for x in cc[:10]], "asunto": asunto[:200], "cuerpo": cuerpo[:20000]})
+
+
+CAMPOS_ITEM = ("id", "emisor", "emisor_cond", "pv", "ambiente", "letra", "receptor", "doc_nro", "cond_iva", "concepto",
+               "desc", "importe", "moneda", "iva", "fecha_serv")
+
+
+def encolar_facturador_emitir(lote: dict, items: list[dict], por: str) -> str:
+    """Pedido de emisión: el robot pide el CAE de cada renglón con el certificado del emisor (bóveda)."""
+    if not listo():
+        raise ErrorPedido("Los pedidos todavía no están habilitados en el servidor")
+    return _escribir({"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": por[:60],
+                      "cuit": lote["cuit"], "robot": "facturador_emitir", "lote": lote["id"],
+                      "serv_hasta": lote.get("serv_hasta") or "",
+                      "items": [{k: it[k] for k in CAMPOS_ITEM} for it in items[:500]]})

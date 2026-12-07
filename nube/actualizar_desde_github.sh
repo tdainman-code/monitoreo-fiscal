@@ -86,6 +86,15 @@ instalar_desde() {   # $1 = carpeta con robots/ y robots_web/
       || /opt/robots-web/venv/bin/pip install -q --no-cache-dir openpyxl \
       || echo "$(date) ERROR: no se pudo instalar openpyxl en la web" >> "$LOG"
   rm -f /etc/cron.d/monitoreo-revisiones      # 25/11/2026: el reporte por mail de revisiones no va (Tomás)
+  # 07/12/2026 (Gaby): facturador del estudio. El ciclo (armar lotes, avisos, emisión de los vencidos) corre cada 30
+  # minutos como usuario web; lo que emite lo hace el robot (bandeja). Se instala solo: nadie toca el servidor a mano.
+  if [ -f /opt/robots-web/robots_web/facturador.py ]; then
+    cat > /etc/cron.d/monitoreo-facturador <<'CRON'
+# Facturador del estudio (lo instala actualizar_desde_github.sh)
+*/30 * * * * web cd /opt/robots-web && ROBOTS_RAIZ=/var/lib/robots ROBOTS_WEB_DATOS=/var/lib/robots-web ROBOTS_BANDEJA=/var/lib/robots-bandeja /opt/robots-web/venv/bin/python -m robots_web.facturador ciclo >> /var/lib/robots-web/facturador_ciclo.log 2>&1
+CRON
+    chmod 644 /etc/cron.d/monitoreo-facturador
+  fi
   systemctl restart robots-web
   flock -u 9
 }
@@ -111,6 +120,9 @@ json.dump({"revisado": datetime.datetime.now().isoformat(timespec="seconds"), "i
            "nuevos": [{"commit": c, "fecha": f, "mensaje": m} for c, f, m in l]}, open(sys.argv[2], "w"), ensure_ascii=False)' \
   "$ACTUAL" "$PUB/pendientes.json" 2>/dev/null && chown robot:robotsweb "$PUB/pendientes.json" 2>/dev/null && chmod 640 "$PUB/pendientes.json" 2>/dev/null
 
+# 07/12/2026: el facturador (robots/arca_fe.py) necesita lxml en el venv de los robots (antes de las pruebas)
+/home/robot/venv/bin/python -c "import lxml" 2>/dev/null || sudo -u robot /home/robot/venv/bin/pip install -q lxml \
+    || echo "$(date) ERROR: no se pudo instalar lxml en los robots" >> "$LOG"
 PRUEBA=$(mktemp -d /tmp/monitoreo_prueba.XXXX); chmod 755 "$PRUEBA"
 git --work-tree="$PRUEBA" checkout -q "$NUEVO" -- . && chown -R robot:robot "$PRUEBA"
 # 05/12/2026 (Gaby: "toco otra cosa del menú y no responde"): las pruebas corren con la prioridad más baja para que
@@ -139,7 +151,8 @@ SALIDA2=$(cd "$PRUEBA" && timeout 3600 nice -n 19 sudo -u robot env PYTHONPATH="
          /home/robot/venv/bin/python robots/pruebas/test_corridas.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_resumen_mensual.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_bajas.py 2>&1 && \
-         /home/robot/venv/bin/python pruebas/test_asientos.py 2>&1; echo "CODIGO=$?")
+         /home/robot/venv/bin/python pruebas/test_asientos.py 2>&1 && \
+         /home/robot/venv/bin/python pruebas/test_facturador.py 2>&1; echo "CODIGO=$?")
 # solo cambia la web (no robots/ ni nube/): se puede instalar aunque haya una corrida de robots en curso
 SOLO_WEB=no
 if [ "$ACTUAL" != "ninguno" ] && git cat-file -e "$ACTUAL^{commit}" 2>/dev/null; then

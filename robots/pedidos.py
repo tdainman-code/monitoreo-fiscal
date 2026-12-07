@@ -58,6 +58,9 @@ ROBOTS_PERMITIDOS["aviso_venc_anuales"] = "Aviso de vencimientos anuales"
 ROBOTS_PERMITIDOS["iva_ddjj_todos"] = "DDJJ de IVA de todos los inscriptos (saldos para la Proyección de IVA)"
 ROBOTS_PERMITIDOS["reset_clave"] = "Link para cambiar la clave (administradores)"
 ROBOTS_PERMITIDOS["vep_iva90"] = "VEP del IVA a 90 días (automático, 10 días antes del vencimiento)"
+# 07/12/2026 (Gaby): facturador del estudio. No entran al portal de ARCA (la emisión es por web service), no esperan el candado
+ROBOTS_PERMITIDOS["facturador_aviso"] = "Facturador: aviso de facturas para confirmar"
+ROBOTS_PERMITIDOS["facturador_emitir"] = "Facturador: emisión por web service (WSFE)"
 MAX_ESTADO = 50
 ROBOTS_PERMITIDOS["mis_comprobantes"] = "Mis Comprobantes (emitidos y recibidos, 12 meses)"
 ROBOTS_PERMITIDOS["sifere"] = "Ingresos Brutos Convenio Multilateral (SIFERE)"
@@ -197,6 +200,17 @@ def _valido(p: dict) -> bool:
               and re.fullmatch(r"https://[\w.-]+(:\d+)?/clave-nueva/[\w-]{20,80}", str(p.get("link", ""))) is not None)
     if ok and p["robot"] == "aviso_venc_anuales":
         ok = isinstance(p.get("encargado"), list) and isinstance(p.get("urgentes"), list)
+    if ok and p["robot"] == "facturador_aviso":
+        ok = (isinstance(p.get("para"), list) and isinstance(p.get("cc"), list) and len(p["para"]) <= 10
+              and all(isinstance(x, str) and "@" in x for x in p["para"] + p["cc"])
+              and isinstance(p.get("asunto"), str) and isinstance(p.get("cuerpo"), str) and len(p["cuerpo"]) <= 20000)
+    if ok and p["robot"] == "facturador_emitir":
+        its = p.get("items")
+        ok = (re.fullmatch(r"[\w-]{6,80}", str(p.get("lote", ""))) is not None and isinstance(its, list) and 0 < len(its) <= 500
+              and all(isinstance(x, dict) and re.fullmatch(r"\d{11}", str(x.get("emisor", ""))) and x.get("letra") in ("A", "B", "C")
+                      and x.get("moneda") in ("PES", "DOL") and isinstance(x.get("importe"), (int, float)) and x["importe"] > 0
+                      and x.get("ambiente") in ("produccion", "homologacion") and int(x.get("pv") or 0) > 0
+                      and re.fullmatch(r"[\w-]{6,90}", str(x.get("id", ""))) for x in its))
     if ok and p["robot"] == "vep_iva90":
         ok = (re.fullmatch(r"\d{6}", str(p.get("periodo", ""))) is not None
               and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(p.get("vencimiento", ""))) is not None
@@ -313,6 +327,21 @@ def _procesar_avisos(lista) -> list:
                      if p["robot"] == "aviso_venc_anuales" else avisos.reset_clave(p) if p["robot"] == "reset_clave"
                      else avisos.escalar_borradores(p))
                 _anotar(p, "terminado" if r.startswith("OK") else "con problemas", r)
+            except Exception as e:
+                _anotar(p, "error", f"{type(e).__name__}: {e}")
+            continue
+        if p["robot"] in ("facturador_aviso", "facturador_emitir"):      # 07/12/2026
+            os.remove(ruta)
+            try:
+                if p["robot"] == "facturador_aviso":
+                    if p["para"]:
+                        avisos.encolar_mail(p["para"], p["asunto"], p["cuerpo"], cc=p["cc"], motivo=f"facturador {p['cuit']}")
+                        avisos.enviar_cola()
+                    r = "OK aviso encolado" if p["para"] else "sin destinatario"
+                else:
+                    from . import facturador_emitir
+                    r = facturador_emitir.procesar(p)
+                _anotar(p, "terminado" if r.startswith("OK") and "error" not in r else "con problemas", r)
             except Exception as e:
                 _anotar(p, "error", f"{type(e).__name__}: {e}")
             continue

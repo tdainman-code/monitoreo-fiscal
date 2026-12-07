@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block titulo %}Facturador{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('mas') }}">← Más</a></p>
+<h1>Facturador del estudio</h1>
+<p class="sutil">Factura por web service con el certificado de cada contribuyente. El sistema arma las facturas, avisa al encargado
+(si no hay, a la supervisora), manda un 2º aviso al día hábil siguiente y, si nadie confirma, emite igual al otro día hábil
+solo los renglones automáticos.</p>
+{% if abiertos %}<h2>Para confirmar</h2>
+<table class="tabla"><tr><th>Contribuyente</th><th>Tipo</th><th>Período</th><th>Estado</th><th>Facturas</th><th></th></tr>
+{% for lo in abiertos %}<tr><td>{{ lo.razon_social or lo.cuit }}</td><td>{{ lo.tipo }}</td><td>{{ lo.periodo }}</td>
+<td>{% if lo.estado == 'aviso2' %}<b style="color:#b00">2º aviso</b>{% else %}{{ lo.estado }}{% endif %}</td>
+<td>{{ lo['items']|selectattr('incluir')|list|length }} de {{ lo['items']|length }}</td>
+<td><a href="{{ url_for('facturador_lote', lid=lo.id) }}">abrir</a></td></tr>{% endfor %}</table>{% endif %}
+<h2>Contribuyentes</h2>
+{% if filas %}<table class="tabla"><tr><th>Contribuyente</th><th>CUIT</th><th>Condición</th><th>Punto de venta</th><th>Fichas</th><th>Activo</th><th></th></tr>
+{% for c in filas %}<tr><td>{{ c.razon_social }}</td><td>{{ c.cuit }}</td><td>{{ condiciones[c.condicion] }}</td>
+<td>{{ c.pv or '— falta —' }}{% if c.ambiente == 'homologacion' %} (prueba){% endif %}</td>
+<td>{{ c.fichas|rejectattr('estado', 'equalto', 'Baja')|list|length }}</td><td>{{ 'sí' if c.activo else 'no' }}</td>
+<td><a href="{{ url_for('facturador_cliente', cuit=c.cuit) }}">abrir</a></td></tr>{% endfor %}</table>
+{% else %}<p>Todavía no hay contribuyentes en el facturador.</p>{% endif %}
+{% if es_admin %}<h2>Agregar contribuyente</h2>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<label>Cliente <select name="cuit">{% for cu, rs in clientes %}<option value="{{ cu }}">{{ rs or cu }} ({{ cu }})</option>{% endfor %}</select></label>
+<input type="hidden" name="razon_social" value="">
+<label>Condición <select name="condicion">{% for k, v in condiciones.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+<label>Punto de venta web service <input name="pv" size="4" placeholder="ej. 7"></label>
+<label>Ambiente <select name="ambiente"><option value="produccion">producción</option><option value="homologacion">homologación (prueba)</option></select></label>
+<button>Agregar</button></form>
+<p class="sutil">Los monotributistas de Bianchi y Techsite también se agregan acá (cada uno con su punto de venta) para que se pueda emitir por ellos.</p>{% endif %}
+{% endblock %}

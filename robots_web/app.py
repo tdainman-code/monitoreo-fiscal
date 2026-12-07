@@ -3104,3 +3104,9 @@ def _500(e):
         return render_template("error.html", msg=msg), 500
     except Exception:
         return msg, 500
+
+
+# ---------------------------------------------------------------- facturador del estudio (07/12/2026)
+from . import facturador_web as _facturador_web  # noqa: E402
+import sys as _sys  # noqa: E402
+_facturador_web.registrar(app, _sys.modules[__name__])

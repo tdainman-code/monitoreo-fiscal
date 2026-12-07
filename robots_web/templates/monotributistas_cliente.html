@@ -4,6 +4,8 @@
 <h1>Monotributistas de {{ c.razon_social or c.cuit }}</h1>
 <form method="get" style="margin:10px 0"><label>Mes <input type="month" name="mes" value="{{ per }}"></label> <button class="gris">Ver</button>
  <a class="boton" href="{{ url_for('monotributistas_cliente', cuit=c.cuit, mes=per, excel=1) }}">⬇ Excel de facturas y control</a></form>
+<form method="post" action="{{ url_for('facturador_planilla', cuit=c.cuit, per=per) }}" style="margin:6px 0"><input type="hidden" name="csrf" value="{{ csrf() }}">
+ <button>🧾 Armar las facturas de {{ per }} en el Facturador</button> <span class="sutil">solo con lo informado; se revisan y se confirman antes de emitir</span></form>
 <p class="sutil">Se factura a la empresa lo que pagó, y la diferencia hasta el tope mensual de la categoría a terceros o a consumidor final
  (trabajos reales que hacen y hoy no facturan). Si lo de la empresa sola pasa la categoría, se recategoriza y la diferencia se mide con el tope nuevo.
  Facturas del mes: $ {{ total_facturas|pesos }}.</p>

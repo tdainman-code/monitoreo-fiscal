@@ -1,0 +1,203 @@
+"""Facturador (07/12/2026): agenda → lote semanal → aviso 1 (viernes) → aviso 2 (lunes) → emite solo (martes) →
+robot con WSFE simulado → CAE en la web. También: certificado en la bóveda, importes A/B/C, USD, monotributistas.
+Corre sin internet: ARCA simulado."""
+import datetime as dt, glob, json, os, sys, tempfile
+from io import BytesIO
+R = tempfile.mkdtemp()
+for k, sub in (("ROBOTS_WEB_DATOS", "web"), ("ROBOTS_PUBLICO", "publico"), ("ROBOTS_BANDEJA", "bandeja"),
+               ("ROBOTS_DATOS", "datos"), ("ROBOTS_FACTURADOR", "fact"), ("ROBOTS_DB", "almacen.db")):
+    os.environ[k] = os.path.join(R, sub)
+os.environ["ROBOTS_LLAVE"] = os.path.join(R, "llave", "maestra.key")
+os.environ["ROBOTS_CORREO"] = os.path.join(R, "no_hay_casilla.json")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.makedirs(os.path.join(R, "bandeja", "pedidos"))
+from openpyxl import Workbook  # noqa: E402
+from robots_web import facturador as fz, usuarios, monotributistas as mt  # noqa: E402
+from robots import facturador_emitir as fe, arca_fe, almacen_claves as boveda, pedidos as rp  # noqa: E402
+
+ok = True
+
+
+def chk(c, m):
+    global ok
+    print(("✔ " if c else "✘ ") + m)
+    ok &= bool(c)
+
+
+PSI = "27900000028"
+# ---------- usuarios: encargado y supervisora
+usuarios.crear("tomas", "Tomás", "clave-larga-123", "colaborador")
+usuarios.crear("daniela", "Daniela", "clave-larga-123", "supervisor")
+usuarios.poner_email("tomas", "tomas@estudio.com")
+usuarios.poner_email("daniela", "daniela@estudio.com")
+usuarios.guardar_datos_cliente(PSI, {"encargado": "tomas"}, "gaby")
+
+# ---------- alta y agenda (formato de la agenda armada desde Mis Comprobantes)
+chk(fz.alta_contribuyente(PSI, "PSICOLOGA DE PRUEBA", "RI", 5) == "", "alta del contribuyente")
+wb = Workbook()
+ws = wb.active
+ws.title = "Agenda"
+ws.append(["Receptor", "Tipo doc.", "Nro. doc.", "Condición IVA", "Letra", "Actividad", "Moneda", "Valor por sesión",
+           "Sesiones por semana", "Días (lun, mar, mié, jue, vie, sáb)", "Estado", "Facturas", "Última", "Observaciones"])
+ws.append(["PACIENTE UNO", "CUIT", "27900011127", "Consumidor Final", "B", "Psicología", "Pesos", 80000, 1, "mié", "Regular"])
+ws.append(["PACIENTE DOS", "CUIT", "20900022248", "Consumidor Final", "B", "Psicología", "Pesos", 100000, 2, "lun, jue", "Regular"])
+ws.append(["PACIENTE TRES", "CUIT", "23900033346", "Consumidor Final", "B", "Psicología", "USD", 100, 1, "mar", "Regular"])
+ws.append(["ALUMNO CUATRO", "CUIT", "20900044454", "Consumidor Final", "B", "Cursos", "Pesos", 75000, 1, "vie", "Regular"])
+ws.append(["PACIENTE CINCO", "CUIT", "23900055560", "Consumidor Final", "B", "Psicología", "Pesos", 20000, 5, "", "A revisar"])
+ws.append(["EMPRESA EJEMPLO S A", "CUIT", "30900066674", "Responsable Inscripto", "A", "Medios (gravado)", "Pesos", 288000, 1, "", "A demanda"])
+ws.append(["MAL CUIT", "CUIT", "20000000000", "Consumidor Final", "B", "Psicología", "Pesos", 1000, 1, "lun", "Regular"])
+b = BytesIO()
+wb.save(b)
+r = fz.importar_agenda(PSI, b.getvalue())
+chk(r["nuevas"] == 6 and len(r["errores"]) == 1, f"agenda importada: 6 fichas y 1 CUIT inválido rechazado ({r})")
+r2 = fz.importar_agenda(PSI, b.getvalue())
+chk(r2["actualizadas"] == 6 and len(fz.config(PSI)["fichas"]) == 6, "reimportar no duplica")
+
+# ---------- ciclo: viernes 11/12 → lote + aviso 1
+VIE = dt.datetime(2026, 12, 11, 10, 0)
+chk(fz.ciclo(dt.datetime(2026, 12, 11, 8, 0)) == [], "antes de las 9 no hace nada")
+reg = fz.ciclo(VIE)
+lid = f"{PSI}-S20261211"
+lo = fz.lote(lid)
+chk(lo is not None and lo["estado"] == "aviso1", f"viernes: semana armada y aviso 1 ({reg})")
+auto = [i for i in lo["items"] if i["auto"]]
+chk(len(auto) == 5, f"5 sesiones automáticas: paciente 1 mié, paciente 2 lun+jue, paciente 3 mar, alumno 4 vie ({len(auto)})")
+meta = [i for i in lo["items"] if i["receptor"].startswith("PACIENTE CINCO")]
+chk(len(meta) == 1 and not meta[0]["incluir"] and "Sin día" in meta[0]["motivo"], "ficha sin días: queda para revisar, no se emite sola")
+chk(not any(i["receptor"].startswith("EMPRESA EJEMPLO") for i in lo["items"]), "A demanda no entra en la semana")
+ara = next(i for i in lo["items"] if i["receptor"].startswith("ALUMNO CUATRO"))
+chk(ara["desc"] == "Capacitación según planes de estudio oficiales vigentes. F sesion: 11-12-26", f"descripción como hoy ({ara['desc']})")
+gol = next(i for i in lo["items"] if i["receptor"].startswith("PACIENTE UNO"))
+chk(gol["fecha_serv"] == "2026-12-09" and gol["letra"] == "B" and gol["iva"] == "0", "Paciente 1: miércoles 9, B, gravado 0 % (como factura hoy)")
+peds = [json.load(open(p)) for p in glob.glob(f"{R}/bandeja/pedidos/*.json")]
+av1 = [p for p in peds if p["robot"] == "facturador_aviso"]
+chk(len(av1) == 1 and av1[0]["para"] == ["tomas@estudio.com"] and av1[0]["cc"] == [], "aviso 1 al encargado")
+chk(rp._valido(av1[0]), "el robot acepta el pedido de aviso")
+chk(fz.ciclo(VIE + dt.timedelta(hours=3)) == [], "el mismo viernes no repite")
+
+# ---------- lunes: aviso 2 (encargado + supervisora)
+fz.ciclo(dt.datetime(2026, 12, 14, 9, 5))
+lo = fz.lote(lid)
+chk(lo["estado"] == "aviso2", "lunes: aviso 2")
+av2 = [json.load(open(p)) for p in glob.glob(f"{R}/bandeja/pedidos/*.json")]
+av2 = [p for p in av2 if p["robot"] == "facturador_aviso" and "2º aviso" in p["asunto"]]
+chk(len(av2) == 1 and av2[0]["cc"] == ["daniela@estudio.com"] and "emite" in av2[0]["cuerpo"], "aviso 2 con copia a Daniela")
+
+# ---------- martes sin confirmación y SIN emisión automática: espera (07/12/2026)
+reg = fz.ciclo(dt.datetime(2026, 12, 15, 9, 15))
+chk(fz.lote(lid)["estado"] == "aviso2", f"sin «emisión automática» el martes no emite: espera confirmación ({reg})")
+c = fz.config(PSI)
+c["emision_automatica"] = True
+fz.guardar_config(c)
+# ---------- martes sin confirmación, con emisión automática (la psicóloga): emite solo
+reg = fz.ciclo(dt.datetime(2026, 12, 15, 9, 30))
+lo = fz.lote(lid)
+chk(lo["estado"] == "emitiendo" and lo["confirmado_por"].startswith("sistema"), f"martes: se emite solo ({reg})")
+em = [json.load(open(p)) for p in glob.glob(f"{R}/bandeja/pedidos/*.json")]
+em = [p for p in em if p["robot"] == "facturador_emitir"]
+chk(len(em) == 1 and len(em[0]["items"]) == 5, "pedido de emisión con las 5 automáticas (el paciente 5 queda afuera)")
+chk(rp._valido(em[0]), "el robot acepta el pedido de emisión")
+
+
+# ---------- robot con ARCA simulado
+class FakeCli:
+    nro = 3700
+    pedidos = []
+
+    def cotizacion(self, m):
+        return 1450.5, "20261214"
+
+    def autorizar(self, c):
+        FakeCli.nro += 1
+        FakeCli.pedidos.append((c, arca_fe._det_xml(c, FakeCli.nro)))
+        return {"numero": FakeCli.nro, "cae": "8650000000000" + str(FakeCli.nro)[-1], "vto": "20261225", "obs": []}
+
+
+class Ctx:
+    def __enter__(self):
+        return FakeCli()
+
+    def __exit__(self, *a):
+        return False
+
+
+res = fe.procesar(em[0], hoy=dt.date(2026, 12, 15), fabrica=lambda c, a: Ctx())
+chk(res == "OK 5 emitidas", res)
+lo = fz.lote(lid)
+chk(lo["estado"] == "emitido" and all(i["resultado"]["ok"] for i in lo["items"] if i["incluir"]), "la web ve los CAE y el lote queda emitido")
+res = fe.procesar(em[0], hoy=dt.date(2026, 12, 15), fabrica=lambda c, a: Ctx())
+chk(len(FakeCli.pedidos) == 5, "reprocesar el mismo pedido no emite dos veces")
+usd = next(c for c, x in FakeCli.pedidos if c["moneda"] == "DOL")
+chk(usd["cotiz"] == 1450.5 and usd["total"] == 100 and usd["misma_moneda"] and "<ar:CanMisMonExt>S" in
+    next(x for c, x in FakeCli.pedidos if c["moneda"] == "DOL"), "USD: cotización de ARCA, cobra en dólares")
+x0 = FakeCli.pedidos[0][1]
+chk("<ar:AlicIva><ar:Id>3</ar:Id>" in x0 and "<ar:ImpIVA>0.00" in x0 and "<ar:CbteTipo>6" in x0, "B gravado 0 % (alícuota Id 3)")
+chk("<ar:FchServDesde>20261207" in "".join(x for _, x in FakeCli.pedidos), "fecha de servicio = día de la sesión")
+
+# ---------- importes según letra e IVA
+h = dt.date(2026, 12, 15)
+base = {"pv": 5, "concepto": 2, "doc_nro": "27900011127", "cond_iva": "Consumidor Final", "moneda": "PES", "fecha_serv": "2026-12-09"}
+c = fe.armar({**base, "letra": "B", "iva": "exento", "importe": 80000}, h, 1)
+chk(c["exento"] == 80000 and c["neto"] == 0 and c["total"] == 80000 and not c["alicuotas"], "B exento: va a ImpOpEx")
+c = fe.armar({**base, "letra": "B", "iva": "21", "importe": 121000}, h, 1)
+chk(c["neto"] == 100000 and c["iva"] == 21000 and c["total"] == 121000, "B 21 %: el valor es el precio final")
+c = fe.armar({**base, "letra": "A", "iva": "21", "importe": 288000, "cond_iva": "Responsable Inscripto", "doc_nro": "30900066674"}, h, 1)
+chk(c["neto"] == 288000 and c["iva"] == 60480 and c["tipo"] == 1 and c["cond_iva"] == 1, "A 21 %: el valor es el neto")
+c = fe.armar({**base, "letra": "C", "iva": "C", "importe": 2718563}, h, 1)
+chk(c["tipo"] == 11 and c["total"] == 2718563 and c["iva"] == 0, "monotributista: factura C")
+c = fe.armar({**base, "letra": "B", "iva": "0", "importe": 80000, "doc_nro": "30123456"}, h, 1)
+chk(c["doc_tipo"] == 96, "DNI como documento del consumidor final")
+
+# ---------- certificado en la bóveda (llave cifrada, nada queda en disco)
+boveda.crear_llave()
+csr = fe.generar_csr(PSI, "PSICOLOGA DE PRUEBA")
+chk(os.path.exists(csr), "pedido de certificado generado; llave en la bóveda")
+from cryptography import x509  # noqa: E402
+from cryptography.hazmat.primitives import hashes, serialization  # noqa: E402
+from cryptography.x509.oid import NameOID  # noqa: E402
+_, llave, _ = boveda.obtener_clave(PSI, "ARCA", "prueba", fe.DET_LLAVE)
+key = serialization.load_pem_private_key(llave.encode(), None)
+nom = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "x"), x509.NameAttribute(NameOID.SERIAL_NUMBER, f"CUIT {PSI}")])
+cert = (x509.CertificateBuilder().subject_name(nom).issuer_name(nom).public_key(key.public_key()).serial_number(1)
+        .not_valid_before(dt.datetime(2026, 1, 1)).not_valid_after(dt.datetime(2028, 1, 1)).sign(key, hashes.SHA256()))
+r = fe.guardar_certificado(PSI, cert.public_bytes(serialization.Encoding.PEM))
+chk(r["vence"] == "2028-01-01", "certificado validado y guardado en la bóveda")
+otro = (x509.CertificateBuilder().subject_name(nom).issuer_name(nom).public_key(
+    __import__("cryptography.hazmat.primitives.asymmetric.rsa", fromlist=["x"]).generate_private_key(65537, 2048).public_key())
+    .serial_number(2).not_valid_before(dt.datetime(2026, 1, 1)).not_valid_after(dt.datetime(2028, 1, 1)).sign(key, hashes.SHA256()))
+try:
+    fe.guardar_certificado(PSI, otro.public_bytes(serialization.Encoding.PEM))
+    chk(False, "rechaza certificado de otra llave")
+except ValueError:
+    chk(True, "rechaza certificado de otra llave")
+carp = os.path.join(R, "fact", "arca", PSI)
+with fe.cliente(PSI, "produccion", "prueba") as cli:
+    chk(os.path.exists(os.path.join(carp, "clave.key")) and oct(os.stat(os.path.join(carp, "clave.key")).st_mode)[-3:] == "600",
+        "durante la emisión la llave existe con permisos 600")
+chk(not os.path.exists(os.path.join(carp, "clave.key")) and not os.path.exists(os.path.join(carp, "produccion.crt")),
+    "al terminar se borra del disco")
+
+# ---------- monotributistas (lo informado, sin completar topes)
+BIA = "20123456786"
+mt.alta(BIA, "Empresa de prueba", "20900044454", "", "H", "servicios")
+mt.guardar_mes(BIA, "2026-11", "20900044454", 2718563, "30900066674 ; EMPRESA EJEMPLO S A ; Reparación ; 50000", 0)
+fz.alta_contribuyente("20900044454", "DE TECNICO DE PRUEBA", "monotributo", 3)
+lp = fz.armar_planilla(BIA, "2026-11", "EMPRESA MONO DE PRUEBA", "daniela")
+chk(len(lp["items"]) == 2 and all(i["letra"] == "C" for i in lp["items"]) and sum(i["importe"] for i in lp["items"]) == 2768563,
+    "monotributistas: una C a Bianchi y una al tercero, solo lo informado")
+chk(not fz.ciclo(dt.datetime(2026, 12, 15, 10, 0)) or fz.lote(lp["id"])["estado"] == "borrador",
+    "el lote de monotributistas no se emite solo")
+
+# ---------- pantallas
+from robots_web.app import app  # noqa: E402
+app.config["TESTING"] = True
+cl = app.test_client()
+with cl.session_transaction() as s:
+    s["usuario"], s["rol"], s["nombre"] = "daniela", "supervisor", "Daniela"
+for u in ("/facturador", f"/facturador/{PSI}", f"/facturador/lote/{lid}", f"/facturador/lote/{lp['id']}", "/mas"):
+    rr = cl.get(u)
+    chk(rr.status_code == 200, f"GET {u} → {rr.status_code}")
+chk(b"B 00005-" in cl.get(f"/facturador/lote/{lid}").data, "la pantalla del lote muestra los números")
+
+print("fin", "OK" if ok else "CON FALLAS")
+sys.exit(0 if ok else 1)

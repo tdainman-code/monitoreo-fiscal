@@ -1,0 +1,125 @@
+"""Pantallas del facturador (07/12/2026). Se registran desde app.py: facturador_web.registrar(app, módulo_app)."""
+from __future__ import annotations
+
+import datetime as dt
+
+from flask import abort, flash, redirect, render_template, request, session, url_for
+
+from . import facturador as fz
+
+
+def registrar(app, A):
+    def puede_admin():
+        return session.get("rol") in ("admin", "supervisor")
+
+    @app.route("/facturador", methods=["GET", "POST"])
+    @A.requiere_login
+    def facturador_lista():
+        if request.method == "POST":
+            A._controlar_csrf()
+            if not puede_admin():
+                abort(403)
+            err = fz.alta_contribuyente(request.form.get("cuit", ""), request.form.get("razon_social", ""),
+                                        request.form.get("condicion", ""), request.form.get("pv", 0),
+                                        request.form.get("ambiente", "produccion"))
+            if err:
+                flash(err, "error")
+            else:
+                A.usuarios.registrar(session["usuario"], "facturador: alta contribuyente", request.form.get("cuit", ""), A._ip())
+                return redirect(url_for("facturador_cliente", cuit=fz._cuit(request.form.get("cuit"))))
+        filas = [c for c in fz.contribuyentes() if A._puede(c["cuit"])]
+        abiertos = [lo for lo in fz.lotes(abiertos=True) if A._puede(lo["cuit"])]
+        return render_template("facturador_lista.html", filas=filas, abiertos=abiertos, condiciones=fz.CONDICIONES,
+                               es_admin=puede_admin(), clientes=[(c["cuit"], c.get("razon_social", "")) for c in A.datos.lista_clientes()])
+
+    @app.route("/facturador/<cuit>", methods=["GET", "POST"])
+    @A.requiere_login
+    def facturador_cliente(cuit):
+        info = A._cliente_info(cuit) if A.datos.CUIT_RE.match(cuit) else abort(404)
+        if request.method == "POST":
+            A._controlar_csrf()
+            acc, f = request.form.get("accion"), request.form
+            try:
+                if acc == "config":
+                    c = fz.config(cuit)
+                    c["pv"] = int(fz._num(f.get("pv")))
+                    c["ambiente"] = "homologacion" if f.get("ambiente") == "homologacion" else "produccion"
+                    c["activo"] = f.get("activo") == "1"
+                    c["emision_automatica"] = f.get("emision_automatica") == "1"
+                    if f.get("condicion") in fz.CONDICIONES:
+                        c["condicion"] = f["condicion"]
+                    for nombre in list(c["actividades"]):
+                        k = nombre.replace(" ", "_")
+                        if f.get(f"iva_{k}") in fz.IVAS:
+                            c["actividades"][nombre]["iva"] = f[f"iva_{k}"]
+                        if f.get(f"desc_{k}"):
+                            c["actividades"][nombre]["desc"] = f[f"desc_{k}"].strip()[:250]
+                    fz.guardar_config(c)
+                    flash("Configuración guardada", "ok")
+                elif acc == "ficha":
+                    err = fz.guardar_ficha(cuit, f.to_dict())
+                    flash(err or "Ficha guardada", "error" if err else "ok")
+                elif acc == "baja_ficha":
+                    fz.baja_ficha(cuit, f.get("id", ""))
+                elif acc == "importar" and request.files.get("archivo"):
+                    r = fz.importar_agenda(cuit, request.files["archivo"].read())
+                    flash(f"Agenda importada: {r['nuevas']} nuevas, {r['actualizadas']} actualizadas, "
+                          f"{r['sin_dias']} sin días (no se emiten solas). " + " · ".join(r["errores"][:5]),
+                          "error" if r["errores"] else "ok")
+                elif acc == "semana":
+                    hoy = dt.date.today()
+                    lo = fz.armar_semana(cuit, hoy + dt.timedelta(days=4 - hoy.weekday()), session["usuario"])
+                    return redirect(url_for("facturador_lote", lid=lo["id"]))
+                elif acc == "mes":
+                    hoy = dt.date.today()
+                    lo = fz.armar_mes(cuit, hoy.year, hoy.month, session["usuario"])
+                    return redirect(url_for("facturador_lote", lid=lo["id"]))
+                A.usuarios.registrar(session["usuario"], f"facturador: {acc}", cuit, A._ip())
+            except fz.ErrorFacturador as e:
+                flash(str(e), "error")
+            return redirect(url_for("facturador_cliente", cuit=cuit))
+        c = fz.config(cuit)
+        if not c["razon_social"]:
+            c["razon_social"] = info.get("razon_social", "")
+        editar = next((x for x in c["fichas"] if x["id"] == request.args.get("editar")), None)
+        return render_template("facturador_cliente.html", c=c, info=info, lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
+                               condiciones=fz.CONDICIONES, cond_receptor=fz.COND_RECEPTOR, ivas=fz.IVAS,
+                               estados=fz.ESTADOS_FICHA, editar=editar)
+
+    @app.route("/facturador/lote/<lid>", methods=["GET", "POST"])
+    @A.requiere_login
+    def facturador_lote(lid):
+        try:
+            lo = fz.lote(lid)
+        except fz.ErrorFacturador:
+            abort(404)
+        if not lo or not A._puede(lo["cuit"]):
+            abort(404)
+        if request.method == "POST":
+            A._controlar_csrf()
+            try:
+                if request.form.get("accion") == "confirmar":
+                    fz.confirmar(lid, session["usuario"], request.form.to_dict())
+                    flash("Confirmado: el robot está emitiendo. Actualizá en un minuto para ver los CAE.", "ok")
+                elif request.form.get("accion") == "anular":
+                    fz.anular(lid, session["usuario"])
+                A.usuarios.registrar(session["usuario"], f"facturador lote: {request.form.get('accion')}", lid, A._ip())
+            except Exception as e:                    # incluye ErrorPedido (bandeja no habilitada)
+                flash(str(e), "error")
+            return redirect(url_for("facturador_lote", lid=lid))
+        tot = {}
+        for i in lo["items"]:
+            if i["incluir"]:
+                tot[i["moneda"]] = tot.get(i["moneda"], 0) + i["importe"]
+        return render_template("facturador_lote.html", lo=lo, tot=tot)
+
+    @app.route("/facturador/planilla/<cuit>/<per>", methods=["POST"])
+    @A.requiere_login
+    def facturador_planilla(cuit, per):
+        A._controlar_csrf()
+        if not A._puede_mono(cuit) or not A.re.fullmatch(r"\d{4}-\d{2}", per):
+            abort(403)
+        info = A._cliente_info(cuit)
+        lo = fz.armar_planilla(cuit, per, info.get("razon_social", ""), session["usuario"])
+        A.usuarios.registrar(session["usuario"], "facturador: armar monotributistas", f"{cuit} {per}", A._ip())
+        return redirect(url_for("facturador_lote", lid=lo["id"]))

@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% block titulo %}Facturador · {{ c.razon_social }}{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('facturador_lista') }}">← Facturador</a></p>
+<h1>{{ c.razon_social or c.cuit }} <small class="sutil">{{ c.cuit }}</small></h1>
+<form method="post" class="caja"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="config">
+<label>Condición <select name="condicion">{% for k, v in condiciones.items() %}<option value="{{ k }}" {{ 'selected' if c.condicion == k }}>{{ v }}</option>{% endfor %}</select></label>
+<label>Punto de venta WS <input name="pv" size="4" value="{{ c.pv or '' }}"></label>
+<label>Ambiente <select name="ambiente"><option value="produccion">producción</option><option value="homologacion" {{ 'selected' if c.ambiente == 'homologacion' }}>homologación</option></select></label>
+<label><input type="checkbox" name="activo" value="1" {{ 'checked' if c.activo }}> Activo (arma y avisa solo)</label>
+<label title="Si nadie confirma el lote al día hábil siguiente del 2º aviso, se emiten solos los renglones automáticos. Si algo sale mal, se anula con nota de crédito."><input type="checkbox" name="emision_automatica" value="1" {{ 'checked' if c.emision_automatica }}> Emitir solo si nadie confirma después del 2º aviso</label>
+{% if c.condicion == 'RI' %}<table class="tabla"><tr><th>Actividad</th><th>IVA</th><th>Descripción en la factura</th></tr>
+{% for n, a in c.actividades.items() %}{% set k = n.replace(' ', '_') %}<tr><td>{{ n }}</td>
+<td><select name="iva_{{ k }}">{% for i in ivas %}<option value="{{ i }}" {{ 'selected' if a.iva == i }}>{{ 'Exento' if i == 'exento' else i ~ ' %' }}</option>{% endfor %}</select></td>
+<td><input name="desc_{{ k }}" value="{{ a.desc }}" size="80"></td></tr>{% endfor %}</table>{% endif %}
+<button>Guardar</button></form>
+
+<h2>Fichas</h2>
+<form method="post" enctype="multipart/form-data" style="margin:6px 0"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="importar">
+Importar agenda (Excel, hoja «Agenda»): <input type="file" name="archivo" accept=".xlsx"> <button class="gris">Importar</button></form>
+<table class="tabla"><tr><th>Receptor</th><th>Tipo</th><th>Doc.</th><th>Actividad</th><th>Valor</th><th>Días / período</th><th>Estado</th><th></th></tr>
+{% for f in c.fichas if f.estado != 'Baja' %}<tr><td>{{ f.receptor }}{% if f.obs %}<br><small class="sutil">{{ f.obs }}</small>{% endif %}</td><td>{{ f.tipo }}</td><td>{{ f.doc_nro or '—' }}</td>
+<td>{{ f.actividad }}</td><td>{{ 'USD' if f.moneda == 'DOL' else '$' }} {{ f.valor|pesos if f.moneda != 'DOL' else f.valor }}</td>
+<td>{% if f.tipo == 'sesiones' %}{% if f.dias %}{% for d in f.dias %}{{ dias[d] }} {% endfor %}{% else %}<b style="color:#b00">falta</b>{% endif %}
+{% else %}{{ f.desde or '' }}{% if f.hasta %} → {{ f.hasta }}{% endif %}{% if f.proximo_ajuste %}<br><small>ajuste {{ f.proximo_ajuste }}</small>{% endif %}{% endif %}</td>
+<td>{{ f.estado }}</td><td><a href="?editar={{ f.id }}#ficha">editar</a>
+<form method="post" style="display:inline" onsubmit="return confirm('¿Dar de baja a {{ f.receptor }}?')"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="baja_ficha"><input type="hidden" name="id" value="{{ f.id }}"><button class="gris">baja</button></form></td></tr>{% endfor %}</table>
+
+<h3 id="ficha">{{ 'Editar ficha' if editar else 'Ficha nueva' }}</h3>
+{% set e = editar or {} %}
+<form method="post" class="caja"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="ficha"><input type="hidden" name="id" value="{{ e.id or '' }}">
+<label>Tipo <select name="tipo">{% for t in ('sesiones', 'recurrente', 'alquiler') %}<option {{ 'selected' if e.tipo == t }}>{{ t }}</option>{% endfor %}</select></label>
+<label>Receptor <input name="receptor" value="{{ e.receptor or '' }}" size="30"></label>
+<label>DNI o CUIT <input name="doc_nro" value="{{ e.doc_nro or '' }}" size="12"></label>
+<label>Condición <select name="cond_iva">{% for k in cond_receptor %}<option {{ 'selected' if e.cond_iva == k }}>{{ k }}</option>{% endfor %}</select></label>
+<label>Actividad <select name="actividad">{% for n in c.actividades %}<option {{ 'selected' if e.actividad == n }}>{{ n }}</option>{% endfor %}</select></label>
+<label>Moneda <select name="moneda"><option value="PES">Pesos</option><option value="DOL" {{ 'selected' if e.moneda == 'DOL' }}>USD</option></select></label>
+<label>Valor <input name="valor" value="{{ e.valor or '' }}" size="10"></label>
+<label>Días (sesiones) <input name="dias" value="{% for d in e.dias or [] %}{{ dias[d] }} {% endfor %}" placeholder="mar, jue" size="10"></label>
+<label>Estado <select name="estado">{% for s in estados %}<option {{ 'selected' if e.estado == s }}>{{ s }}</option>{% endfor %}</select></label><br>
+<label>Concepto (recurrente / alquiler) <input name="concepto" value="{{ e.concepto or '' }}" size="40"></label>
+<label>Contrato desde <input type="date" name="desde" value="{{ e.desde or '' }}"></label>
+<label>hasta <input type="date" name="hasta" value="{{ e.hasta or '' }}"></label>
+<label>Rescindido el <input type="date" name="rescindido" value="{{ e.rescindido or '' }}"></label>
+<label>Próximo ajuste <input type="date" name="proximo_ajuste" value="{{ e.proximo_ajuste or '' }}"></label>
+<label>Cómo se ajusta <input name="ajuste_nota" value="{{ e.ajuste_nota or '' }}" placeholder="ICL cada 6 meses" size="20"></label>
+<label>Notas <input name="obs" value="{{ e.obs or '' }}" size="40"></label>
+<button>Guardar ficha</button></form>
+<p class="sutil">En la factura B el valor es el precio final; en la A, el neto sin IVA. Valor en USD: el robot toma la cotización oficial que publica ARCA ese día.</p>
+
+<h2>Facturación</h2>
+<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="semana"><button class="gris">Armar la semana ahora</button></form>
+<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="mes"><button class="gris">Armar el mes ahora (abonos y alquileres)</button></form>
+{% if lotes %}<table class="tabla"><tr><th>Período</th><th>Tipo</th><th>Estado</th><th>Confirmó</th><th></th></tr>
+{% for lo in lotes %}<tr><td>{{ lo.periodo }}</td><td>{{ lo.tipo }}</td><td>{{ lo.estado }}</td><td>{{ lo.confirmado_por }}</td><td><a href="{{ url_for('facturador_lote', lid=lo.id) }}">abrir</a></td></tr>{% endfor %}</table>{% endif %}
+{% endblock %}

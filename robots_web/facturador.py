@@ -1,0 +1,623 @@
+"""Facturador del estudio, multiempresa (Gaby 07/12/2026). Reemplaza la carga manual de Marina.
+
+Cada contribuyente tiene su particularidad, pero el ciclo es el mismo:
+  - FICHAS por receptor:
+      * "sesiones"   : paciente / alumno con valor por sesión, moneda y días fijos (psicóloga: una factura POR SESIÓN).
+      * "recurrente" : abono mensual (honorarios). El ajuste es solo una SUGERENCIA: el mes que toca, ese renglón
+                       no se emite solo; alguien decide el valor.
+      * "alquiler"   : contrato desde / hasta, por mes adelantado; si venció o se rescindió no se factura.
+  - LOTES: el sistema arma las facturas del período (semana o mes) y avisa:
+      aviso 1 al encargado del cliente (si no tiene, a la supervisora: Daniela);
+      aviso 2 el día hábil siguiente, al encargado y a la supervisora;
+      si al día hábil siguiente del aviso 2 nadie confirmó, se emite igual (solo los renglones "automáticos") SOLO si el
+      contribuyente tiene «emisión automática» activada (07/12/2026); si no, el lote espera la confirmación.
+    Semanal: se arma el viernes (sesiones de sábado a viernes) → aviso 2 lunes → emite martes.
+    Mensual: primer día hábil del mes → aviso 2 al día hábil siguiente → emite al otro.
+  - MONOTRIBUTISTAS de clientes (Bianchi, Techsite): el lote sale de lo INFORMADO en el módulo Monotributistas
+    (lo que pagó la empresa + trabajos a terceros + ventas a consumidor final). El sistema no completa montos solo.
+  - La emisión la hace el robot (robots/facturador_emitir.py) con el certificado de CADA contribuyente guardado en la
+    bóveda. La web no ve claves ni certificados: deja el pedido en la bandeja y lee el resultado publicado.
+
+Datos: ROBOTS_WEB_DATOS/facturador/<cuit>.json (configuración y fichas) y facturador/lotes/<id>.json
+Ciclo: python3 -m robots_web.facturador ciclo      (cron cada 30 minutos, usuario web)
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import re
+import sys
+import uuid
+
+BASE = os.path.join(os.environ.get("ROBOTS_WEB_DATOS", "/var/lib/robots-web"), "facturador")
+PUBLICO = os.environ.get("ROBOTS_PUBLICO", "/var/lib/robots/publico")
+URL_WEB = os.environ.get("FACTURADOR_URL", "https://216-238-98-114.sslip.io")          # p. ej. https://monitoreo.estudio.com.ar (para los links del mail)
+HORA_AVISO = 9                                          # los avisos y la emisión automática salen desde las 9 h
+DIAS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+_DIAS_TXT = {"lun": 0, "lu": 0, "lunes": 0, "mar": 1, "ma": 1, "martes": 1, "mie": 2, "mié": 2, "mi": 2, "miercoles": 2,
+             "miércoles": 2, "jue": 3, "ju": 3, "jueves": 3, "vie": 4, "vi": 4, "viernes": 4, "sab": 5, "sáb": 5,
+             "sa": 5, "sabado": 5, "sábado": 5}
+CONDICIONES = {"RI": "Responsable Inscripto", "monotributo": "Monotributo", "exento": "IVA Exento"}
+COND_RECEPTOR = {"Consumidor Final": 5, "Responsable Inscripto": 1, "Monotributo": 6, "IVA Exento": 4,
+                 "Cliente del Exterior": 9}
+IVAS = ("exento", "0", "10.5", "21")
+ESTADOS_FICHA = ("Regular", "A revisar", "A demanda", "Ocasional / ¿de baja?", "Baja")
+# Descripciones y tratamiento que ya usaba la psicóloga (Mis Comprobantes / PDF de noviembre 2026: gravado 0 %).
+# Si se decide que va como EXENTO, se cambia en la pantalla del contribuyente (iva = "exento").
+ACTIVIDADES_DEFECTO = {
+    "Psicología": {"desc": "Servicios de atención psicológica. Se expide la presente para gestión de reintegro en Obra Social.",
+                   "iva": "0"},
+    "Cursos": {"desc": "Capacitación según planes de estudio oficiales vigentes.", "iva": "0"},
+    "Medios (gravado)": {"desc": "Servicios profesionales.", "iva": "21"},
+}
+
+
+class ErrorFacturador(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- archivos
+def _ruta(*partes) -> str:
+    r = os.path.join(BASE, *partes)
+    os.makedirs(os.path.dirname(r), exist_ok=True)
+    return r
+
+
+def _leer(ruta, defecto):
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return defecto
+
+
+def _guardar(ruta, d) -> None:
+    with open(ruta + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1, default=str)
+    os.replace(ruta + ".tmp", ruta)
+
+
+def _cuit(t) -> str:
+    return re.sub(r"\D", "", str(t or ""))
+
+
+def _num(t) -> float:
+    if isinstance(t, (int, float)):
+        return float(t)
+    s = str(t or "").strip().replace("$", "").replace("USD", "").replace(" ", "")
+    if not s:
+        return 0.0
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        return 0.0
+
+
+def leer_dias(t) -> list[int]:
+    out = []
+    for p in re.split(r"[,;/ y]+", str(t or "").lower()):
+        p = p.strip(". ")
+        if p in _DIAS_TXT and _DIAS_TXT[p] not in out:
+            out.append(_DIAS_TXT[p])
+    return sorted(out)
+
+
+# ---------------------------------------------------------------- contribuyentes
+def config(cuit: str) -> dict:
+    c = _leer(_ruta(f"{cuit}.json"), {})
+    c.setdefault("cuit", cuit)
+    c.setdefault("razon_social", "")
+    c.setdefault("condicion", "RI")
+    c.setdefault("pv", 0)                   # punto de venta WSFE (web service). 0 = sin configurar: no emite
+    c.setdefault("ambiente", "produccion")
+    c.setdefault("activo", False)
+    # 07/12/2026 (Gaby): emitir solo si nadie confirma después del 2º aviso. Por contribuyente: la psicóloga sí
+    # (si algo sale mal se anula con nota de crédito); los demás, apagado salvo que se active en su ficha.
+    c.setdefault("emision_automatica", False)
+    c.setdefault("actividades", json.loads(json.dumps(ACTIVIDADES_DEFECTO)))
+    c.setdefault("fichas", [])
+    return c
+
+
+def guardar_config(c: dict) -> None:
+    _guardar(_ruta(f"{c['cuit']}.json"), c)
+
+
+def contribuyentes() -> list[dict]:
+    try:
+        ns = sorted(n[:-5] for n in os.listdir(BASE) if re.fullmatch(r"\d{11}\.json", n))
+    except OSError:
+        return []
+    return [config(n) for n in ns]
+
+
+def alta_contribuyente(cuit: str, razon_social: str, condicion: str, pv, ambiente: str = "produccion") -> str:
+    cuit = _cuit(cuit)
+    if len(cuit) != 11:
+        return "El CUIT tiene que tener 11 números"
+    if condicion not in CONDICIONES:
+        return "Condición inválida"
+    c = config(cuit)
+    c.update({"razon_social": razon_social.strip()[:120] or c["razon_social"], "condicion": condicion,
+              "pv": int(_num(pv)), "ambiente": "homologacion" if ambiente == "homologacion" else "produccion",
+              "activo": True})
+    guardar_config(c)
+    return ""
+
+
+def letra(c: dict, cond_receptor: str) -> str:
+    if c["condicion"] in ("monotributo", "exento"):
+        return "C"
+    return "A" if COND_RECEPTOR.get(cond_receptor, 5) in (1, 6) else "B"
+
+
+# ---------------------------------------------------------------- fichas
+def _ficha_nueva(tipo: str, **k) -> dict:
+    f = {"id": uuid.uuid4().hex[:10], "tipo": tipo, "receptor": "", "doc_nro": "", "cond_iva": "Consumidor Final",
+         "actividad": "Psicología", "moneda": "PES", "valor": 0.0, "estado": "Regular", "dias": [],
+         "sesiones_semana": 1, "desde": "", "hasta": "", "rescindido": "", "dia_factura": 1, "proximo_ajuste": "",
+         "ajuste_nota": "", "concepto": "", "obs": ""}
+    f.update({x: y for x, y in k.items() if x in f})
+    return f
+
+
+def guardar_ficha(cuit: str, datos: dict) -> str:
+    """Alta o modificación de una ficha desde la web. Devuelve '' o el error."""
+    c = config(cuit)
+    tipo = datos.get("tipo") or "sesiones"
+    if tipo not in ("sesiones", "recurrente", "alquiler"):
+        return "Tipo inválido"
+    doc = _cuit(datos.get("doc_nro"))
+    if doc and len(doc) not in (7, 8, 11):
+        return "El documento tiene que ser DNI (7-8 números) o CUIT (11)"
+    if len(doc) == 11 and not cuit_valido(doc):
+        return f"El CUIT {doc} no es válido (dígito verificador)"
+    valor = _num(datos.get("valor"))
+    if valor <= 0:
+        return "Falta el valor"
+    if (datos.get("cond_iva") or "Consumidor Final") != "Consumidor Final" and len(doc) != 11:
+        return "Para un receptor que no es consumidor final hace falta su CUIT"
+    campos = dict(receptor=str(datos.get("receptor") or "").strip().upper()[:80], doc_nro=doc,
+                  cond_iva=datos.get("cond_iva") if datos.get("cond_iva") in COND_RECEPTOR else "Consumidor Final",
+                  actividad=datos.get("actividad") if datos.get("actividad") in c["actividades"] else next(iter(c["actividades"])),
+                  moneda="DOL" if str(datos.get("moneda")).upper() in ("USD", "DOL", "U$S") else "PES", valor=valor,
+                  estado=datos.get("estado") if datos.get("estado") in ESTADOS_FICHA else "Regular",
+                  dias=leer_dias(datos.get("dias")) if not isinstance(datos.get("dias"), list) else datos["dias"],
+                  sesiones_semana=max(1, int(_num(datos.get("sesiones_semana")) or 1)),
+                  desde=str(datos.get("desde") or "")[:10], hasta=str(datos.get("hasta") or "")[:10],
+                  rescindido=str(datos.get("rescindido") or "")[:10], dia_factura=min(28, max(1, int(_num(datos.get("dia_factura")) or 1))),
+                  proximo_ajuste=str(datos.get("proximo_ajuste") or "")[:10], ajuste_nota=str(datos.get("ajuste_nota") or "")[:200],
+                  concepto=str(datos.get("concepto") or "")[:200], obs=str(datos.get("obs") or "")[:300])
+    if not campos["receptor"]:
+        return "Falta el nombre del receptor"
+    fid = datos.get("id")
+    f = next((x for x in c["fichas"] if x["id"] == fid), None) if fid else None
+    if f:
+        f.update(campos)
+        f["tipo"] = tipo
+    else:
+        c["fichas"].append(_ficha_nueva(tipo, **campos))
+    c["fichas"].sort(key=lambda x: (x["tipo"], x["receptor"]))
+    guardar_config(c)
+    return ""
+
+
+def baja_ficha(cuit: str, fid: str) -> None:
+    c = config(cuit)
+    for f in c["fichas"]:
+        if f["id"] == fid:
+            f["estado"] = "Baja"
+    guardar_config(c)
+
+
+def importar_agenda(cuit: str, contenido: bytes) -> dict:
+    """Importa la planilla 'Agenda' (la que se armó desde Mis Comprobantes). Actualiza por número de documento:
+    no duplica. Columnas por título: Receptor, Nro. doc., Condición IVA, Actividad, Moneda, Valor por sesión,
+    Sesiones por semana, Días, Estado, Observaciones."""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    wb = load_workbook(BytesIO(contenido), data_only=True, read_only=True)
+    ws = wb["Agenda"] if "Agenda" in wb.sheetnames else wb.worksheets[0]
+    filas = [list(r) for r in ws.iter_rows(values_only=True)]
+    h = [str(v or "").strip().lower() for v in filas[0]]
+    col = lambda *nombres: next((i for i, t in enumerate(h) if any(t.startswith(n) for n in nombres)), None)
+    ix = {"receptor": col("receptor"), "doc": col("nro. doc", "documento", "cuit"), "cond": col("condición iva", "condicion iva"),
+          "act": col("actividad"), "mon": col("moneda"), "valor": col("valor"), "ses": col("sesiones"), "dias": col("días", "dias"),
+          "estado": col("estado"), "obs": col("observ")}
+    if ix["receptor"] is None or ix["valor"] is None:
+        raise ErrorFacturador("La planilla no tiene las columnas Receptor y Valor por sesión")
+    c = config(cuit)
+    por_doc = {f["doc_nro"]: f for f in c["fichas"] if f["tipo"] == "sesiones" and f["doc_nro"]}
+    res = {"nuevas": 0, "actualizadas": 0, "sin_dias": 0, "errores": []}
+    g = lambda r, k: r[ix[k]] if ix[k] is not None and ix[k] < len(r) else None
+    for n, r in enumerate(filas[1:], start=2):
+        if not g(r, "receptor"):
+            continue
+        d = {"tipo": "sesiones", "receptor": g(r, "receptor"), "doc_nro": g(r, "doc"), "cond_iva": g(r, "cond") or "Consumidor Final",
+             "actividad": g(r, "act") or "Psicología", "moneda": g(r, "mon") or "Pesos", "valor": g(r, "valor"),
+             "sesiones_semana": g(r, "ses") or 1, "dias": str(g(r, "dias") or ""), "estado": g(r, "estado") or "Regular",
+             "obs": g(r, "obs") or ""}
+        if str(d["estado"]).startswith("A demanda"):
+            d["estado"] = "A demanda"
+        doc = _cuit(d["doc_nro"])
+        if doc in por_doc:
+            d["id"] = por_doc[doc]["id"]
+        err = guardar_ficha(cuit, d)
+        if err:
+            res["errores"].append(f"Fila {n} ({d['receptor']}): {err}")
+            continue
+        res["actualizadas" if doc in por_doc else "nuevas"] += 1
+        if not leer_dias(d["dias"]):
+            res["sin_dias"] += 1
+    return res
+
+
+def cuit_valido(c) -> bool:
+    d = _cuit(c)
+    if len(d) != 11:
+        return False
+    s = sum(int(a) * b for a, b in zip(d[:10], [5, 4, 3, 2, 7, 6, 5, 4, 3, 2]))
+    v = 11 - s % 11
+    v = 0 if v == 11 else (9 if v == 10 else v)
+    return v == int(d[10])
+
+
+# ---------------------------------------------------------------- días hábiles
+def feriados() -> set[str]:
+    return set(_leer(_ruta("feriados.json"), []))
+
+
+def habil(d: dt.date) -> bool:
+    return d.weekday() < 5 and d.isoformat() not in feriados()
+
+
+def siguiente_habil(d: dt.date) -> dt.date:
+    d += dt.timedelta(days=1)
+    while not habil(d):
+        d += dt.timedelta(days=1)
+    return d
+
+
+def primer_habil_del_mes(anio: int, mes: int) -> dt.date:
+    d = dt.date(anio, mes, 1)
+    while not habil(d):
+        d += dt.timedelta(days=1)
+    return d
+
+
+# ---------------------------------------------------------------- lotes
+def _ruta_lote(lid: str) -> str:
+    if not re.fullmatch(r"[\w-]{6,80}", lid or ""):
+        raise ErrorFacturador("Lote inválido")
+    return _ruta("lotes", f"{lid}.json")
+
+
+def lote(lid: str) -> dict | None:
+    lo = _leer(_ruta_lote(lid), None)
+    if lo:
+        _mezclar_resultados(lo)
+    return lo
+
+
+def guardar_lote(lo: dict) -> None:
+    _guardar(_ruta_lote(lo["id"]), lo)
+
+
+def lotes(cuit: str | None = None, abiertos: bool = False) -> list[dict]:
+    try:
+        ns = sorted(os.listdir(os.path.join(BASE, "lotes")), reverse=True)
+    except OSError:
+        return []
+    out = []
+    for n in ns:
+        if not n.endswith(".json"):
+            continue
+        lo = _leer(os.path.join(BASE, "lotes", n), None)
+        if not lo or (cuit and lo["cuit"] != cuit):
+            continue
+        _mezclar_resultados(lo)
+        if abiertos and lo["estado"] in ("emitido", "anulado"):
+            continue
+        out.append(lo)
+    return out
+
+
+def _item(c: dict, n: int, lid: str, f: dict | None, *, emisor: str, emisor_cond: str, pv: int, ambiente: str,
+          receptor: str, doc_nro: str, cond_iva: str, desc: str, importe: float, moneda: str, iva: str,
+          fecha_serv: str, auto: bool, motivo: str = "", concepto: int = 2) -> dict:
+    return {"id": f"{lid}-{n:03d}", "ficha": f["id"] if f else "", "emisor": emisor, "emisor_cond": emisor_cond,
+            "pv": pv, "ambiente": ambiente, "letra": letra({"condicion": emisor_cond}, cond_iva), "receptor": receptor,
+            "doc_nro": doc_nro, "cond_iva": cond_iva, "concepto": concepto, "desc": desc[:300], "importe": round(importe, 2),
+            "moneda": moneda, "iva": iva, "fecha_serv": fecha_serv, "auto": auto, "incluir": auto, "motivo": motivo,
+            "resultado": None}
+
+
+def _f_sesion(d: dt.date) -> str:
+    return f"{d.day}-{d.month}-{d.strftime('%y')}"
+
+
+def armar_semana(cuit: str, viernes: dt.date, por: str = "sistema") -> dict:
+    """Sesiones de sábado a viernes. Una factura por sesión."""
+    c = config(cuit)
+    desde = viernes - dt.timedelta(days=6)
+    lid = f"{cuit}-S{viernes:%Y%m%d}"
+    if os.path.exists(_ruta_lote(lid)):
+        raise ErrorFacturador("La semana ya está armada")
+    items, n = [], 0
+    for f in c["fichas"]:
+        if f["tipo"] != "sesiones" or f["estado"] in ("A demanda", "Baja", "Ocasional / ¿de baja?"):
+            continue
+        act = c["actividades"].get(f["actividad"]) or next(iter(c["actividades"].values()))
+        base = dict(emisor=cuit, emisor_cond=c["condicion"], pv=c["pv"], ambiente=c["ambiente"], receptor=f["receptor"],
+                    doc_nro=f["doc_nro"], cond_iva=f["cond_iva"], importe=f["valor"], moneda=f["moneda"],
+                    iva=act["iva"] if c["condicion"] == "RI" else "C")
+        if not f["dias"]:
+            n += 1
+            items.append(_item(c, n, lid, f, **base, desc=act["desc"], fecha_serv="", auto=False,
+                               motivo="Sin día de sesión en la ficha: poner la fecha a mano o completar la ficha"))
+            continue
+        for k in range(7):
+            d = desde + dt.timedelta(days=k)
+            if d.weekday() in f["dias"]:
+                n += 1
+                auto = f["estado"] == "Regular"
+                items.append(_item(c, n, lid, f, **base, desc=f"{act['desc']} F sesion: {_f_sesion(d)}",
+                                   fecha_serv=d.isoformat(), auto=auto,
+                                   motivo="" if auto else f"Ficha «{f['estado']}»: confirmar a mano"))
+    lo = {"id": lid, "cuit": cuit, "razon_social": c["razon_social"], "tipo": "semanal",
+          "periodo": f"{desde:%d/%m} al {viernes:%d/%m/%Y}", "creado": dt.datetime.now().isoformat(timespec="seconds"),
+          "creado_por": por, "estado": "borrador", "avisos": [], "items": items, "confirmado_por": ""}
+    guardar_lote(lo)
+    return lo
+
+
+def armar_mes(cuit: str, anio: int, mes: int, por: str = "sistema") -> dict:
+    """Recurrentes (honorarios) y alquileres del mes. Alquiler: por mes adelantado."""
+    c = config(cuit)
+    lid = f"{cuit}-M{anio:04d}{mes:02d}"
+    if os.path.exists(_ruta_lote(lid)):
+        raise ErrorFacturador("El mes ya está armado")
+    ini = dt.date(anio, mes, 1)
+    fin = (ini.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
+    items, n = [], 0
+    for f in c["fichas"]:
+        if f["tipo"] not in ("recurrente", "alquiler") or f["estado"] == "Baja":
+            continue
+        motivo, auto = "", f["estado"] == "Regular"
+        if f["tipo"] == "alquiler":
+            if f["desde"] and f["desde"] > fin.isoformat():
+                continue
+            if f["hasta"] and f["hasta"] < ini.isoformat():
+                motivo, auto = f"Contrato vencido el {f['hasta']}: no se factura salvo que se renueve", False
+            if f["rescindido"] and f["rescindido"] < ini.isoformat():
+                continue
+        if f["proximo_ajuste"] and f["proximo_ajuste"] <= fin.isoformat():
+            motivo = (motivo + "; " if motivo else "") + \
+                f"Toca ajuste ({f['ajuste_nota'] or 'según contrato'}): decidir el valor antes de emitir"
+            auto = False
+        act = c["actividades"].get(f["actividad"]) or next(iter(c["actividades"].values()))
+        desc = f["concepto"] or (f"Alquiler {ini:%m/%Y}" if f["tipo"] == "alquiler" else f"Honorarios {ini:%m/%Y}")
+        n += 1
+        items.append(_item(c, n, lid, f, emisor=cuit, emisor_cond=c["condicion"], pv=c["pv"], ambiente=c["ambiente"],
+                           receptor=f["receptor"], doc_nro=f["doc_nro"], cond_iva=f["cond_iva"], desc=desc,
+                           importe=f["valor"], moneda=f["moneda"], iva=act["iva"] if c["condicion"] == "RI" else "C",
+                           fecha_serv=ini.isoformat(), auto=auto, motivo=motivo))
+    lo = {"id": lid, "cuit": cuit, "razon_social": c["razon_social"], "tipo": "mensual", "periodo": f"{ini:%m/%Y}",
+          "creado": dt.datetime.now().isoformat(timespec="seconds"), "creado_por": por, "estado": "borrador",
+          "avisos": [], "items": items, "confirmado_por": "", "serv_hasta": fin.isoformat()}
+    guardar_lote(lo)
+    return lo
+
+
+def armar_planilla(cuit_empresa: str, periodo: str, razon_social: str, por: str) -> dict:
+    """Monotributistas de un cliente (Bianchi, Techsite): facturas C con lo INFORMADO en el módulo Monotributistas.
+    No usa 'completar hasta el tope': solo lo que el cliente informó."""
+    from . import monotributistas as mt
+    lid = f"{cuit_empresa}-P{periodo.replace('-', '')}-{uuid.uuid4().hex[:4]}"
+    items, n = [], 0
+    for x in mt.facturas(cuit_empresa, periodo, razon_social):
+        cm = config(x["cuit_monotributista"])
+        doc = _cuit(x["cuit_receptor"])
+        cond = "Consumidor Final" if not doc else "Responsable Inscripto"
+        motivo, auto = "", True
+        if not cm["pv"]:
+            motivo, auto = "Este monotributista no tiene punto de venta web service cargado (Facturador → alta)", False
+        if x["receptor"] == "a asignar":
+            motivo, auto = "Trabajo sin cliente asignado: completar receptor en Monotributistas", False
+        n += 1
+        a, m = int(periodo[:4]), int(periodo[5:])
+        it = _item(cm, n, lid, None, emisor=x["cuit_monotributista"], emisor_cond="monotributo", pv=cm["pv"],
+                   ambiente=cm["ambiente"], receptor=x["receptor"] if doc else "Consumidor final", doc_nro=doc,
+                   cond_iva=cond, desc=x["concepto"] or "Servicios", importe=x["importe"], moneda="PES", iva="C",
+                   fecha_serv=dt.date(a, m, 1).isoformat(), auto=auto, motivo=motivo)
+        it["monotributista"] = x["monotributista"]
+        items.append(it)
+    lo = {"id": lid, "cuit": cuit_empresa, "razon_social": razon_social, "tipo": "monotributistas", "periodo": periodo,
+          "creado": dt.datetime.now().isoformat(timespec="seconds"), "creado_por": por, "estado": "borrador",
+          "avisos": [], "items": items, "confirmado_por": ""}
+    guardar_lote(lo)
+    return lo
+
+
+# ---------------------------------------------------------------- confirmar y emitir
+def aplicar_cambios(lo: dict, form: dict) -> None:
+    """Cambios de la pantalla: incluir sí/no, importe, fecha de sesión. Renglón extra: 'extra_*'."""
+    for it in lo["items"]:
+        if it.get("resultado") and it["resultado"].get("ok"):
+            continue
+        k = it["id"]
+        it["incluir"] = form.get(f"incluir_{k}") == "1"
+        if form.get(f"importe_{k}"):
+            v = _num(form[f"importe_{k}"])
+            if v > 0:
+                it["importe"] = round(v, 2)
+        fs = form.get(f"fecha_{k}") or ""
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fs) and fs != it["fecha_serv"]:
+            it["fecha_serv"] = fs
+            d = dt.date.fromisoformat(fs)
+            it["desc"] = re.sub(r"F sesion: [\d-]+$", f"F sesion: {_f_sesion(d)}", it["desc"]) \
+                if "F sesion:" in it["desc"] else it["desc"] + f" F sesion: {_f_sesion(d)}"
+        if it["incluir"] and not it["fecha_serv"]:
+            it["incluir"] = False
+            it["motivo"] = "Falta la fecha de la sesión"
+
+
+def confirmar(lid: str, usuario: str, form: dict | None = None, automatico: bool = False) -> dict:
+    lo = lote(lid)
+    if not lo:
+        raise ErrorFacturador("No existe el lote")
+    if lo["estado"] in ("anulado",):
+        raise ErrorFacturador("El lote está anulado")
+    if form is not None:
+        aplicar_cambios(lo, form)
+    pend = [it for it in lo["items"] if it["incluir"] and not (it.get("resultado") or {}).get("ok")]
+    for it in pend:
+        if not it["pv"]:
+            raise ErrorFacturador(f"{it['receptor']}: el emisor no tiene punto de venta web service configurado")
+    lo["confirmado_por"] = "sistema (sin respuesta al 2º aviso)" if automatico else usuario
+    lo["confirmado"] = dt.datetime.now().isoformat(timespec="seconds")
+    lo["estado"] = "emitiendo" if pend else ("emitido" if any((i.get("resultado") or {}).get("ok") for i in lo["items"]) else "confirmado")
+    guardar_lote(lo)
+    if pend:
+        from . import pedidos
+        pedidos.encolar_facturador_emitir(lo, pend, lo["confirmado_por"])
+    return lo
+
+
+def anular(lid: str, usuario: str) -> None:
+    lo = lote(lid)
+    if lo and not any((i.get("resultado") or {}).get("ok") for i in lo["items"]):
+        lo["estado"], lo["anulado_por"] = "anulado", usuario
+        guardar_lote(lo)
+
+
+def _mezclar_resultados(lo: dict) -> None:
+    """Lee lo que publicó el robot (CAE o error) y actualiza el estado del lote."""
+    r = _leer(os.path.join(PUBLICO, "facturador", f"{lo['id']}.json"), {}) if re.fullmatch(r"[\w-]+", lo["id"]) else {}
+    if not r:
+        return
+    for it in lo["items"]:
+        if it["id"] in r:
+            it["resultado"] = r[it["id"]]
+    if lo["estado"] == "emitiendo":
+        pend = [i for i in lo["items"] if i["incluir"] and not i.get("resultado")]
+        if not pend:
+            lo["estado"] = "emitido" if all(i["resultado"].get("ok") for i in lo["items"] if i["incluir"]) else "con errores"
+
+
+# ---------------------------------------------------------------- avisos
+def _destinatarios(cuit: str, segundo: bool) -> tuple[list[str], list[str]]:
+    from . import usuarios
+    lista = usuarios.listar()            # (usuario, nombre, rol, activo, ultimo_ingreso, email)
+    mail = {u[0]: u[5] for u in lista if u[3] and u[5]}
+    sup = [u[5] for u in lista if u[3] and u[2] == "supervisor" and u[5]]
+    enc = (usuarios.datos_cliente(cuit) or {}).get("encargado") or ""
+    para = [mail[enc]] if enc in mail else []
+    if not para:
+        return sup, []
+    return para, (sup if segundo else [])
+
+
+def _texto_aviso(lo: dict, n: int, limite: dt.date) -> tuple[str, str]:
+    inc = [i for i in lo["items"] if i["incluir"]]
+    rev = [i for i in lo["items"] if not i["incluir"] and not (i.get("resultado") or {}).get("ok")]
+    tot = {}
+    for i in inc:
+        tot[i["moneda"]] = tot.get(i["moneda"], 0) + i["importe"]
+    t = " + ".join(f"{'USD' if m == 'DOL' else '$'} {v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+                   for m, v in tot.items()) or "—"
+    asunto = (f"{'2º aviso - ' if n == 2 else ''}Facturación {lo['tipo']} de {lo['razon_social'] or lo['cuit']} "
+              f"({lo['periodo']}): confirmar")
+    link = f"{URL_WEB}/facturador/lote/{lo['id']}" if URL_WEB else f"/facturador/lote/{lo['id']}"
+    cuerpo = (f"Hola,\n\nEstá armada la facturación {lo['tipo']} de {lo['razon_social'] or lo['cuit']} "
+              f"(CUIT {lo['cuit']}), período {lo['periodo']}.\n\n"
+              f"  Facturas listas para emitir: {len(inc)}  ({t})\n"
+              f"  Renglones que necesitan revisión (no se emiten solos): {len(rev)}\n\n"
+              f"Revisalas y confirmá acá: {link}\n\n")
+    if n == 1:
+        cuerpo += f"Si nadie confirma, el {limite:%d/%m} sale un segundo aviso.\n"
+    elif config(lo["cuit"]).get("emision_automatica"):
+        cuerpo += (f"SEGUNDO AVISO. Si nadie confirma, el {limite:%d/%m} desde las {HORA_AVISO} h el sistema emite "
+                   f"igual las {len(inc)} facturas listas. Los renglones a revisar quedan pendientes.\n")
+    else:
+        cuerpo += ("SEGUNDO AVISO. Este contribuyente no tiene emisión automática: no se emite nada hasta que "
+                   "alguien confirme.\n")
+    return asunto, cuerpo + "\nFacturador del estudio"
+
+
+def _avisar(lo: dict, n: int, limite: dt.date, ahora: dt.datetime) -> None:
+    para, cc = _destinatarios(lo["cuit"], segundo=n == 2)
+    asunto, cuerpo = _texto_aviso(lo, n, limite)
+    try:
+        from . import pedidos
+        pedidos.encolar_facturador_aviso(lo["cuit"], para, cc, asunto, cuerpo)
+        enviado = "encolado" if para else "sin destinatario (cargar mail del encargado o de la supervisora)"
+    except Exception as e:                      # sin bandeja: queda igual en la web
+        enviado = f"no se pudo encolar: {e}"
+    lo["avisos"].append({"n": n, "fecha": ahora.isoformat(timespec="minutes"), "para": para, "cc": cc, "mail": enviado,
+                         "limite": limite.isoformat()})
+    lo["estado"] = f"aviso{n}"
+
+
+def ciclo(ahora: dt.datetime | None = None) -> list[str]:
+    """Lo que corre el cron: arma los lotes que tocan, manda avisos y emite los vencidos. Devuelve un registro."""
+    ahora = ahora or dt.datetime.now()
+    hoy, reg = ahora.date(), []
+    if ahora.hour < HORA_AVISO:
+        return reg
+    for c in contribuyentes():
+        if not c["activo"] or not c["pv"]:
+            continue
+        hay_ses = any(f["tipo"] == "sesiones" and f["estado"] != "Baja" for f in c["fichas"])
+        hay_mes = any(f["tipo"] in ("recurrente", "alquiler") and f["estado"] != "Baja" for f in c["fichas"])
+        # viernes (o el último hábil de la semana si el viernes es feriado)
+        ult_habil = max((hoy - dt.timedelta(days=hoy.weekday()) + dt.timedelta(days=k) for k in range(5)
+                         if habil(hoy - dt.timedelta(days=hoy.weekday()) + dt.timedelta(days=k))), default=None)
+        if hay_ses and hoy == ult_habil:
+            viernes = hoy + dt.timedelta(days=4 - hoy.weekday())
+            try:
+                armar_semana(c["cuit"], viernes)
+                reg.append(f"{c['cuit']}: semana armada")
+            except ErrorFacturador:
+                pass
+        if hay_mes and hoy == primer_habil_del_mes(hoy.year, hoy.month):
+            try:
+                armar_mes(c["cuit"], hoy.year, hoy.month)
+                reg.append(f"{c['cuit']}: mes armado")
+            except ErrorFacturador:
+                pass
+    for lo in lotes(abiertos=True):
+        if lo["tipo"] == "monotributistas":
+            continue                            # lo confirma quien cargó lo informado; no se emite solo
+        if lo["estado"] == "borrador":
+            _avisar(lo, 1, siguiente_habil(hoy), ahora)
+            guardar_lote(lo)
+            reg.append(f"{lo['id']}: aviso 1")
+        elif lo["estado"] == "aviso1" and hoy >= dt.date.fromisoformat(lo["avisos"][-1]["limite"]):
+            _avisar(lo, 2, siguiente_habil(hoy), ahora)
+            guardar_lote(lo)
+            reg.append(f"{lo['id']}: aviso 2")
+        elif lo["estado"] == "aviso2" and hoy >= dt.date.fromisoformat(lo["avisos"][-1]["limite"]):
+            if not config(lo["cuit"]).get("emision_automatica"):
+                continue                        # sin emisión automática: espera a que alguien confirme
+            try:
+                confirmar(lo["id"], "sistema", automatico=True)
+                reg.append(f"{lo['id']}: emitido sin respuesta al 2º aviso")
+            except ErrorFacturador as e:
+                reg.append(f"{lo['id']}: no se pudo emitir solo: {e}")
+    return reg
+
+
+def _main():
+    if len(sys.argv) > 1 and sys.argv[1] == "ciclo":
+        for r in ciclo():
+            print(r)
+    else:
+        print(__doc__)
+
+
+if __name__ == "__main__":
+    _main()

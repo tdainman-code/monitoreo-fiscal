@@ -316,6 +316,17 @@ def login_miba(ctx, usuario: str, clave: str):
             raise arca.RequiereIntervencion("miBA pide un código de verificación: no se puede ingresar automáticamente")
         raise arca.ClaveInvalida(f"miBA no aceptó el usuario o la contraseña{': ' + err if err else ''}")
     page.wait_for_load_state("domcontentloaded")
+    # 07/12/2026: con el servidor cargado, el menú se leía antes de terminar de cargar (la prueba simulada de miBA
+    # fallaba a veces solo allá: "no se pudo leer ningún servicio"). Se espera la carga y que haya enlaces en el menú.
+    for estado in ("load", "networkidle"):
+        try:
+            page.wait_for_load_state(estado, timeout=20_000)
+        except Exception:
+            pass
+    try:
+        page.wait_for_function("() => document.querySelectorAll('a[href], [onclick]').length > 0", timeout=20_000)
+    except Exception:
+        pass
     arca.pausa(1.5, 2.5)
     return page
 
