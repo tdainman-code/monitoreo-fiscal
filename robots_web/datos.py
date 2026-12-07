@@ -1383,6 +1383,10 @@ def fallas(cuit: str) -> list[dict]:
             estado["agip"] = (f, "sin Clave Ciudad cargada")
     # 04/12/2026: la DDJJ de IVA también se lee fuera de la corrida (lectura automática / botón de la proyección): si
     # después del error quedó leída bien, el error viejo no va más
+    # 07/12/2026 (captura de Gaby, Baiz Lucas Fabricio): monotributista / exento -> no tiene DDJJ de IVA: un error viejo
+    # del Portal IVA (de antes de que el robot dejara de leerle la DDJJ) no se borraba nunca porque no se vuelve a leer
+    if estado.get("iva_ddjj") and _no_inscripto_iva(cuit, base):
+        estado["iva_ddjj"] = None
     if estado.get("iva_ddjj"):
         ei = _leer(os.path.join(base, "iva_ddjj", "_estado.json")) or {}
         if ei.get("estado") == "ok" and str(ei.get("fecha") or "")[:10] >= str(estado["iva_ddjj"][0] or "")[:10]:
