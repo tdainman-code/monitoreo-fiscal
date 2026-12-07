@@ -223,5 +223,43 @@ for u in ("/facturador", f"/facturador/{PSI}", f"/facturador/lote/{lid}", f"/fac
     chk(rr.status_code == 200, f"GET {u} → {rr.status_code}")
 chk(b"B 00005-" in cl.get(f"/facturador/lote/{lid}").data, "la pantalla del lote muestra los números")
 
+# ---------- recurrentes sugeridos desde lo facturado (Mis Comprobantes emitidos) — Gaby 07/12/2026
+from robots_web import datos as _datos  # noqa: E402
+_datos.DATOS = os.path.join(R, "raiz_datos")
+EST = "20900077786"          # un estudio de prueba (RI) que factura honorarios todos los meses
+CLI_A, CLI_B, UNA_VEZ = "30900066674", "20900088893", "27900011127"
+CAB = "Fecha de Emisión;Tipo de Comprobante;Punto de Venta;Número Desde;Tipo Doc. Receptor;Nro. Doc. Receptor;Denominación Receptor;Tipo Cambio;Moneda;Imp. Neto Gravado;Imp. Neto No Gravado;Imp. Op. Exentas;Total IVA;Imp. Total\n"
+for per, imp_a in (("2026-09", "100000,00"), ("2026-10", "100000,00"), ("2026-11", "120000,00")):
+    os.makedirs(os.path.join(_datos.DATOS, EST, per), exist_ok=True)
+    filas = [f"05/{per[-2:]}/2026;1 - Factura A;3;1;80;{CLI_A};EMPRESA EJEMPLO S A;1;PES;{imp_a};0;0;21000,00;999999,00",
+             f"10/{per[-2:]}/2026;6 - Factura B;3;2;80;{CLI_B};CLIENTE B DE PRUEBA;1;PES;0;0;0;0;50000,00",
+             f"11/{per[-2:]}/2026;3 - Nota de Crédito A;3;3;80;{UNA_VEZ};NOTA DE CREDITO;1;PES;1000,00;0;0;210,00;1210,00"]
+    if per == "2026-10":
+        filas.append(f"12/10/2026;6 - Factura B;3;4;80;{UNA_VEZ};UNA SOLA VEZ;1;PES;0;0;0;0;7000,00")
+    open(os.path.join(_datos.DATOS, EST, per, "emitidos.csv"), "w", encoding="utf-8").write(CAB + "\n".join(filas) + "\n")
+fz.alta_contribuyente(EST, "ESTUDIO DE PRUEBA", "RI", 7)
+sg = fz.sugerir_recurrentes(EST)
+chk(sorted(x["doc"] for x in sg) == sorted([CLI_A, CLI_B]), f"sugiere los facturados en 2 meses o más; no la única vez ni las notas ({[x['doc'] for x in sg]})")
+a = next(x for x in sg if x["doc"] == CLI_A)
+chk(a["valor"] == 120000 and a["cond_iva"] == "Responsable Inscripto" and a["meses"] == 3,
+    "factura A: sugiere el NETO de la última (120.000), receptor RI")
+b = next(x for x in sg if x["doc"] == CLI_B)
+chk(b["valor"] == 50000 and b["revisar_cond"], "factura B a un CUIT: total, con la condición de IVA para confirmar")
+chk(fz.agregar_sugeridos(EST, [CLI_A, CLI_B], "Medios (gravado)") == (2, []) and fz.sugerir_recurrentes(EST) == [],
+    "agregados como recurrentes; ya no se vuelven a sugerir")
+fa = next(f for f in fz.config(EST)["fichas"] if f["doc_nro"] == CLI_A)
+fa["valor_fecha"] = "2026-11-01"           # el valor de la ficha es anterior a la última factura
+c = fz.config(EST); c["fichas"] = [fa if f["id"] == fa["id"] else f for f in c["fichas"]]
+fa["valor"] = 100000
+fz.guardar_config(c)
+lm = fz.armar_mes(EST, 2026, 12)
+ia = next(i for i in lm["items"] if i["doc_nro"] == CLI_A)
+chk(ia["importe"] == 120000 and "Valor sugerido" in ia["motivo"], "el mes sugiere el importe de la última factura emitida")
+fz.confirmar(lm["id"], "gaby", {**{f"incluir_{i['id']}": "1" for i in lm["items"]}, f"importe_{ia['id']}": "130.000,00"})
+fa = next(f for f in fz.config(EST)["fichas"] if f["doc_nro"] == CLI_A)
+chk(fa["valor"] == 130000 and fa["valor_fecha"] == dt.date.today().isoformat(),
+    "el importe confirmado a mano queda como próxima sugerencia")
+chk(cl.get(f"/facturador/{EST}?sugerir=1").status_code == 200, "pantalla de sugeridos")
+
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

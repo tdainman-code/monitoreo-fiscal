@@ -166,7 +166,7 @@ def _ficha_nueva(tipo: str, **k) -> dict:
     f = {"id": uuid.uuid4().hex[:10], "tipo": tipo, "receptor": "", "doc_nro": "", "cond_iva": "Consumidor Final",
          "actividad": "Psicología", "moneda": "PES", "valor": 0.0, "estado": "Regular", "dias": [],
          "sesiones_semana": 1, "desde": "", "hasta": "", "rescindido": "", "dia_factura": 1, "proximo_ajuste": "",
-         "ajuste_nota": "", "concepto": "", "obs": ""}
+         "ajuste_nota": "", "concepto": "", "obs": "", "valor_fecha": ""}
     f.update({x: y for x, y in k.items() if x in f})
     return f
 
@@ -202,11 +202,14 @@ def guardar_ficha(cuit: str, datos: dict) -> str:
         return "Falta el nombre del receptor"
     fid = datos.get("id")
     f = next((x for x in c["fichas"] if x["id"] == fid), None) if fid else None
+    hoy = dt.date.today().isoformat()
     if f:
+        if abs(float(f.get("valor") or 0) - campos["valor"]) > 0.005:
+            campos["valor_fecha"] = hoy          # 07/12/2026: cuándo se cargó este valor (vs. la última factura emitida)
         f.update(campos)
         f["tipo"] = tipo
     else:
-        c["fichas"].append(_ficha_nueva(tipo, **campos))
+        c["fichas"].append(_ficha_nueva(tipo, valor_fecha=hoy, **campos))
     c["fichas"].sort(key=lambda x: (x["tipo"], x["receptor"]))
     guardar_config(c)
     return ""
@@ -260,6 +263,95 @@ def importar_agenda(cuit: str, contenido: bytes) -> dict:
         if not leer_dias(d["dias"]):
             res["sin_dias"] += 1
     return res
+
+
+# ---------------------------------------------------------------- lo ya facturado (Mis Comprobantes emitidos) 07/12/2026
+FACTURAS = {1: "A", 6: "B", 11: "C", 51: "M", 201: "A", 206: "B", 211: "C"}   # solo facturas (no notas)
+
+
+def _iso(f: str) -> str:
+    f = (f or "").strip()
+    m = re.fullmatch(r"(\d{2})/(\d{2})/(\d{4})", f)
+    return f"{m[3]}-{m[2]}-{m[1]}" if m else f[:10]
+
+
+def emitidas(cuit: str, meses: int = 6) -> list[dict]:
+    """Facturas emitidas por el contribuyente en los últimos `meses` períodos bajados (las baja el robot de Mis
+    Comprobantes: DATOS/<cuit>/<aaaa-mm>/emitidos.csv). Importe: en la A el neto (lo que se carga en la ficha), en la B y
+    la C el total; en la moneda original."""
+    import csv
+    import glob
+    from . import datos
+    rutas = sorted(glob.glob(os.path.join(datos.DATOS, cuit, "[0-9][0-9][0-9][0-9]-[0-9][0-9]", "emitidos.csv")))[-meses:]
+    out = []
+    for ruta in rutas:
+        per = os.path.basename(os.path.dirname(ruta))
+        try:
+            with open(ruta, encoding="utf-8-sig", errors="replace") as fh:
+                for r in csv.DictReader(fh, delimiter=";"):
+                    r = {k.strip(): (v or "").strip() for k, v in r.items() if isinstance(k, str) and not isinstance(v, list)}
+                    m = re.match(r"\s*(\d+)", r.get("Tipo") or r.get("Tipo de Comprobante") or "")
+                    letra_f = FACTURAS.get(int(m[1])) if m else None
+                    if not letra_f:
+                        continue
+                    neto = sum(_num(r.get(k)) for k in ("Imp. Neto Gravado Total", "Imp. Neto Gravado",
+                                                          "Imp. Neto No Gravado", "Imp. Op. Exentas")
+                               if k != "Imp. Neto Gravado" or "Imp. Neto Gravado Total" not in r)
+                    total = _num(r.get("Imp. Total"))
+                    mon = (r.get("Moneda") or "PES").upper()
+                    out.append({"periodo": per, "fecha": _iso(r.get("Fecha de Emisión") or r.get("Fecha") or ""),
+                                "letra": letra_f, "doc": _cuit(r.get("Nro. Doc. Receptor") or ""),
+                                "nombre": (r.get("Denominación Receptor") or "").upper()[:80],
+                                "moneda": "DOL" if mon in ("DOL", "USD", "U$S") else "PES",
+                                "importe": round(neto if letra_f == "A" and neto else total, 2)})
+        except OSError:
+            continue
+    return out
+
+
+def ultima_emitida(cuit: str, doc: str, moneda: str) -> dict | None:
+    xs = [e for e in emitidas(cuit) if e["doc"] == doc and e["moneda"] == moneda and e["importe"] > 0]
+    return max(xs, key=lambda e: e["fecha"]) if xs else None
+
+
+def sugerir_recurrentes(cuit: str, meses: int = 6, minimo: int = 2) -> list[dict]:
+    """Receptores facturados en al menos `minimo` meses distintos de los últimos `meses` y que todavía no tienen ficha:
+    candidatos a recurrente, con el último importe como valor sugerido (Gaby 07/12/2026: "voy cambiando cuando el
+    cliente puede")."""
+    ya = {f["doc_nro"] for f in config(cuit)["fichas"] if f["estado"] != "Baja" and f["doc_nro"]}
+    por = {}
+    for e in emitidas(cuit, meses):
+        if e["doc"] and e["doc"] not in ya and len(e["doc"]) in (7, 8, 11) and e["doc"] != cuit:
+            por.setdefault(e["doc"], []).append(e)
+    out = []
+    for doc, xs in por.items():
+        pers = sorted({x["periodo"] for x in xs})
+        if len(pers) < minimo:
+            continue
+        u = max(xs, key=lambda x: x["fecha"])
+        cond = "Responsable Inscripto" if u["letra"] == "A" else "Consumidor Final"
+        out.append({"doc": doc, "receptor": u["nombre"] or doc, "cond_iva": cond, "moneda": u["moneda"], "valor": u["importe"],
+                    "ultima": u["fecha"], "meses": len(pers), "por_mes": round(len(xs) / len(pers), 1), "letra": u["letra"],
+                    "revisar_cond": u["letra"] != "A" and len(doc) == 11})
+    return sorted(out, key=lambda x: (-x["meses"], x["receptor"]))
+
+
+def agregar_sugeridos(cuit: str, docs: list[str], actividad: str = "") -> tuple[int, list[str]]:
+    n, errores = 0, []
+    sug = {x["doc"]: x for x in sugerir_recurrentes(cuit)}
+    for d in docs:
+        x = sug.get(d)
+        if not x:
+            continue
+        err = guardar_ficha(cuit, {"tipo": "recurrente", "receptor": x["receptor"], "doc_nro": x["doc"], "cond_iva": x["cond_iva"],
+                                   "actividad": actividad, "moneda": x["moneda"], "valor": x["valor"], "estado": "Regular",
+                                   "obs": f"Desde lo facturado: última {x['ultima']}, {x['meses']} meses"
+                                          + ("; confirmar la condición de IVA del receptor" if x["revisar_cond"] else "")})
+        if err:
+            errores.append(f"{x['receptor']}: {err}")
+        else:
+            n += 1
+    return n, errores
 
 
 def cuit_valido(c) -> bool:
@@ -405,12 +497,20 @@ def armar_mes(cuit: str, anio: int, mes: int, por: str = "sistema") -> dict:
             motivo = (motivo + "; " if motivo else "") + \
                 f"Toca ajuste ({f['ajuste_nota'] or 'según contrato'}): decidir el valor antes de emitir"
             auto = False
+        valor = f["valor"]
+        if f["tipo"] == "recurrente" and f["doc_nro"]:
+            # 07/12/2026 (Gaby): el valor va SUGERIDO; si después de cargarlo se facturó otro importe (lo cambió cuando
+            # el cliente pudo), se sugiere el de la última factura emitida.
+            u = ultima_emitida(cuit, f["doc_nro"], f["moneda"])
+            if u and u["fecha"] >= (f.get("valor_fecha") or "") and abs(u["importe"] - valor) > 0.005:
+                valor = u["importe"]
+                motivo = (motivo + "; " if motivo else "") + f"Valor sugerido: el de la última factura ({u['fecha']})"
         act = c["actividades"].get(f["actividad"]) or next(iter(c["actividades"].values()))
         desc = f["concepto"] or (f"Alquiler {ini:%m/%Y}" if f["tipo"] == "alquiler" else f"Honorarios {ini:%m/%Y}")
         n += 1
         items.append(_item(c, n, lid, f, emisor=cuit, emisor_cond=c["condicion"], pv=c["pv"], ambiente=c["ambiente"],
                            receptor=f["receptor"], doc_nro=f["doc_nro"], cond_iva=f["cond_iva"], desc=desc,
-                           importe=f["valor"], moneda=f["moneda"], iva=act["iva"] if c["condicion"] == "RI" else "C",
+                           importe=valor, moneda=f["moneda"], iva=act["iva"] if c["condicion"] == "RI" else "C",
                            fecha_serv=ini.isoformat(), auto=auto, motivo=motivo))
     lo = {"id": lid, "cuit": cuit, "razon_social": c["razon_social"], "tipo": "mensual", "periodo": f"{ini:%m/%Y}",
           "creado": dt.datetime.now().isoformat(timespec="seconds"), "creado_por": por, "estado": "borrador",
@@ -459,8 +559,9 @@ def aplicar_cambios(lo: dict, form: dict) -> None:
         it["incluir"] = form.get(f"incluir_{k}") == "1"
         if form.get(f"importe_{k}"):
             v = _num(form[f"importe_{k}"])
-            if v > 0:
+            if v > 0 and abs(v - it["importe"]) > 0.005:
                 it["importe"] = round(v, 2)
+                it["valor_cambiado"] = True
         fs = form.get(f"fecha_{k}") or ""
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fs) and fs != it["fecha_serv"]:
             it["fecha_serv"] = fs
@@ -484,6 +585,14 @@ def confirmar(lid: str, usuario: str, form: dict | None = None, automatico: bool
     for it in pend:
         if not it["pv"]:
             raise ErrorFacturador(f"{it['receptor']}: el emisor no tiene punto de venta web service configurado")
+    # 07/12/2026: el importe confirmado a mano en un recurrente / alquiler queda como valor de la ficha (próxima sugerencia)
+    if lo["tipo"] == "mensual" and any(it.get("valor_cambiado") for it in pend):
+        c = config(lo["cuit"])
+        for it in pend:
+            f = next((x for x in c["fichas"] if x["id"] == it.get("ficha")), None)
+            if it.get("valor_cambiado") and f:
+                f["valor"], f["valor_fecha"] = it["importe"], dt.date.today().isoformat()
+        guardar_config(c)
     lo["confirmado_por"] = "sistema (sin respuesta al 2º aviso)" if automatico else usuario
     lo["confirmado"] = dt.datetime.now().isoformat(timespec="seconds")
     lo["estado"] = "emitiendo" if pend else ("emitido" if any((i.get("resultado") or {}).get("ok") for i in lo["items"]) else "confirmado")

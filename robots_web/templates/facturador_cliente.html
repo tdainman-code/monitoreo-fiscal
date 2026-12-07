@@ -34,6 +34,19 @@ Subir el .crt de ARCA: <input type="file" name="crt" accept=".crt,.pem,.cer"> <b
 </ol></div>{% endif %}
 
 <h2>Fichas</h2>
+<p><a href="{{ url_for('facturador_cliente', cuit=c.cuit, sugerir=1) }}#sugeridos">🔎 Sugerir recurrentes desde lo facturado (Mis Comprobantes, últimos 6 meses)</a></p>
+{% if sugeridos is not none %}<div class="caja" id="sugeridos">
+{% if sugeridos %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="agregar_sugeridos">
+<p>Receptores facturados en 2 meses o más que todavía no tienen ficha. El valor queda como <b>sugerido</b>: cada mes se puede cambiar antes de confirmar, y el importe confirmado pasa a ser la próxima sugerencia.</p>
+<table class="tabla"><tr><th></th><th>Receptor</th><th>Doc.</th><th>Condición IVA</th><th>Último importe</th><th>Última factura</th><th>Meses</th><th>Facturas por mes</th></tr>
+{% for x in sugeridos %}<tr><td><input type="checkbox" name="doc" value="{{ x.doc }}" {{ 'checked' if x.meses >= 3 }}></td><td>{{ x.receptor }}</td><td>{{ x.doc }}</td>
+<td>{{ x.cond_iva }}{% if x.revisar_cond %} <small class="sutil">(confirmar)</small>{% endif %}</td>
+<td>{{ 'USD' if x.moneda == 'DOL' else '$' }} {{ '{:,.2f}'.format(x.valor).replace(',', 'X').replace('.', ',').replace('X', '.') }}{% if x.letra == 'A' %} <small class="sutil">neto</small>{% endif %}</td>
+<td>{{ x.ultima }}</td><td>{{ x.meses }}</td><td>{{ x.por_mes }}</td></tr>{% endfor %}</table>
+<label>Actividad <select name="actividad">{% for n in c.actividades %}<option>{{ n }}</option>{% endfor %}</select></label>
+<button>Agregar los tildados como recurrentes</button></form>
+{% else %}<p>No hay receptores facturados en 2 meses o más sin ficha (o todavía no se bajó Mis Comprobantes de este contribuyente).</p>{% endif %}
+</div>{% endif %}
 <form method="post" enctype="multipart/form-data" style="margin:6px 0"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="importar">
 Importar agenda (Excel, hoja «Agenda»): <input type="file" name="archivo" accept=".xlsx"> <button class="gris">Importar</button></form>
 <table class="tabla"><tr><th>Receptor</th><th>Tipo</th><th>Doc.</th><th>Actividad</th><th>Valor</th><th>Días / período</th><th>Estado</th><th></th></tr>

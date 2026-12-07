@@ -77,6 +77,9 @@ def registrar(app, A):
                 elif acc == "ficha":
                     err = fz.guardar_ficha(cuit, f.to_dict())
                     flash(err or "Ficha guardada", "error" if err else "ok")
+                elif acc == "agregar_sugeridos":
+                    n, errs = fz.agregar_sugeridos(cuit, f.getlist("doc"), f.get("actividad", ""))
+                    flash(f"{n} recurrente(s) agregado(s)" + (": " + " · ".join(errs[:5]) if errs else ""), "error" if errs else "ok")
                 elif acc == "baja_ficha":
                     fz.baja_ficha(cuit, f.get("id", ""))
                 elif acc == "importar" and request.files.get("archivo"):
@@ -101,7 +104,8 @@ def registrar(app, A):
             c["razon_social"] = info.get("razon_social", "")
         editar = next((x for x in c["fichas"] if x["id"] == request.args.get("editar")), None)
         cert = fz.estado_certificado(cuit)
-        return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
+        sugeridos = fz.sugerir_recurrentes(cuit) if request.args.get("sugerir") else None
+        return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), sugeridos=sugeridos, lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
                                condiciones=fz.CONDICIONES, cond_receptor=fz.COND_RECEPTOR, ivas=fz.IVAS,
                                estados=fz.ESTADOS_FICHA, editar=editar)
 
