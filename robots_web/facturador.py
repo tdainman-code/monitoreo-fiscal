@@ -47,8 +47,10 @@ ESTADOS_FICHA = ("Regular", "A revisar", "A demanda", "Ocasional / ¿de baja?", 
 # Si se decide que va como EXENTO, se cambia en la pantalla del contribuyente (iva = "exento").
 ACTIVIDADES_DEFECTO = {
     "Psicología": {"desc": "Servicios de atención psicológica. Se expide la presente para gestión de reintegro en Obra Social.",
-                   "iva": "0"},
-    "Cursos": {"desc": "Capacitación según planes de estudio oficiales vigentes.", "iva": "0"},
+                   "iva": "exento"},
+    # 07/12/2026 (Gaby): las sesiones y los cursos van como EXENTOS (antes se facturaban mal, en "Neto gravado 0 %",
+    # sin perjuicio fiscal); se corrige de acá en más. Se puede cambiar por actividad en la ficha del contribuyente.
+    "Cursos": {"desc": "Capacitación según planes de estudio oficiales vigentes.", "iva": "exento"},
     "Medios (gravado)": {"desc": "Servicios profesionales.", "iva": "21"},
 }
 

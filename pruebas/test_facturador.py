@@ -68,7 +68,7 @@ chk(not any(i["receptor"].startswith("EMPRESA EJEMPLO") for i in lo["items"]), "
 ara = next(i for i in lo["items"] if i["receptor"].startswith("ALUMNO CUATRO"))
 chk(ara["desc"] == "Capacitación según planes de estudio oficiales vigentes. F sesion: 11-12-26", f"descripción como hoy ({ara['desc']})")
 gol = next(i for i in lo["items"] if i["receptor"].startswith("PACIENTE UNO"))
-chk(gol["fecha_serv"] == "2026-12-09" and gol["letra"] == "B" and gol["iva"] == "0", "Paciente 1: miércoles 9, B, gravado 0 % (como factura hoy)")
+chk(gol["fecha_serv"] == "2026-12-09" and gol["letra"] == "B" and gol["iva"] == "exento", "Paciente 1: miércoles 9, B, EXENTO (Gaby 07/12: se corrige el gravado 0 %)")
 peds = [json.load(open(p)) for p in glob.glob(f"{R}/bandeja/pedidos/*.json")]
 av1 = [p for p in peds if p["robot"] == "facturador_aviso"]
 chk(len(av1) == 1 and av1[0]["para"] == ["tomas@estudio.com"] and av1[0]["cc"] == [], "aviso 1 al encargado")
@@ -131,7 +131,8 @@ usd = next(c for c, x in FakeCli.pedidos if c["moneda"] == "DOL")
 chk(usd["cotiz"] == 1450.5 and usd["total"] == 100 and usd["misma_moneda"] and "<ar:CanMisMonExt>S" in
     next(x for c, x in FakeCli.pedidos if c["moneda"] == "DOL"), "USD: cotización de ARCA, cobra en dólares")
 x0 = FakeCli.pedidos[0][1]
-chk("<ar:AlicIva><ar:Id>3</ar:Id>" in x0 and "<ar:ImpIVA>0.00" in x0 and "<ar:CbteTipo>6" in x0, "B gravado 0 % (alícuota Id 3)")
+chk("<ar:AlicIva>" not in x0 and "<ar:ImpOpEx>" in x0 and "<ar:ImpOpEx>0.00" not in x0 and "<ar:ImpNeto>0.00" in x0
+    and "<ar:CbteTipo>6" in x0, "B exento: va en ImpOpEx, sin alícuota de IVA")
 chk("<ar:FchServDesde>20261207" in "".join(x for _, x in FakeCli.pedidos), "fecha de servicio = día de la sesión")
 
 # ---------- importes según letra e IVA
