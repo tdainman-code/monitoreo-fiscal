@@ -1234,7 +1234,7 @@ def que_hacer(msg: str) -> str:
         return "cargar la CIT de ARBA en 🔐 Claves"
     if re.search(r"sin Clave Ciudad", m, re.I):
         return "cargar la Clave Ciudad de AGIP en 🔐 Claves"
-    if re.search(r"rechaz|clave inv[aá]lida|ClaveInvalida|contrase", m, re.I):
+    if re.search(r"rechaz|clave inv[aá]lida|ClaveInvalida|contrase|no acept[oó] la CIT", m, re.I):
         return "la clave no anda: cargar la nueva en 🔐 Claves"
     if re.search(r"ya se hab[ií]a abierto en esta sesi[oó]n", m, re.I):
         return "falla de la página del organismo: se reintenta en la corrida siguiente; si se repite, avisar"

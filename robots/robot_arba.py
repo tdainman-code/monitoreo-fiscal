@@ -69,6 +69,17 @@ def login(ctx, cuit: str, cit: str):
         page.wait_for_load_state("networkidle", timeout=20_000)
     except Exception:
         pass
+    # 07/12/2026 (captura de Gaby, Belvedere 20-10919480-9; 28 clientes): ARBA lo mandó a la página de ARCA "Ingresar con
+    # Clave Fiscal" (auth.afip.gob.ar, con el CUIT ya escrito). La URL trae app.arba.gov.ar en el parámetro "service" y
+    # pasaba como si hubiera entrado; después fallaba como "la pantalla no muestra el CUIT". Ahora se dice qué pasó.
+    if re.search(r"afip\.gob\.ar|arca\.gob\.ar", re.sub(r"\?.*", "", page.url), re.I) or \
+            re.search(r"Ingresar con Clave Fiscal", page.inner_text("body")[:3000], re.I):
+        try:
+            _guardar_pantalla(page, cuit)
+        except Exception:
+            pass
+        raise arca.RequiereIntervencion("ARBA no aceptó la CIT y mandó a ingresar con Clave Fiscal de ARCA: revisar "
+                                        "la CIT de ARBA de este cliente (puede estar vencida o haberse cambiado)")
     solo = ""
     for _ in range(10):
         solo = re.sub(r"\D", "", page.inner_text("body"))
