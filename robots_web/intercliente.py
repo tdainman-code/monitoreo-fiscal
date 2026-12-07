@@ -261,8 +261,32 @@ def excel(desde: str = "", hasta: str = "", cliente: str = "") -> bytes:
         ws.append([p["nombre_comprador"], p["comprador"], p["nombre_vendedor"], p["vendedor"], p["comprobantes"],
                    *[p[x[0]] for x in IMPORTES], "Sí (sin comisión)" if p["conocidos"] else "No",
                    p["porcentaje"], p["comision"], p["estado"], p["nota"]])
+        if not p["conocidos"] and (p["porcentaje"] is None or p["consultar"]):
+            for c in ws[ws.max_row]:
+                c.fill = PatternFill("solid", fgColor="FFF2CC")
     for i, w in enumerate((34, 14, 34, 14, 13, *[15] * len(IMPORTES), 18, 12, 14, 26, 40), 1):
         ws.column_dimensions[ws.cell(3, i).column_letter].width = w
+    ws.freeze_panes = "C4"
+    # 07/12/2026 (Gaby): los renglones sin porcentaje o "a consultar" (los que hay que hablar) en una solapa propia, primera
+    wp = wb.create_sheet("A hablar", 0)
+    pend = [p for p in r["todos_pares"] if not p["conocidos"] and (p["porcentaje"] is None or p["consultar"])]
+    wp.append([f"Renglones para hablar: sin porcentaje o marcados «a consultar» ({len(pend)})"])
+    wp["A1"].font = Font(bold=True, size=12)
+    wp.append([])
+    wp.append(["Comprador (paga)", "CUIT comprador", "Vendedor", "CUIT vendedor", "Comprobantes", "Total facturado",
+               "% comisión", "Estado", "Nota / qué consultar", "% acordado (completar)"])
+    for c in wp[3]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1F4E78")
+    for p in sorted(pend, key=lambda p: (p["nombre_comprador"], -p["total"])):
+        wp.append([p["nombre_comprador"], p["comprador"], p["nombre_vendedor"], p["vendedor"], p["comprobantes"], p["total"],
+                   p["porcentaje"], p["estado"], p["nota"], None])
+        wp.cell(wp.max_row, 6).number_format = "#,##0.00"
+    if not pend:
+        wp.append(["No hay renglones sin porcentaje ni a consultar."])
+    for i, w in enumerate((34, 14, 34, 14, 13, 18, 12, 18, 40, 16), 1):
+        wp.column_dimensions[get_column_letter(i)].width = w
+    wp.freeze_panes = "A4"
     wc = wb.create_sheet("Comprobantes")
     wc.append(["Todos los comprobantes entre clientes, uno por uno (como el Libro IVA)"])
     wc["A1"].font = Font(bold=True)

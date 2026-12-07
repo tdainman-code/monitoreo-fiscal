@@ -1256,6 +1256,9 @@ ok('value="f931"' in cl2.get(f"/cliente/{C2}/relacion").text, "relación D/C: bo
 _rx = cl2.get(f"/cliente/{C2}/relacion/excel")
 ok(_rx.status_code == 200 and _rx.data[:2] == b"PK" and "Excel de esta relación" in cl2.get(f"/cliente/{C2}/relacion").text,
    "relación D/C: se baja en Excel lo que se ve en pantalla")
+import io as _io7, openpyxl as _ox7  # noqa: E402,E401
+_wb7 = _ox7.load_workbook(_io7.BytesIO(_ic.excel()))
+ok(_wb7.sheetnames[0] == "A hablar", "Excel entre clientes: primera solapa con los renglones para hablar (sin % / a consultar)")
 # porcentaje por cliente comprador y sugerencia de lo ya usado (05/12/2026)
 os.makedirs(os.path.join(D, C, "2026-09"), exist_ok=True)
 open(os.path.join(D, C, "2026-09", "emitidos.csv"), "w", encoding="utf-8").write(
