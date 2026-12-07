@@ -150,10 +150,30 @@ def guardar_lista(carpeta: str, empleados: dict, estado: dict) -> None:
         json.dump(previo, f, ensure_ascii=False, indent=1)
 
 
+def no_es_empleador(cuit: str) -> bool:
+    """07/12/2026 (Gaby: "la mayoría los conozco y no tienen empleados"): True si el último Sistema Registral leído tiene
+    impuestos y entre ellos NO está el 301 (Empleador) activo. Sin Sistema Registral leído: False (se intenta)."""
+    import glob as _g
+    import json as _j
+    rutas = sorted(_g.glob(os.path.join(DATOS, cuit, "sistema_registral", "*.json")))
+    if not rutas:
+        return False
+    try:
+        with open(rutas[-1], encoding="utf-8") as f:
+            imp = (_j.load(f) or {}).get("impuestos") or []
+    except (OSError, ValueError):
+        return False
+    return bool(imp) and not any(str(i.get("codigo")) == "301" and re.match(r"ACTIVO", str(i.get("estado") or ""), re.I)
+                                 for i in imp)
+
+
 def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
     carpeta = os.path.join(DATOS, cuit, "f931")
 
     def fn(ctx, portal):
+        if not forzar and no_es_empleador(cuit):          # no es empleador: no hay F.931 que bajar (no es falla)
+            estado["_servicio"] = "no corresponde: no es empleador (Sistema Registral, sin impuesto 301)"
+            return dict(estado)
         try:
             page = arca.abrir_servicio(ctx, portal, "declaracion_en_linea")
         except arca.RequiereIntervencion:

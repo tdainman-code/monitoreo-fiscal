@@ -1424,6 +1424,21 @@ def fallas(cuit: str) -> list[dict]:
     # ni el padrón de Convenio a quien no es de Convenio
     for k in no_corresponde_por_ficha(cuit):
         estado.pop(k, None)
+    # 07/12/2026 (Gaby, ~40 clientes en "Revisar el CUIT de la ficha" por F.931): "Declaración en línea: [CUIT] no está entre
+    # los CUIT del apoderado" = el cliente no le delegó Declaración en línea al estudio. Si el Sistema Registral dice que
+    # NO es empleador (impuesto 301 sin ACTIVO), el F.931 no corresponde y no es falla; si es empleador, falta delegarlo.
+    v = estado.get("f931")
+    if v and re.search(r"Declaraci[oó]n en l[ií]nea", v[1], re.I) and \
+            re.search(r"SinRepresentado|no est[aá] entre los CUIT|delegaci[oó]n", v[1], re.I) and \
+            not re.search(r"la clave entra como", v[1], re.I):
+        imp = registral(cuit).get("impuestos") or []
+        if imp:
+            empleador = any(str(i.get("codigo")) == "301" and re.match(r"ACTIVO", str(i.get("estado") or ""), re.I) for i in imp)
+            if not empleador:
+                estado["f931"] = None
+            else:
+                estado["f931"] = (v[0], "SinRepresentado: es empleador (Sistema Registral, 301 activo) y no le delegó "
+                                        "'Declaración en línea' al estudio: el F.931 no se puede bajar")
     # 06/12/2026 (Gaby, Alimentaria Sustentable: domicilio en el Mercado Central y ninguna percepción de ARBA leída):
     # con domicilio fiscal en la Provincia de Buenos Aires, ARBA corresponde SIEMPRE. Sin CIT cargada, o con ARBA marcado
     # "No corresponde" (o fuera de las jurisdicciones de la ficha), no se bajan sus percepciones: se avisa primero.

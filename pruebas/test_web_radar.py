@@ -1238,6 +1238,19 @@ ok(_fa and "cargar la CIT" in str(_fa[0]), f"domicilio en Provincia de Buenos Ai
 escribir(os.path.join(D, C3, "sistema_registral", "2026-12-01.json"),
          {"domicilios": [{"tipo": "FISCAL", "estado": "", "direccion": "Florida 1", "localidad": "CABA", "provincia": "CIUDAD AUTONOMA BUENOS AIRES"}]})
 ok(not [f for f in _dt6.fallas(C3) if "Provincia de Buenos Aires" in str(f)], "domicilio en CABA: no se reclama ARBA por el domicilio")
+# F.931 sin Declaración en línea delegada (07/12/2026): según el Sistema Registral, no corresponde o falta delegar
+for _d9 in ("03", "04"):
+    escribir(os.path.join(D, C3, f"corrida_todo_2026-12-{_d9}_diaria.json"), {"fecha": f"2026-12-{_d9}T05:00:00", "errores": {
+        "f931": "SinRepresentado: Declaración en línea: 30999999993 no está entre los CUIT del apoderado"}})
+escribir(os.path.join(D, C3, "sistema_registral", "2026-12-01.json"), {"impuestos": [{"codigo": "30", "estado": "ACTIVO"}],
+         "domicilios": [{"tipo": "FISCAL", "provincia": "CIUDAD AUTONOMA BUENOS AIRES"}]})
+ok(not [f for f in _dt6.fallas(C3) if f.get("parte") == "f931"], "F.931 sin delegar y no es empleador: no es falla")
+escribir(os.path.join(D, C3, "sistema_registral", "2026-12-01.json"), {"impuestos": [{"codigo": "301", "estado": "ACTIVO"}],
+         "domicilios": [{"tipo": "FISCAL", "provincia": "CIUDAD AUTONOMA BUENOS AIRES"}]})
+_f9 = [f for f in _dt6.fallas(C3) if f.get("parte") == "f931"]
+ok(_f9 and _dt6.grupo_falla(_f9[0]) == "delegacion", f"F.931 sin delegar y es empleador: falta delegación ({_f9[:1]})")
+for _d9 in ("03", "04"):
+    os.remove(os.path.join(D, C3, f"corrida_todo_2026-12-{_d9}_diaria.json"))
 # F.931 (06/12/2026, Asociación Civil): sin F.931 bajados no es "sin empleados" si el robot no pudo entrar
 from robots_web import analisis as _an6  # noqa: E402
 ok(_an6.estado_f931(C3) == ("sin_dato", ""), "F.931: sin corridas, sin dato")

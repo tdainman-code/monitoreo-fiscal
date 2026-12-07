@@ -455,6 +455,8 @@ def estado_f931(cuit: str) -> tuple[str, str]:
         f = c.get("f931")
         if not isinstance(f, dict) or not f:
             continue
+        if str(f.get("_servicio") or "").startswith("no corresponde"):
+            return "sin_empleados", ""                    # no es empleador según el Sistema Registral (07/12/2026)
         if f.get("_servicio"):
             return "sin_servicio", str(f["_servicio"])
         pers = {k: v for k, v in f.items() if not str(k).startswith("_")}
