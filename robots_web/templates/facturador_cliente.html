@@ -121,8 +121,9 @@ Importar agenda (Excel, hoja «Agenda»): <input type="file" name="archivo" acce
 <td><select name="f-{{ i }}-actividad" style="min-width:170px">{% for n in c.actividades %}<option {{ 'selected' if f.actividad == n }}>{{ n }}</option>{% endfor %}</select></td>
 <td><select name="f-{{ i }}-moneda" class="c-mon" style="min-width:70px"><option value="PES">$</option><option value="DOL" {{ 'selected' if f.moneda == 'DOL' }}>USD</option></select></td>
 <td><input name="f-{{ i }}-valor" value="{{ '{:,.2f}'.format(f.valor).replace(',', 'X').replace('.', ',').replace('X', '.') if f.valor else '' }}" class="c-val num" style="min-width:110px"></td>
-<td class="s-ses"><input name="f-{{ i }}-dias" value="{% for d in f.dias or [] %}{{ dias[d] }} {% endfor %}" placeholder="mar, jue" style="min-width:95px"></td>
-<td><input name="f-{{ i }}-concepto" value="{{ f.concepto or '' }}" placeholder="Honorarios {mes}" style="min-width:190px"></td>
+{% if con_sesiones %}<td class="s-ses"><input name="f-{{ i }}-dias" value="{% for d in f.dias or [] %}{{ dias[d] }} {% endfor %}" placeholder="mar, jue" style="min-width:95px"></td>{% endif %}
+<td><input name="f-{{ i }}-concepto" value="{{ f.concepto or '' }}" placeholder="Honorarios" style="min-width:190px"></td>
+<td><select name="f-{{ i }}-mes_ref" style="min-width:130px">{% for k, v in mes_ref.items() %}<option value="{{ k }}" {{ 'selected' if (f.mes_ref if f.mes_ref is defined else 'actual') == k }}>{{ v }}</option>{% endfor %}</select></td>
 <td class="s-con"><input type="date" name="f-{{ i }}-desde" value="{{ f.desde or '' }}"></td>
 <td class="s-con"><input type="date" name="f-{{ i }}-hasta" value="{{ f.hasta or '' }}"></td>
 <td class="s-con"><input type="date" name="f-{{ i }}-proximo_ajuste" value="{{ f.proximo_ajuste or '' }}"></td>
@@ -134,7 +135,7 @@ Importar agenda (Excel, hoja «Agenda»): <input type="file" name="archivo" acce
 <form method="post" id="planilla"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="planilla">
 <datalist id="conocidos">{% for x in conocidos %}<option value="{{ x.receptor }}" data-doc="{{ x.doc }}" data-cond="{{ x.cond_iva }}" data-mon="{{ x.moneda }}" data-val="{{ '%.2f'|format(x.valor) }}">{{ x.doc }} · última {{ x.ultima }}</option>{% endfor %}</datalist>
 <div class="planilla-caja"><table class="planilla"><thead><tr><th>Tipo</th><th>Receptor</th><th>CUIT / DNI</th><th>Condición IVA</th><th>Actividad</th>
-<th>Mon.</th><th>Valor</th><th>Días (sesiones)</th><th>Concepto</th><th>Contrato desde</th><th>hasta</th><th>Próx. ajuste</th><th>Cómo se ajusta</th>
+<th>Mon.</th><th>Valor</th>{% if con_sesiones %}<th>Días (sesiones)</th>{% endif %}<th>Concepto</th><th>Mes</th><th>Contrato desde</th><th>hasta</th><th>Próx. ajuste</th><th>Cómo se ajusta</th>
 <th>Estado</th><th>Notas</th><th>Baja</th></tr></thead><tbody id="filas">
 {% set vivas = c.fichas | rejectattr('estado', 'equalto', 'Baja') | list %}
 {% for f in vivas %}{{ fila(loop.index0, f) }}{% endfor %}

@@ -417,5 +417,15 @@ chk(au["iibb"] == "CM 20-90007778-6", f"IIBB de la ficha: CM + CUIT ({au['iibb']
 usuarios.guardar_datos_cliente(EST, {"regimen_iibb": "Local", "jurisdicciones_iibb": "Santa Fe"}, "gaby")
 chk(_fa.datos_arca(EST)["iibb"] == "SFE 20-90007778-6", "IIBB local: sigla de la jurisdicción + CUIT")
 
+# ---------- columna «Mes» al lado del concepto (Gaby 08/12/2026)
+chk(fz.concepto_con_mes("Honorarios", "actual", dt.date(2026, 12, 1)) == "Honorarios diciembre 2026"
+    and fz.concepto_con_mes("Honorarios", "anterior", dt.date(2026, 1, 1)) == "Honorarios diciembre 2025"
+    and fz.concepto_con_mes("Honorarios", "siguiente", dt.date(2026, 12, 1)) == "Honorarios enero 2027"
+    and fz.concepto_con_mes("Honorarios", "", dt.date(2026, 12, 1)) == "Honorarios"
+    and fz.concepto_con_mes("Abono {mes}", "anterior", dt.date(2026, 12, 1)) == "Abono diciembre 2026",
+    "concepto + mes (en curso / anterior / siguiente / sin mes)")
+h = cl.get(f"/facturador/{EST}").get_data(as_text=True)
+chk("<th>Mes</th>" in h and "Días (sesiones)" not in h, "planilla con la columna Mes y sin Días si no hay sesiones")
+
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

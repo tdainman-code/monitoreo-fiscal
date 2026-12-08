@@ -214,7 +214,7 @@ def _ficha_nueva(tipo: str, **k) -> dict:
     f = {"id": uuid.uuid4().hex[:10], "tipo": tipo, "receptor": "", "doc_nro": "", "cond_iva": "Consumidor Final",
          "actividad": "Psicología", "moneda": "PES", "valor": 0.0, "estado": "Regular", "dias": [],
          "sesiones_semana": 1, "desde": "", "hasta": "", "rescindido": "", "dia_factura": 1, "proximo_ajuste": "",
-         "ajuste_nota": "", "concepto": "", "obs": "", "valor_fecha": ""}
+         "ajuste_nota": "", "concepto": "", "obs": "", "valor_fecha": "", "mes_ref": "actual"}
     f.update({x: y for x, y in k.items() if x in f})
     return f
 
@@ -245,7 +245,8 @@ def guardar_ficha(cuit: str, datos: dict) -> str:
                   desde=str(datos.get("desde") or "")[:10], hasta=str(datos.get("hasta") or "")[:10],
                   rescindido=str(datos.get("rescindido") or "")[:10], dia_factura=min(28, max(1, int(_num(datos.get("dia_factura")) or 1))),
                   proximo_ajuste=str(datos.get("proximo_ajuste") or "")[:10], ajuste_nota=str(datos.get("ajuste_nota") or "")[:200],
-                  concepto=str(datos.get("concepto") or "")[:200], obs=str(datos.get("obs") or "")[:300])
+                  concepto=str(datos.get("concepto") or "")[:200], obs=str(datos.get("obs") or "")[:300],
+                  mes_ref=datos.get("mes_ref") if datos.get("mes_ref") in MES_REF else "actual")
     if not campos["receptor"]:
         return "Falta el nombre del receptor"
     fid = datos.get("id")
@@ -591,7 +592,8 @@ def armar_mes(cuit: str, anio: int, mes: int, por: str = "sistema") -> dict:
                 valor = u["importe"]
                 motivo = (motivo + "; " if motivo else "") + f"Valor sugerido: el de la última factura ({u['fecha']})"
         act = c["actividades"].get(f["actividad"]) or next(iter(c["actividades"].values()))
-        desc = con_mes(f["concepto"], ini) or (f"Alquiler {ini:%m/%Y}" if f["tipo"] == "alquiler" else f"Honorarios {ini:%m/%Y}")
+        desc = (concepto_con_mes(f["concepto"], f.get("mes_ref", "actual"), ini) if f["concepto"] else "") \
+            or (f"Alquiler {ini:%m/%Y}" if f["tipo"] == "alquiler" else concepto_con_mes("Honorarios", f.get("mes_ref", "actual"), ini))
         n += 1
         items.append(_item(c, n, lid, f, emisor=cuit, emisor_cond=c["condicion"], pv=c["pv"], ambiente=c["ambiente"],
                            receptor=f["receptor"], doc_nro=f["doc_nro"], cond_iva=f["cond_iva"], desc=desc,
@@ -636,6 +638,19 @@ def armar_planilla(cuit_empresa: str, periodo: str, razon_social: str, por: str)
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
          "noviembre", "diciembre"]
+
+
+# 08/12/2026 (Gaby): columna «Mes» al lado del concepto: «Honorarios» + mes en curso → «Honorarios diciembre 2026»
+MES_REF = {"actual": "mes en curso", "anterior": "mes anterior", "siguiente": "mes siguiente", "": "sin mes"}
+
+
+def concepto_con_mes(concepto: str, mes_ref: str, ini: dt.date) -> str:
+    if "{mes" in (concepto or "") or not mes_ref:
+        return con_mes(concepto, ini)
+    d = {"anterior": -1, "siguiente": 1}.get(mes_ref, 0)
+    m0 = ini.year * 12 + ini.month - 1 + d
+    f = dt.date(m0 // 12, m0 % 12 + 1, 1)
+    return f"{concepto.strip()} {MESES[f.month - 1]} {f.year}".strip()
 
 
 def con_mes(texto: str, fecha: dt.date) -> str:
