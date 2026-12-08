@@ -252,14 +252,27 @@ def _error_inesperado(pag) -> bool:
     return _hay(pag, r"Error inesperado\.?\s*Por favor intent")
 
 
-def _marco_con(pag, patron: str, espera_s: int = 45):
-    for _ in range(espera_s):
+class _ErrorInesperado(Exception):
+    pass
+
+
+def _marco_con(pag, patron: str, espera_s: int = 45, cortar_si_error: bool = False):
+    for i in range(espera_s):
         for fr in _en_marcos(pag):
             try:
-                if re.search(patron, fr.inner_text("body", timeout=3000), re.I):
+                t = fr.inner_text("body", timeout=3000)
+                if re.search(patron, t, re.I):
                     return fr
+                # 08/12/2026 (captura, 218 clientes): el "Error inesperado" de ARCA aparece DESPUÉS del primer control,
+                # mientras se espera la sección: se corta la espera para reintentar en vez de agotar los 45 s
+                if cortar_si_error and re.search(r"Error inesperado\.?\s*Por favor intent", t, re.I):
+                    raise _ErrorInesperado()
+            except _ErrorInesperado:
+                raise
             except Exception:
                 continue
+        if cortar_si_error and i % 5 == 4 and _hay(pag, r"Error inesperado\.?\s*Por favor intent"):
+            raise _ErrorInesperado()
         pag.wait_for_timeout(1000)
     raise arca.ErrorRobot(f"Sistema Registral: no apareció '{patron}'")
 
@@ -295,7 +308,24 @@ def leer(ctx, portal, cuit: str) -> dict:
         if _error_inesperado(pag):
             raise arca.ErrorRobot("Sistema Registral: ARCA no respondió los datos registrales ('Error inesperado. "
                                   "Por favor intentar en otro momento'), tampoco al reintentar")
-        fr = _marco_con(pag, r"Impuestos y/o Aportes")
+        for intento in range(3):
+            try:
+                fr = _marco_con(pag, r"Impuestos y/o Aportes", cortar_si_error=True)
+                break
+            except _ErrorInesperado:
+                if intento == 2:
+                    raise arca.ErrorRobot("Sistema Registral: ARCA no respondió los datos registrales ('Error inesperado. "
+                                          "Por favor intentar en otro momento'), tampoco al reintentar")
+                pag.wait_for_timeout(10000 + 10000 * intento)
+                try:
+                    pag.reload(wait_until="domcontentloaded")
+                    pag.wait_for_timeout(3000)
+                    frc = _menu(pag, "Consulta", cuit)
+                    _ingresar_datos_registrales(pag, frc)
+                except arca.ErrorRobot:
+                    raise
+                except Exception:
+                    pass
         texto = fr.inner_text("body")
         if cuit not in re.sub(r"\D", "", texto[:4000]) and cuit not in re.sub(r"\D", "", pag.inner_text("body")[:4000]):
             raise arca.CuitEquivocado(f"Sistema Registral: no muestra el CUIT {arca.cuit_fmt(cuit)}")

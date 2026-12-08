@@ -129,5 +129,19 @@ ok(_ag["cuit"] == "27271370585" and _ag["categoria"] == "ISIB-RG" and len(_ag["t
    and agc.resumen_ficha(_ag) == {"regimen_iibb": "Local", "jurisdicciones_iibb": "CABA"}, "constancia AGIP: ISIB-RG activo -> local CABA")
 ok(agc.resumen_ficha({"categoria": "ISIB-RS", "estado": "ACTIVO"})["regimen_iibb"] == "Régimen simplificado"
    and agc.resumen_ficha({"categoria": "ISIB-RG", "estado": "BAJA"}) == {}, "constancia AGIP: simplificado y bajas")
+
+# 08/12/2026: "Error inesperado" que aparece mientras se espera la sección -> se corta la espera (para reintentar)
+from playwright.sync_api import sync_playwright as _sp  # noqa: E402
+import robots.robot_sistema_registral as _rsr  # noqa: E402
+with _sp() as _p:
+    _b = _p.chromium.launch(); _pg = _b.new_page()
+    _pg.set_content("<div id=x>Cargando...</div><script>setTimeout(()=>{x.innerText='Error inesperado. Por favor intentar en otro momento'},1500)</script>")
+    import time as _t; _t0 = _t.time()
+    try:
+        _rsr._marco_con(_pg, r"Impuestos y/o Aportes", espera_s=40, cortar_si_error=True); _corto = False
+    except _rsr._ErrorInesperado:
+        _corto = _t.time() - _t0 < 15
+    _b.close()
+ok(_corto, "Sistema Registral: 'Error inesperado' durante la espera corta enseguida para reintentar")
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)
