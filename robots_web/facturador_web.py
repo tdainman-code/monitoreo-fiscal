@@ -81,6 +81,13 @@ def registrar(app, A):
                             c["actividades"][nombre]["desc"] = f[f"desc_{k}"].strip()[:250]
                     fz.guardar_config(c)
                     flash("Configuración guardada", "ok")
+                elif acc == "planilla":
+                    filas = []
+                    for i in sorted({int(k.split("-")[1]) for k in f if k.startswith("f-") and k.split("-")[1].isdigit()}):
+                        filas.append({k[len(f"f-{i}-"):]: v for k, v in f.items() if k.startswith(f"f-{i}-")})
+                    n, bajas, errs = fz.guardar_planilla(cuit, filas)
+                    flash(f"Planilla guardada: {n} ficha(s)" + (f", {bajas} dada(s) de baja" if bajas else "")
+                          + (". Con problemas: " + " · ".join(errs[:6]) if errs else ""), "error" if errs else "ok")
                 elif acc == "ficha":
                     err = fz.guardar_ficha(cuit, f.to_dict())
                     flash(err or "Ficha guardada", "error" if err else "ok")
@@ -125,7 +132,8 @@ def registrar(app, A):
         except Exception:
             cert["pedido"] = None
         sugeridos = fz.sugerir_recurrentes(cuit) if request.args.get("sugerir") else None
-        return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), sugeridos=sugeridos, lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
+        conocidos = fz.receptores_conocidos(cuit)
+        return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), sugeridos=sugeridos, conocidos=conocidos, lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
                                condiciones=fz.CONDICIONES, cond_receptor=fz.COND_RECEPTOR, ivas=fz.IVAS,
                                estados=fz.ESTADOS_FICHA, editar=editar, hoy=dt.date.today().isoformat())
 

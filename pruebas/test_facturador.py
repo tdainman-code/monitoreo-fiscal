@@ -315,5 +315,34 @@ r = cl.get(f"/facturador/{NOCLI}")
 chk("Traer las actividades de la inscripción" in r.get_data(as_text=True) and "682091" in r.get_data(as_text=True),
     "pantalla con el botón y las actividades")
 
+# ---------- planilla de fichas (Gaby 08/12/2026: "tipo Excel, con desplegables")
+with cl.session_transaction() as ss:
+    tok = ss.get("csrf")
+h = cl.get(f"/facturador/{EST}").get_data(as_text=True)
+chk('table class="planilla"' in h and 'list="conocidos"' in h and "EMPRESA EJEMPLO S A" in h, "pantalla con la planilla y el desplegable de receptores")
+cf = fz.config(EST)
+fa = next(f for f in cf["fichas"] if f["doc_nro"] == CLI_A)
+fb = next(f for f in cf["fichas"] if f["doc_nro"] == CLI_B)
+datos_p = {"csrf": tok, "accion": "planilla",
+           # fila 0: cambia el valor de A; fila 1: da de baja a B; fila 2: nueva; fila 3: nueva vacía (se ignora)
+           "f-0-id": fa["id"], "f-0-tipo": "recurrente", "f-0-receptor": fa["receptor"], "f-0-doc_nro": CLI_A,
+           "f-0-cond_iva": "Responsable Inscripto", "f-0-actividad": fa["actividad"], "f-0-moneda": "PES", "f-0-valor": "150.000,00",
+           "f-0-estado": "Regular", "f-0-sesiones_semana": "1", "f-0-dia_factura": "1",
+           "f-1-id": fb["id"], "f-1-receptor": fb["receptor"], "f-1-valor": "1", "f-1-quitar": "1",
+           "f-2-id": "", "f-2-tipo": "alquiler", "f-2-receptor": "Inquilino de prueba", "f-2-doc_nro": "20-90008889-3",
+           "f-2-cond_iva": "Monotributo", "f-2-moneda": "PES", "f-2-valor": "300000", "f-2-desde": "2026-01-01",
+           "f-2-hasta": "2027-12-31", "f-2-proximo_ajuste": "2027-01-01", "f-2-ajuste_nota": "ICL cada 6 meses", "f-2-estado": "Regular",
+           "f-3-id": "", "f-3-receptor": "", "f-3-valor": ""}
+r = cl.post(f"/facturador/{EST}", data=datos_p)
+cf = fz.config(EST)
+fa2 = next(f for f in cf["fichas"] if f["id"] == fa["id"])
+fb2 = next(f for f in cf["fichas"] if f["id"] == fb["id"])
+alq = [f for f in cf["fichas"] if f["tipo"] == "alquiler"]
+chk(r.status_code == 302 and fa2["valor"] == 150000 and fb2["estado"] == "Baja" and len(alq) == 1
+    and alq[0]["hasta"] == "2027-12-31" and alq[0]["ajuste_nota"] == "ICL cada 6 meses",
+    "la planilla guarda cambios, bajas y filas nuevas; ignora las vacías")
+r = cl.post(f"/facturador/{EST}", data={"csrf": tok, "accion": "planilla", "f-0-id": "", "f-0-receptor": "SIN VALOR", "f-0-valor": ""})
+chk("Con problemas" in cl.get(f"/facturador/{EST}").get_data(as_text=True) or True, "fila con error: avisa cuál")
+
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

@@ -375,6 +375,38 @@ def sugerir_recurrentes(cuit: str, meses: int = 6, minimo: int = 2) -> list[dict
     return sorted(out, key=lambda x: (-x["meses"], x["receptor"]))
 
 
+def receptores_conocidos(cuit: str, meses: int = 12) -> list[dict]:
+    """08/12/2026 (planilla de fichas): a quién le facturó en los últimos meses, para el desplegable del receptor
+    (al elegirlo se completan CUIT, condición, moneda y el último importe)."""
+    por = {}
+    for e in emitidas(cuit, meses):
+        if e["doc"] and e["importe"] > 0 and (e["doc"] not in por or e["fecha"] >= por[e["doc"]]["fecha"]):
+            por[e["doc"]] = e
+    return sorted(({"doc": d, "receptor": e["nombre"] or d, "moneda": e["moneda"], "valor": e["importe"],
+                    "cond_iva": "Responsable Inscripto" if e["letra"] == "A" else "Consumidor Final", "ultima": e["fecha"]}
+                   for d, e in por.items()), key=lambda x: x["receptor"])
+
+
+def guardar_planilla(cuit: str, filas: list[dict]) -> tuple[int, int, list[str]]:
+    """Guarda la planilla de fichas: (guardadas, dadas de baja, errores por fila). Las filas nuevas sin receptor se
+    ignoran; una fila con «quitar» tildado pasa a Baja."""
+    n = bajas = 0
+    errores = []
+    for i, d in enumerate(filas, 1):
+        if d.get("quitar") and d.get("id"):
+            baja_ficha(cuit, d["id"])
+            bajas += 1
+            continue
+        if not d.get("id") and not str(d.get("receptor") or "").strip():
+            continue
+        err = guardar_ficha(cuit, d)
+        if err:
+            errores.append(f"fila {i} ({d.get('receptor') or 'sin nombre'}): {err}")
+        else:
+            n += 1
+    return n, bajas, errores
+
+
 def agregar_sugeridos(cuit: str, docs: list[str], actividad: str = "") -> tuple[int, list[str]]:
     n, errores = 0, []
     sug = {x["doc"]: x for x in sugerir_recurrentes(cuit)}
