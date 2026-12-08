@@ -1225,7 +1225,7 @@ _orig_pr, _orig_kill = rp._procesos_robot, os.kill
 rp._procesos_robot = lambda: [(900001, 1, "python -m robots.correr iva_ddjj --todos"), (900002, 900001, "/chrome --headless"),
                               (900003, 1, "python -m robots.pedidos"), (900004, 1, "bash")]
 os.kill = lambda pid, sig: _muertos.append(pid)
-rp.procesar()
+rp.procesar_rapidos()  # 08/12/2026: destrabar va por el proceso de pedidos rápidos
 os.kill, rp._procesos_robot = _orig_kill, _orig_pr
 ok(sorted(_muertos) == [900001, 900002], "destrabar: corta la corrida suelta y su navegador, nada más")
 ok(cl.post("/sistema/destrabar", data={"csrf": token(_sis)}).status_code in (302, 403) and

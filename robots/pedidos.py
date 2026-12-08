@@ -422,8 +422,21 @@ def _iva_ddjj_automatica() -> None:
         pass
 
 
+# 08/12/2026 (Gaby: "ya pedí el csr pero no hay novedad"): lo que no usa el navegador ni entra a ARCA por la web tiene
+# su propio proceso (cron cada minuto, candado propio): antes esperaba a que terminara la corrida que tuviera tomado el
+# proceso de pedidos (p. ej. la lectura automática de DDJJ de IVA, ~15 min).
+RAPIDOS = {"destrabar", "reporte_revisiones", "mail_cliente", "escalar_borradores", "aviso_venc_anuales", "reset_clave",
+           "facturador_cert", "facturador_aviso", "facturador_emitir", "mail_dfe"}
+
+
+def procesar_rapidos() -> int:
+    lista = [(r, p) for r, p in pendientes() if p["robot"] in RAPIDOS and not _no_es_hora(p)]
+    _procesar_avisos(lista)
+    return len(lista)
+
+
 def procesar() -> int:
-    lista = _procesar_avisos([(r, p) for r, p in pendientes() if not _no_es_hora(p)])
+    lista = _procesar_avisos([(r, p) for r, p in pendientes() if not _no_es_hora(p) and p["robot"] not in RAPIDOS])
     try:                                                     # mails a clientes que ya llegaron a su hora (28/11/2026)
         from . import avisos
         avisos.enviar_cola(solo_programados=True)
@@ -535,4 +548,8 @@ def _correr_lista(lista, rapido: bool = False) -> int:
 
 
 if __name__ == "__main__":
-    print(f"{procesar()} pedido(s) procesado(s)")
+    import sys as _sys
+    if len(_sys.argv) > 1 and _sys.argv[1] == "rapidos":
+        print(f"{procesar_rapidos()} pedido(s) rápido(s) procesado(s)")
+    else:
+        print(f"{procesar()} pedido(s) procesado(s)")

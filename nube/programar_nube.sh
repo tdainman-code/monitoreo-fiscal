@@ -39,6 +39,8 @@ $TAG claves cargadas desde la web
 */3 * * * * cd \$HOME/app && if flock -n /tmp/robots_todo.lock true; then $PY -m robots.almacen_claves procesar-bandeja; else $PY -m robots.almacen_claves procesar-bandeja --sin-verificar; fi >> \$HOME/logs/bandeja.log 2>&1 $TAG
 $TAG corridas pedidas desde la web
 * * * * * cd \$HOME/app && flock -n /tmp/robots_pedidos.lock xvfb-run -a $PY -m robots.pedidos >> \$HOME/logs/pedidos.log 2>&1 $TAG
+$TAG pedidos que no usan el navegador: certificado y facturas por web service, mails, destrabar (08/12/2026)
+* * * * * cd \$HOME/app && flock -n /tmp/robots_pedidos_rapidos.lock $PY -m robots.pedidos rapidos >> \$HOME/logs/pedidos_rapidos.log 2>&1 $TAG
 $TAG avisos de cuotas impagas (4 y 15 dias) y cola de mails
 */30 * * * * cd \$HOME/app && $PY -m robots.avisos evaluar >> \$HOME/logs/avisos.log 2>&1 $TAG
 $TAG limpieza de logs de mas de 60 dias

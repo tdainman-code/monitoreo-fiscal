@@ -3,8 +3,8 @@
 <p><a href="{{ url_for('mas') }}">← Más</a></p>
 <h1>Facturador del estudio</h1>
 <p class="sutil">Factura por web service con el certificado de cada contribuyente. El sistema arma las facturas, avisa al encargado
-(si no hay, a la supervisora), manda un 2º aviso al día hábil siguiente y, si nadie confirma, emite igual al otro día hábil
-solo los renglones automáticos.</p>
+(si no hay, a la supervisora), manda un 2º aviso al día hábil siguiente y espera la confirmación. Solo si el contribuyente tiene tildada la «emisión
+automática», al otro día hábil emite igual los renglones automáticos. La factura suelta nunca se emite sola.</p>
 {% if abiertos %}<h2>Para confirmar</h2>
 <table class="tabla"><tr><th>Contribuyente</th><th>Tipo</th><th>Período</th><th>Estado</th><th>Facturas</th><th></th></tr>
 {% for lo in abiertos %}<tr><td>{{ lo.razon_social or lo.cuit }}</td><td>{{ lo.tipo }}</td><td>{{ lo.periodo }}</td>
