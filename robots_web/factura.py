@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import json
+import os
 import re
 
 from . import qr
@@ -24,6 +25,59 @@ FUENTES = {  # nombre en pantalla: (familia CSS, nombre en Google Fonts o "" si 
 }
 MARCA_DEFECTO = {"color": "#1f3a5f", "fuente": "Inter (moderna)", "logo": "", "nombre_fantasia": "", "domicilio": "",
                  "iibb": "", "inicio_actividades": "", "pie": ""}
+
+
+SIGLAS = {"buenos aires": "PBA", "caba": "CABA", "ciudad autónoma de buenos aires": "CABA", "capital federal": "CABA",
+          "ciudad de buenos aires": "CABA", "catamarca": "CAT", "córdoba": "CBA", "cordoba": "CBA", "corrientes": "CTES",
+          "chaco": "CHA", "chubut": "CHU", "entre ríos": "ER", "entre rios": "ER", "formosa": "FOR", "jujuy": "JUJ",
+          "la pampa": "LP", "la rioja": "LR", "mendoza": "MZA", "misiones": "MIS", "neuquén": "NQN", "neuquen": "NQN",
+          "río negro": "RN", "rio negro": "RN", "salta": "SAL", "san juan": "SJ", "san luis": "SL", "santa cruz": "SC",
+          "santa fe": "SFE", "santiago del estero": "SDE", "tierra del fuego": "TDF", "tucumán": "TUC", "tucuman": "TUC"}
+
+
+def datos_arca(cuit: str) -> dict:
+    """08/12/2026 (Gaby): IIBB, domicilio e inicio de actividades salen solos de lo que bajó el robot.
+    IIBB = el CUIT, con «CM» si la ficha dice Convenio Multilateral o la sigla de la jurisdicción si es local."""
+    out = {"iibb": "", "domicilio": "", "inicio_actividades": ""}
+    try:
+        from . import datos as D, usuarios
+        ficha = usuarios.datos_cliente(cuit) or {}
+        reg = (ficha.get("regimen_iibb") or "").strip()
+        jur = (ficha.get("jurisdicciones_iibb") or "").strip()
+        if not reg:
+            det = D.regimen_detectado(cuit) or D.jurisdicciones_padron(cuit) or {}
+            reg, jur = det.get("regimen_iibb", ""), det.get("jurisdicciones_iibb", "")
+        if reg.lower().startswith("convenio"):
+            out["iibb"] = f"CM {_fmt_cuit(cuit)}"
+        elif reg.lower().startswith("local"):
+            sig = SIGLAS.get(jur.split(",")[0].strip().lower(), jur.split(",")[0].strip())
+            out["iibb"] = f"{sig} {_fmt_cuit(cuit)}".strip()
+        elif reg.lower().startswith("exento"):
+            out["iibb"] = "Exento"
+        r = D.registral(cuit)
+        dom = next((d for d in r.get("domicilios") or [] if "FISCAL" in (d.get("tipo") or "").upper()), None) \
+            or next(iter(r.get("domicilios") or []), None)
+        if dom:
+            out["domicilio"] = ", ".join(x for x in (dom.get("direccion"), dom.get("localidad"), dom.get("provincia"))
+                                         if x and x.strip()).title().replace(" De ", " de ")
+        # inicio de actividades: el primer período de alta de un impuesto en el Sistema Registral, o el alta más vieja
+        # del Padrón Web de COMARB
+        pers = []
+        for i in r.get("impuestos") or []:
+            m = re.search(r"(\d{2})/(\d{4})|(\d{4})(\d{2})", str(i.get("periodo") or ""))
+            if m:
+                pers.append((m[2] or m[3], m[1] or m[4]))
+        if pers:
+            a, mm = min(pers)
+            out["inicio_actividades"] = f"{mm}/{a}"
+        else:
+            cm = D._leer(D._ultimo(os.path.join(D.DATOS, cuit, "padron_cm", "*.json"))) or {}
+            fechas = [x.get("alta") for x in cm.get("actividades") or [] if x.get("alta")]
+            if fechas:
+                out["inicio_actividades"] = min(fechas, key=lambda f: f[6:] + f[3:5] + f[:2])
+    except Exception:
+        pass
+    return out
 
 
 def marca(c: dict) -> dict:
@@ -112,11 +166,16 @@ def datos(c: dict, lo: dict, it: dict, vista_previa: bool = False) -> dict:
         r = {"ok": True, "nro": 1, "numero": f"{it['letra']} {int(it['pv'] or 1):05d}-00000001",
              "cae": "00000000000000", "vto": (dt.date.today() + dt.timedelta(days=10)).strftime("%Y%m%d"),
              "fecha": dt.date.today().isoformat(), "total": None, "cotiz": 1}
+    m = marca(c)
+    auto = datos_arca(c["cuit"])
+    for k in ("iibb", "domicilio", "inicio_actividades"):
+        if not m.get(k):
+            m[k] = auto.get(k, "")
     imp = importes(it, r.get("total"))
     nro = int(r.get("nro") or 0)
     hasta = lo.get("serv_hasta") or it.get("fecha_serv") or ""
     return {
-        "m": marca(c), "fuente_css": FUENTES[marca(c)["fuente"]][0], "fuente_google": FUENTES[marca(c)["fuente"]][1],
+        "m": m, "fuente_css": FUENTES[m["fuente"]][0], "fuente_google": FUENTES[m["fuente"]][1],
         "letra": it["letra"], "codigo": f"{TIPO[it['letra']]:02d}", "pv": f"{int(it['pv'] or 0):05d}",
         "nro": f"{nro:08d}", "fecha": _fecha(r.get("fecha")), "emisor": c.get("razon_social") or c["cuit"],
         "cuit": _fmt_cuit(c["cuit"]), "condicion": COND_TXT.get(c.get("condicion"), "IVA Responsable Inscripto"),

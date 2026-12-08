@@ -405,5 +405,17 @@ chk(j["cuit"] == int(EST) and j["tipoCmp"] == 1 and j["ptoVta"] == 7 and j["nroC
     and j["tipoDocRec"] == 80 and j["codAut"] == 76123456789012 and j["tipoCodAut"] == "E", "QR con el formato de ARCA (RG 4892)")
 chk(len(_qr.matriz(u)) >= 21, "el QR se genera sin librerías externas")
 
+# ---------- IIBB, domicilio e inicio de actividades automáticos (Gaby 08/12/2026)
+os.makedirs(os.path.join(_datos.DATOS, EST, "sistema_registral"), exist_ok=True)
+json.dump({"impuestos": [{"codigo": "30", "periodo": "201803"}, {"codigo": "20", "periodo": "199803"}],
+           "domicilios": [{"tipo": "FISCAL", "direccion": "ACOYTE 110", "localidad": "CAPITAL FEDERAL", "provincia": "CIUDAD AUTONOMA BUENOS AIRES"}]},
+          open(os.path.join(_datos.DATOS, EST, "sistema_registral", "2026-12-01.json"), "w"))
+usuarios.guardar_datos_cliente(EST, {"regimen_iibb": "Convenio Multilateral", "jurisdicciones_iibb": "CABA, Buenos Aires"}, "gaby")
+au = _fa.datos_arca(EST)
+chk(au["domicilio"].startswith("Acoyte 110") and au["inicio_actividades"] == "03/1998", f"domicilio e inicio de actividades de ARCA ({au})")
+chk(au["iibb"] == "CM 20-90007778-6", f"IIBB de la ficha: CM + CUIT ({au['iibb']})")
+usuarios.guardar_datos_cliente(EST, {"regimen_iibb": "Local", "jurisdicciones_iibb": "Santa Fe"}, "gaby")
+chk(_fa.datos_arca(EST)["iibb"] == "SFE 20-90007778-6", "IIBB local: sigla de la jurisdicción + CUIT")
+
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

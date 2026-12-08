@@ -161,7 +161,7 @@ def registrar(app, A):
             cert["pedido"] = None
         sugeridos = fz.sugerir_recurrentes(cuit) if request.args.get("sugerir") else None
         conocidos = fz.receptores_conocidos(cuit)
-        return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), sugeridos=sugeridos, conocidos=conocidos, marca=factura.marca(c), fuentes=factura.FUENTES, lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
+        return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), sugeridos=sugeridos, conocidos=conocidos, marca=factura.marca(c), arca=factura.datos_arca(cuit), fuentes=factura.FUENTES, lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
                                condiciones=fz.CONDICIONES, cond_receptor=fz.COND_RECEPTOR, ivas=fz.IVAS,
                                estados=fz.ESTADOS_FICHA, editar=editar, hoy=dt.date.today().isoformat())
 
