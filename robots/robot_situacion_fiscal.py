@@ -123,9 +123,12 @@ class EspiaSCT:
                                   "no se puede confirmar de quién son los datos")
 
 
-def _salir_a_inicio_sct(page: Page) -> bool:
-    for patron in (r"^\s*VOLVER\s*$", r"^\s*CANCELAR OPERACI[OÓ]N\s*$", r"^\s*SALIR\s*$", r"^\s*CUENTA CORRIENTE\s*$",
-                   r"^\s*INICIO\s*$"):
+def _salir_a_inicio_sct(page: Page, intento: int = 0) -> bool:
+    # 08/12/2026 (captura de Compensaciones): "Inicio" arriba primero; "CUENTA CORRIENTE" del menú izquierdo solo despliega.
+    # Cada intento arranca por otro botón, así no se repite el que no sirvió.
+    pats = [r"^\s*INICIO\s*$", r"^\s*VOLVER\s*$", r"^\s*CANCELAR OPERACI[OÓ]N\s*$", r"^\s*SALIR\s*$",
+            r"^\s*CUENTA CORRIENTE\s*$"]
+    for patron in pats[intento % len(pats):] + pats[:intento % len(pats)]:
         for f in page.frames:
             if f is page.main_frame:                 # nunca el "Salir" del portal (cerraría la sesión)
                 continue
@@ -135,12 +138,36 @@ def _salir_a_inicio_sct(page: Page) -> bool:
                                  f.locator("body").inner_text(timeout=2000), re.I):
                     continue
                 b = f.get_by_text(re.compile(patron, re.I)).locator("visible=true")
-                if b.count():
-                    b.first.click(timeout=5000)
+                for i in range(b.count()):
+                    # 08/12/2026 (captura de Aciar, Ingreso de Parámetros): CANCELAR OPERACIÓN aparece gris (deshabilitado)
+                    if b.nth(i).is_disabled() or b.nth(i).evaluate(
+                            "e => !!e.closest('[disabled], .disabled, [aria-disabled=true]')"):
+                        continue
+                    b.nth(i).click(timeout=5000)
                     page.wait_for_timeout(3000)
                     return True
             except Exception:
                 continue
+    for f in page.frames:                     # la miga de arriba: "/ CUENTA CORRIENTE / ESTADO DE CUMPLIMIENTO"
+        if f is page.main_frame:
+            continue
+        try:
+            a = f.locator("a, [role=link], li, span").filter(has_text=re.compile(r"^\s*/?\s*CUENTA CORRIENTE\s*/?\s*$", re.I)).locator("visible=true")
+            if a.count():
+                a.first.click(timeout=5000)
+                page.wait_for_timeout(3000)
+                return True
+            m = f.locator("[aria-label*='men' i], .navbar-toggler, .hamburger, button:has(.fa-bars), mat-icon:text('menu')").locator("visible=true")
+            if m.count():                     # menú ☰ -> Inicio / Cuenta corriente
+                m.first.click(timeout=5000)
+                page.wait_for_timeout(1500)
+                it = f.get_by_text(re.compile(r"^\s*(Inicio|Cuenta corriente|Estado de cumplimiento)\s*$", re.I)).locator("visible=true")
+                if it.count():
+                    it.first.click(timeout=5000)
+                    page.wait_for_timeout(3000)
+                    return True
+        except Exception:
+            continue
     return False
 
 
@@ -166,7 +193,7 @@ def _frame_sct(page: Page, espera_s: int = 60) -> Frame:
                 except Exception:
                     pass
             elif not any("homeContribuyente" in f.url for f in page.frames):
-                _salir_a_inicio_sct(page)
+                _salir_a_inicio_sct(page, volvio - 1)
         for f in page.frames:
             if "homeContribuyente" in f.url:
                 try:
