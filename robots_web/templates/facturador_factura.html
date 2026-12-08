@@ -74,7 +74,7 @@
       <h1>FACTURA <span class="orig">ORIGINAL</span></h1>
       <div class="kv">
         <b>Punto de venta</b><span>{{ f.pv }}</span>
-        <b>Comprobante Nº</b><span>{{ f.nro }}</span>
+        <b>Comprobante Nº</b><span>{{ 'se asigna al emitir' if f.vista_previa else f.nro }}</span>
         <b>Fecha de emisión</b><span>{{ f.fecha }}</span>
         <b>CUIT</b><span>{{ f.cuit }}</span>
         {% if f.m.iibb %}<b>Ingresos Brutos</b><span>{{ f.m.iibb }}</span>{% endif %}
@@ -110,9 +110,10 @@
   </div>
   {% if f.m.pie %}<div class="nota">{{ f.m.pie }}</div>{% endif %}
   <div class="pie">
-    <div>{% if f.qr %}{{ f.qr|safe }}{% endif %}</div>
+    <div>{% if f.qr and not f.vista_previa %}{{ f.qr|safe }}{% elif f.vista_previa %}<div style="width:32mm;height:32mm;border:1px dashed #cbd5e1;border-radius:6px;display:flex;align-items:center;justify-content:center;text-align:center;color:#94a3b8;font-size:10px;padding:6px">QR de ARCA<br>(al emitir)</div>{% endif %}</div>
     <div class="arca">ARCA<small>Comprobante autorizado. Esta agencia no se responsabiliza por los datos ingresados en el detalle de la operación.</small></div>
-    <div class="cae"><div><b>CAE Nº</b> {{ f.cae }}</div><div><b>Vto. del CAE</b> {{ f.vto_cae }}</div></div>
+    <div class="cae">{% if f.vista_previa %}<div><b>CAE Nº</b> se asigna al emitir</div><div><b>Vto. del CAE</b> —</div>
+      {% else %}<div><b>CAE Nº</b> {{ f.cae }}</div><div><b>Vto. del CAE</b> {{ f.vto_cae }}</div>{% endif %}</div>
   </div>
 </div>
 </body></html>
