@@ -19,14 +19,16 @@ def registrar(app, A):
             A._controlar_csrf()
             if not puede_admin():
                 abort(403)
-            err = fz.alta_contribuyente(request.form.get("cuit", ""), request.form.get("razon_social", ""),
+            # 08/12/2026: también uno que no es cliente del monitoreo (Tallpir, Humaitá, el estudio): CUIT a mano
+            cu = request.form.get("cuit_otro", "").strip() or request.form.get("cuit", "")
+            err = fz.alta_contribuyente(cu, request.form.get("razon_social", ""),
                                         request.form.get("condicion", ""), request.form.get("pv", 0),
                                         request.form.get("ambiente", "produccion"))
             if err:
                 flash(err, "error")
             else:
-                A.usuarios.registrar(session["usuario"], "facturador: alta contribuyente", request.form.get("cuit", ""), A._ip())
-                return redirect(url_for("facturador_cliente", cuit=fz._cuit(request.form.get("cuit"))))
+                A.usuarios.registrar(session["usuario"], "facturador: alta contribuyente", cu, A._ip())
+                return redirect(url_for("facturador_cliente", cuit=fz._cuit(cu)))
         filas = [c for c in fz.contribuyentes() if A._puede(c["cuit"])]
         abiertos = [lo for lo in fz.lotes(abiertos=True) if A._puede(lo["cuit"])]
         return render_template("facturador_lista.html", filas=filas, abiertos=abiertos, condiciones=fz.CONDICIONES,

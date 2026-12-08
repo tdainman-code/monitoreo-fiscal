@@ -291,5 +291,15 @@ chk(cl.get(f"/facturador/{EST}").status_code == 200 and "Factura suelta" in cl.g
     "pantalla con el formulario de factura suelta")
 chk(cl.get(f"/facturador/lote/{ls['id']}").status_code == 200, "pantalla de la factura suelta")
 
+# ---------- alta de un contribuyente que no es cliente del monitoreo (Gaby 08/12/2026: Tallpir, Humaitá)
+with cl.session_transaction() as ss:
+    tok = ss.get("csrf")
+NOCLI = "30900099998"
+r = cl.post("/facturador", data={"csrf": tok, "cuit": "", "cuit_otro": "30-90009999-8", "razon_social": "PROPIA DE PRUEBA S A",
+                                 "condicion": "RI", "pv": "9", "ambiente": "produccion"})
+chk(r.status_code == 302 and fz.config(NOCLI)["razon_social"] == "PROPIA DE PRUEBA S A" and fz.config(NOCLI)["pv"] == 9,
+    f"alta con CUIT a mano (no cliente) ({r.status_code})")
+chk(cl.get(f"/facturador/{NOCLI}").status_code == 200, "su pantalla abre")
+
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

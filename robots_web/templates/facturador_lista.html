@@ -21,7 +21,8 @@ solo los renglones automáticos.</p>
 {% if es_admin %}<h2>Agregar contribuyente</h2>
 <form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">
 <label>Cliente <select name="cuit">{% for cu, rs in clientes %}<option value="{{ cu }}">{{ rs or cu }} ({{ cu }})</option>{% endfor %}</select></label>
-<input type="hidden" name="razon_social" value="">
+<label>o CUIT que no es cliente <input name="cuit_otro" size="13" placeholder="30-..."></label>
+<label>Razón social <input name="razon_social" size="24" placeholder="si no es cliente"></label>
 <label>Condición <select name="condicion">{% for k, v in condiciones.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
 <label>Punto de venta web service <input name="pv" size="4" placeholder="ej. 7"></label>
 <label>Ambiente <select name="ambiente"><option value="produccion">producción</option><option value="homologacion">homologación (prueba)</option></select></label>
