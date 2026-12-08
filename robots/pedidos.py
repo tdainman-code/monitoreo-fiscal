@@ -159,8 +159,11 @@ def _estado_guardar(lista: list[dict]) -> None:
 
 
 def _anotar(p: dict, estado: str, detalle: str = "") -> None:
+    viejo = next((x for x in _estado_leer() if x.get("id") == p["id"]), {})
+    ahora = dt.datetime.now().isoformat(timespec="seconds")
+    inicio = ahora if estado == "corriendo" else viejo.get("inicio")     # 08/12/2026: para estimar duraciones
     lista = [x for x in _estado_leer() if x.get("id") != p["id"]]
-    lista.insert(0, {"id": p["id"], "fecha": p.get("fecha"), "por": p.get("por"), "cuit": p["cuit"],
+    lista.insert(0, {"inicio": inicio,"id": p["id"], "fecha": p.get("fecha"), "por": p.get("por"), "cuit": p["cuit"],
                      "robot": p["robot"], "estado": estado, "detalle": detalle[:400],
                      "medio": p.get("medio"), "n_conceptos": len(p.get("conceptos") or []) or None,
                      "actualizado": dt.datetime.now().isoformat(timespec="seconds")})

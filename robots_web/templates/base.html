@@ -16,6 +16,35 @@
 </head>
 <body class="{{ 'con-menu' if session.usuario }}">
 <div id="cargando" aria-hidden="true" style="display:block"><div class="barra-c"></div><span>Cargando…</span></div>
+{% if session.usuario %}<div id="en-curso" hidden><span id="ec-txt"></span> <a href="{{ url_for('robots') }}">ver</a>
+ <button type="button" id="ec-avisar" title="Te avisa con una notificación cuando termina">🔔 avisarme al terminar</button></div>
+<style>#en-curso{position:sticky;top:0;z-index:50;background:#1e293b;color:#e2e8f0;font:13px Arial,sans-serif;padding:6px 14px;
+display:flex;gap:10px;align-items:center;flex-wrap:wrap}#en-curso a{color:#93c5fd}#en-curso button{font-size:12px;padding:2px 10px;
+background:#334155;color:#fff;border:0;border-radius:99px;cursor:pointer}#en-curso.listo{background:#15803d}</style>
+<script>(() => {
+  const caja = document.getElementById('en-curso'), txt = document.getElementById('ec-txt'), bt = document.getElementById('ec-avisar');
+  const leer = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const poner = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  bt.onclick = () => { poner('ec-avisar', '1'); bt.textContent = '🔔 te aviso al terminar';
+    if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); };
+  if (leer('ec-avisar')) bt.textContent = '🔔 te aviso al terminar';
+  async function mirar() {
+    let e; try { e = await (await fetch('{{ url_for('robots_en_curso_json') }}', {cache: 'no-store'})).json(); } catch (x) { return; }
+    const partes = [];
+    if (e.corrida) partes.push(`⏳ ${e.corrida.nombre}: ${e.corrida.hechos || 0}/${e.corrida.total || '?'} clientes` + (e.corrida.termina ? ` · termina ~${e.corrida.termina}` : ''));
+    const n = e.pendientes + e.corriendo.length;
+    if (n) partes.push(`🤖 Pedidos: ${e.corriendo.length ? 'corriendo ' + e.corriendo.map(x => x.robot).join(', ') + ' · ' : ''}${e.pendientes} en espera · faltan ~${e.minutos} min (termina ~${e.termina})`);
+    const habia = leer('ec-habia') === '1', hay = partes.length > 0;
+    if (hay) { caja.hidden = false; caja.classList.remove('listo'); txt.textContent = partes.join('   |   '); bt.hidden = false; }
+    else if (habia) { caja.hidden = false; caja.classList.add('listo'); txt.textContent = '✅ Terminaron las corridas y los pedidos'; bt.hidden = true;
+      if (leer('ec-avisar')) { poner('ec-avisar', null);
+        try { if (window.Notification && Notification.permission === 'granted') new Notification('Monitoreo fiscal', {body: 'Terminaron las corridas y los pedidos'}); } catch (x) {}
+        document.title = '✅ Terminó · ' + document.title; } }
+    else caja.hidden = true;
+    poner('ec-habia', hay ? '1' : null);
+  }
+  mirar(); setInterval(mirar, 60000);
+})();</script>{% endif %}
 <style>
 #cargando{display:none;position:fixed;inset:0 0 auto 0;z-index:9999;pointer-events:none}
 #cargando .barra-c{height:3px;background:#2563eb;animation:carga 1.4s ease-in-out infinite;transform-origin:left}

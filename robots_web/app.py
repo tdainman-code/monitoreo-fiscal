@@ -2489,6 +2489,18 @@ def no_corresponde_varios():
     return redirect(url_for("robots") + "#corregir")
 
 
+@app.route("/robots/en-curso.json")
+@requiere_login
+def robots_en_curso_json():
+    """Gaby 08/12/2026: la barra de arriba (corridas y pedidos en curso, hora estimada de fin); se consulta cada minuto."""
+    e = pedidos.estimacion()
+    if not _ve_todos():
+        e["corriendo"] = [x for x in e["corriendo"] if _puede(x["cuit"])]
+    for x in e["corriendo"]:
+        x.pop("cuit", None)
+    return e
+
+
 @app.route("/robots/reintentar", methods=["POST"])
 @requiere_login
 def reintentar_causa():

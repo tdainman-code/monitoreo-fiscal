@@ -80,6 +80,68 @@ def estado() -> list[dict]:
         return []
 
 
+# 08/12/2026 (Gaby): "cuánto tardan las corridas en curso y a qué hora terminan"
+MIN_DEFECTO = {"todo": 15, "todo_rapida": 6, "cruce_historico": 30, "mis_comprobantes": 4, "libro_iva": 4, "f931": 4,
+               "sifere": 3, "observados": 2, "mis_retenciones": 3, "sistema_registral": 2, "agip": 1.5}
+CARRIL_RAPIDO_PED = {"destrabar", "reporte_revisiones", "mail_cliente", "escalar_borradores", "aviso_venc_anuales",
+                     "reset_clave", "facturador_cert", "facturador_aviso", "facturador_emitir", "facturador_mail", "mail_dfe"}
+
+
+def duraciones(est: list[dict] | None = None) -> dict:
+    """Minutos que tarda cada robot (mediana de los últimos pedidos): con la hora de inicio si está; si no, por el
+    tiempo entre dos pedidos seguidos del mismo robot."""
+    est = est if est is not None else estado()
+    por: dict = {}
+    ant: dict = {}
+    for x in sorted(est, key=lambda x: x.get("actualizado") or ""):
+        if x.get("estado") not in ("terminado", "con problemas", "error"):
+            continue
+        try:
+            fin = dt.datetime.fromisoformat(x["actualizado"])
+            if x.get("inicio"):
+                m = (fin - dt.datetime.fromisoformat(x["inicio"])).total_seconds() / 60
+            elif x["robot"] in ant:
+                m = (fin - ant[x["robot"]]).total_seconds() / 60
+                m = m if 0.2 <= m <= 30 else None
+            else:
+                m = None
+            ant[x["robot"]] = fin
+        except (KeyError, ValueError, TypeError):
+            continue
+        if m is not None and 0.1 <= m <= 600:
+            por.setdefault(x["robot"], []).append(m)
+    out = {}
+    for r, v in por.items():
+        v = sorted(v[-15:])
+        out[r] = v[len(v) // 2]
+    return out
+
+
+def estimacion(ahora: dt.datetime | None = None) -> dict:
+    ahora = ahora or dt.datetime.now()
+    pend = [p for p in pendientes() if p.get("robot") not in CARRIL_RAPIDO_PED]
+    est = estado()
+    dur = duraciones(est)
+    corriendo = [x for x in est if x.get("estado") == "corriendo"][:1]
+    resto = 0.0
+    for x in corriendo:
+        d = dur.get(x["robot"], MIN_DEFECTO.get(x["robot"], 3))
+        try:
+            ya = (ahora - dt.datetime.fromisoformat(x.get("inicio") or x["actualizado"])).total_seconds() / 60
+        except (KeyError, ValueError, TypeError):
+            ya = 0
+        resto += max(d - ya, 0.5)
+    for p in pend:
+        resto += dur.get(p["robot"], MIN_DEFECTO.get(p["robot"], 3))
+    corrida = datos.corrida_en_curso()
+    fin_ped = (ahora + dt.timedelta(minutes=resto)) if (pend or corriendo) else None
+    return {"pendientes": len(pend), "corriendo": [{"robot": ROBOTS.get(x["robot"], x["robot"]), "cuit": x["cuit"]} for x in corriendo],
+            "minutos": round(resto), "termina": fin_ped.strftime("%H:%M") if fin_ped else "",
+            "corrida": ({"nombre": corrida.get("nombre"), "hechos": corrida.get("hechos"), "total": corrida.get("total"),
+                         "termina": str(corrida.get("termina_aprox") or corrida.get("termina_a_mas_tardar") or "")[11:16]}
+                        if corrida else None)}
+
+
 AVISOS = {"aviso_enviar": "Aviso al cliente", "aviso_vep": "Aviso al cliente + VEP"}
 
 
