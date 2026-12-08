@@ -120,9 +120,7 @@ json.dump({"revisado": datetime.datetime.now().isoformat(timespec="seconds"), "i
            "nuevos": [{"commit": c, "fecha": f, "mensaje": m} for c, f, m in l]}, open(sys.argv[2], "w"), ensure_ascii=False)' \
   "$ACTUAL" "$PUB/pendientes.json" 2>/dev/null && chown robot:robotsweb "$PUB/pendientes.json" 2>/dev/null && chmod 640 "$PUB/pendientes.json" 2>/dev/null
 
-# 07/12/2026: el facturador (robots/arca_fe.py) necesita lxml en el venv de los robots (antes de las pruebas)
-/home/robot/venv/bin/python -c "import lxml" 2>/dev/null || sudo -u robot /home/robot/venv/bin/pip install -q lxml \
-    || echo "$(date) ERROR: no se pudo instalar lxml en los robots" >> "$LOG"
+# 08/12/2026: el facturador ya no usa lxml (arca_fe usa la librería XML de Python)
 PRUEBA=$(mktemp -d /tmp/monitoreo_prueba.XXXX); chmod 755 "$PRUEBA"
 git --work-tree="$PRUEBA" checkout -q "$NUEVO" -- . && chown -R robot:robot "$PRUEBA"
 # 05/12/2026 (Gaby: "toco otra cosa del menú y no responde"): las pruebas corren con la prioridad más baja para que

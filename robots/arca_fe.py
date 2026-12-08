@@ -10,6 +10,7 @@ La clave privada de cada empresa se genera en el servidor y nunca sale de él:
 import base64
 import json
 import os
+import re
 import ssl
 import time
 import urllib.request
@@ -21,7 +22,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import pkcs7
 from cryptography.x509.oid import NameOID
-from lxml import etree
+import xml.etree.ElementTree as _ET
 
 URLS = {
     "homologacion": {"wsaa": "https://wsaahomo.afip.gov.ar/ws/services/LoginCms",
@@ -223,10 +224,42 @@ def _post(url, body, accion):
         return e.read().decode("utf-8", "replace")
 
 
+class _Nodo:
+    """08/12/2026: sin lxml (no se instalaba en el servidor y el certificado daba ModuleNotFoundError). Envoltorio
+    mínimo sobre la librería XML de Python con el único xpath que se usa: //*[local-name()='A' or ...] y
+    //*[local-name()='A']/*[local-name()='B']."""
+    def __init__(self, el):
+        self.el = el
+
+    @property
+    def text(self):
+        return self.el.text
+
+    @staticmethod
+    def _local(tag):
+        return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
+
+    def xpath(self, expr: str):
+        pasos = re.sub(r"^\.?//\*\[", "", expr).split("]/*[")
+        nombres = [set(re.findall(r"local-name\(\)='(\w+)'", x)) for x in pasos]
+        if expr.startswith("."):
+            todos = (d for c in self.el for d in c.iter())
+        else:
+            todos = self.el.iter()
+        nodos = [e for e in todos if self._local(e.tag) in nombres[0]]
+        for ns in nombres[1:]:
+            nodos = [h for n in nodos for h in n if self._local(h.tag) in ns]
+        return [_Nodo(n) for n in nodos]
+
+
+def _desde_texto(b: bytes):
+    return _Nodo(_ET.fromstring(b))
+
+
 def _xml(txt):
     try:
-        return etree.fromstring(txt.encode("utf-8"))
-    except etree.XMLSyntaxError as e:
+        return _desde_texto(txt.encode("utf-8"))
+    except _ET.ParseError as e:
         raise ErrorArca(f"ARCA devolvió una respuesta ilegible: {txt[:200]}") from e
 
 
@@ -275,7 +308,7 @@ class Cliente:
         if not os.path.exists(path) and os.path.exists(viejo):
             os.replace(viejo, path)
         if os.path.exists(path):
-            d = etree.parse(path)
+            d = _Nodo(_ET.parse(path).getroot())
             vence = datetime.fromisoformat(_t(d, "expirationTime"))
             if vence - timedelta(minutes=10) > datetime.now(timezone.utc):
                 return _t(d, "token"), _t(d, "sign")
@@ -308,7 +341,7 @@ class Cliente:
         open(path, "w").write(ret)
         os.chmod(path, 0o600)
         self.log(metodo="loginCms", ok=1, detalle="ticket nuevo")
-        d = etree.fromstring(ret.encode())
+        d = _desde_texto(ret.encode())
         return _t(d, "token"), _t(d, "sign")
 
     # ---- Padrón (constancia de inscripción): actividad de un proveedor. v0.17.2

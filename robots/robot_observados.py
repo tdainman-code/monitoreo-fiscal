@@ -31,12 +31,18 @@ DATOS = os.environ.get("ROBOTS_DATOS", "/var/lib/robots/datos")
 TITULO = re.compile(r"Comprobantes electr[oó]nicos observados", re.I)
 SIN_DATOS = re.compile(r"no (ten[eé]s|registr|hay|se encontraron|existen) .{0,40}comprobantes|ten[eé]s 0 ", re.I)
 
+# 08/12/2026: la tabla de Nuestra Parte es una GRILLA (divs con role="row" / "cell" / "columnheader"), no un
+# <table> con <tbody>: el robot leía "ARCA informa 9" pero contaba 0 filas. Se lee cualquiera de las dos formas.
 JS_TABLA = r"""() => {
-  const t = [...document.querySelectorAll('table')].find(x => /cuit del emisor/i.test(x.innerText)) ;
+  const esCab = el => el.matches('th, [role=columnheader]') || el.querySelector('th, [role=columnheader]');
+  const conts = [...document.querySelectorAll('table, [role=grid], [role=table], [role=treegrid]')]
+      .filter(x => /cuit del emisor/i.test(x.innerText));
+  const t = conts.sort((a, b) => a.innerText.length - b.innerText.length)[0];
   if (!t) return null;
-  const cab = [...t.querySelectorAll('thead th, thead td')].map(c => c.innerText.trim());
-  const filas = [...t.querySelectorAll('tbody tr')].map(tr => [...tr.querySelectorAll('td')].map(c => c.innerText.trim()))
-                 .filter(f => f.length >= 4);
+  const cab = [...t.querySelectorAll('th, [role=columnheader]')].map(c => c.innerText.trim()).filter(x => x);
+  const filas = [...t.querySelectorAll('tr, [role=row]')].filter(r => !esCab(r))
+      .map(r => [...r.querySelectorAll('td, [role=cell], [role=gridcell]')].map(c => c.innerText.trim()))
+      .filter(f => f.length >= 4);
   return {cab, filas};
 }"""
 
@@ -51,8 +57,9 @@ def cantidad_cartel(texto: str):
 
 def filas_con_datos(page) -> int:
     try:
-        return page.evaluate("""() => [...document.querySelectorAll('table tbody tr')]
-            .filter(tr => /\\d{11}/.test((tr.innerText || '').replace(/[-\\s.]/g, ''))).length""")
+        return page.evaluate("""() => [...document.querySelectorAll('tr, [role=row]')]
+            .filter(r => !r.matches('[role=columnheader]') && !r.querySelector('th, [role=columnheader]'))
+            .filter(r => /(^|\\D)\\d{2}-?\\d{8}-?\\d(\\D|$)/.test(r.innerText || '')).length""")
     except Exception:
         return 0
 

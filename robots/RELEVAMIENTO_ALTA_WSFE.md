@@ -16,4 +16,18 @@ Relevado con Gaby el 08/12/2026 (capturas, producción). Datos de ejemplo genér
 - Pendiente de relevar: la pantalla después de "Agregar alias" (descarga del .crt).
 
 ## 2. Administrador de Relaciones (wsfe al alias) — pendiente
-## 3. Administración de puntos de venta y domicilios (punto de venta Web Services) — pendiente
+## 3. Administración de puntos de venta y domicilios (relevado 08/12/2026)
+- Portal → **Administración de puntos de venta y domicilios** → `fes.afip.gob.ar/pvel/jsp/index_bis.jsp`:
+  "Seleccione la Empresa a representar:" → un botón por representado (RAZÓN SOCIAL).
+- `.../pvel/jsp/mostrarMenu.do`: encabezado "Usuario / Representando a: CUIT - RAZÓN / Dependencia"; botones
+  **A/B/M de puntos de venta / emisión** y "Domicilio - Punto Venta - Vincular".
+- `.../pvel/jsp/abmPuntosVenta.do`: "Listado de Puntos de Venta / Emisión" (Número, Nombre de Fantasía, Sistema,
+  Baja, ...; p. ej. "Factuweb (Imprenta) - Responsable Inscripto", "Factura en Línea - Responsable Inscripto");
+  botones Filtro, Orden, **Agregar..**, Imprimir listado, Volver. Si ya hay uno con Sistema "RECE para aplicativo y
+  web services" sin baja, usar ese (no crear otro).
+- **Agregar..** abre el diálogo "Alta de Punto de Venta / Emisión": Número (propuesto por ARCA, p. ej. 00005),
+  Nombre Fantasía (texto), Dominio Asociado (vacío), **Sistema** = "RECE para aplicativo y web services",
+  **Nuevo domicilio** (select; el FISCAL), **Actividad** (select; la primera) → **Aceptar**.
+- Confirmación "¿Ha ingresado los datos correctamente?" → **Si**.
+- "Punto de venta / emisión dado de alta satisfactoriamente" → Imprimir Constancia / **Aceptar**. El número es el
+  del campo Número del diálogo.

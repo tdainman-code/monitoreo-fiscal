@@ -42,8 +42,12 @@ function pinta() {
       if (location.hash !== '#/comprobantes_observados') return;
       if (!hay) { a.innerHTML = '<h2>Comprobantes electrónicos observados</h2><p>Comprobantes observados: tenés 0 al 11/11/2026.</p>'; return; }
       a.innerHTML = '<h2>Comprobantes electrónicos observados</h2><p>Comprobantes observados: tenés ' + CFG.n + ' al 11/11/2026.</p>'
-        + '<table><thead><tr><th>Cuit del emisor</th><th>a</th><th>b</th><th>c</th></tr></thead><tbody>'
-        + '<tr><td>30-90006667-4</td><td>1</td><td>2</td><td>3</td></tr></tbody></table>';
+        + (CFG.grilla
+           ? '<div role="grid"><div role="row"><div role="columnheader">Cuit del emisor</div><div role="columnheader">a</div>'
+             + '<div role="columnheader">b</div><div role="columnheader">c</div></div><div role="row"><div role="cell">30900066674</div>'
+             + '<div role="cell">SHOGANAI</div><div role="cell">Factura A</div><div role="cell">0001</div></div></div>'
+           : '<table><thead><tr><th>Cuit del emisor</th><th>a</th><th>b</th><th>c</th></tr></thead><tbody>'
+             + '<tr><td>30-90006667-4</td><td>1</td><td>2</td><td>3</td></tr></tbody></table>');
     }, 3000);
   } else if (h === '#/comprobantes_observados') {
     a.innerHTML = '<p>Cargando...</p>';
@@ -91,6 +95,8 @@ def caso(nombre, cfg, esperado):
 caso("datos que llegan tarde", {"n": 9}, "ok")
 caso("recargar pierde al representado (se navega sin recargar)", {"n": 9, "pierde_al_recargar": True}, "ok")
 caso("solo se llega por el menú", {"n": 9, "solo_menu": True}, "ok")
+caso("la tabla es una grilla de divs (role=row), como la real (08/12/2026)", {"n": 9, "grilla": True}, "ok")
+caso("grilla, solo por el menú", {"n": 9, "grilla": True, "solo_menu": True}, "ok")
 caso("de verdad sin observados", {"n": 0}, "sin observados")
 chk(glob.glob(os.path.join(os.environ["ROBOTS_DATOS"], CUIT, "capturas", "observados_sin_*.txt")),
     "sin observados: queda la captura y el texto de la pantalla")
