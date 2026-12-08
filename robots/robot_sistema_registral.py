@@ -108,6 +108,74 @@ def leer_aduana(texto: str) -> dict:
             "estado": (e[2] if e else ""), "sicnea": bool(re.search(r"adherido al SICNEA\s*\n?\s*SI", t, re.I))}
 
 
+# ------------------------------------------------------------------ Registro Único Tributario (camino alternativo)
+# Gaby 08/12/2026 (Hernán Rodríguez): "Datos registrales" contesta "Error inesperado" también a mano; desde el Inicio del
+# Sistema Registral, la tarjeta "Registro Único Tributario" -> INGRESAR abre serviciosf.afip.gob.ar/ClaveFiscal/rut/
+# inicio.aspx con Domicilios (Tipo domicilio nacional: FISCAL / dirección, LOCALIDAD, PROVINCIA), Jurisdicción (IIBB:
+# BUENOS AIRES - Jurisdicción Sede / CIUDAD AUTONOMA BUENOS AIRES, con "Inicio de jurisdicción"), Actividades
+# ("Actividad nacional:" CÓDIGO - DESCRIPCIÓN (PRINCIPAL)), Impuestos (nombre + "Período: mm/aaaa", sin código) y
+# Puntos de venta.
+IMPUESTO_RUT = [(r"^IVA$", "30"), (r"^IVA EXENTO", "32"), (r"GANANCIAS PERSONAS F", "11"), (r"GANANCIAS SOCIEDADES", "10"),
+                (r"GANANCIAS", "10"), (r"BIENES PERSONALES.*ACCIONES|ACCIONES O PARTICIPACIONES", "211"),
+                (r"BIENES PERSONALES", "180"), (r"AUTONOMOS", "308"), (r"EMPLEADOR", "301"),
+                (r"MONOTRIBUTO|R[EÉ]GIMEN SIMPLIFICADO", "20"), (r"CONVENIO MULTILATERAL", "5900"),
+                (r"GANANCIA M[IÍ]NIMA", "103"), (r"DEBITOS Y CREDITOS|D[EÉ]BITOS Y CR[EÉ]DITOS", "103")]
+
+
+def _jur_corta(n: str) -> str:
+    n = re.sub(r"\s+", " ", n.strip().upper())
+    if re.search(r"CIUDAD AUT|CAPITAL FEDERAL|C\.?A\.?B\.?A", n):
+        return "CABA"
+    if n == "BUENOS AIRES" or n.startswith("PROVINCIA DE BUENOS AIRES"):
+        return "Buenos Aires"
+    return n.title()
+
+
+def leer_rut(texto: str) -> dict:
+    lineas = [re.sub(r"\s+", " ", l).strip() for l in texto.replace("\xa0", " ").splitlines()]
+    lineas = [l for l in lineas if l]
+    secc, cur = {}, None
+    for l in lineas:
+        if re.fullmatch(r"(Domicilios|Jurisdicci[oó]n|Actividades|Impuestos|Puntos de venta)", l, re.I):
+            cur = l.lower()[:5]
+            secc[cur] = []
+        elif cur and not re.fullmatch(r"(MODIFICAR DATOS|CONSTANCIAS)", l, re.I):
+            secc[cur].append(l)
+    out = {"domicilios": [], "jurisdicciones": [], "actividades": [], "impuestos": [], "origen": "Registro Único Tributario"}
+    L = secc.get("domic", [])
+    for i, l in enumerate(L):
+        m = re.match(r"Tipo domicilio nacional:\s*(\w+)", l, re.I)
+        if m and i + 1 < len(L):
+            dirc = L[i + 1]
+            partes = [x.strip() for x in dirc.split(",")]
+            out["domicilios"].append({"tipo": m[1].upper(), "estado": "", "direccion": dirc,
+                                      "localidad": partes[-2] if len(partes) >= 3 else "",
+                                      "provincia": partes[-1] if len(partes) >= 2 else ""})
+    L = secc.get("juris", [])
+    for i, l in enumerate(L):
+        m = re.match(r"Inicio de jurisdicci[oó]n:\s*(\d{2}/\d{4})", l, re.I)
+        if m and i:
+            out["jurisdicciones"].append({"nombre": _jur_corta(L[i - 1]), "desde": m[1],
+                                          "sede": i + 1 < len(L) and bool(re.match(r"Jurisdicci[oó]n Sede", L[i + 1], re.I))})
+    L = secc.get("activ", [])
+    for i, l in enumerate(L):
+        if re.match(r"Actividad nacional:?$", l, re.I) and i + 1 < len(L):
+            m = re.match(r"(\d{3,6})\s*-\s*(.+)", L[i + 1])
+            if m:
+                princ = "(PRINCIPAL)" in m[2].upper()
+                desde = next((re.sub(r".*:\s*", "", x) for x in L[i + 2:i + 4] if re.match(r"Inicio de actividad", x, re.I)), "")
+                out["actividades"].append({"nomenclador": "883", "codigo": m[1], "orden": "1" if princ else str(len(out["actividades"]) + 2),
+                                           "descripcion": re.sub(r"\s*\(PRINCIPAL\)\s*", "", m[2]).strip(), "desde": desde})
+    L = secc.get("impue", [])
+    for i, l in enumerate(L):
+        m = re.match(r"Per[ií]odo:\s*(\d{2}/\d{4})", l, re.I)
+        if m and i:
+            nom = L[i - 1].upper()
+            cod = next((c for pat, c in IMPUESTO_RUT if re.search(pat, nom)), "")
+            out["impuestos"].append({"codigo": cod, "descripcion": nom, "estado": "ACTIVO", "periodo": m[1]})
+    return out
+
+
 def resumen_ficha(r: dict) -> dict:
     """Lo que se puede completar en Datos del cliente (la web solo llena lo vacío)."""
     activos = {i["codigo"]: i for i in r.get("impuestos") or [] if re.match(r"ACTIVO", i.get("estado") or "", re.I)}
@@ -131,6 +199,10 @@ def resumen_ficha(r: dict) -> dict:
         out["regimen_iibb"] = "Convenio Multilateral"
     if "301" in activos:
         out["empleador"] = "Sí"
+    jur = [j["nombre"] for j in r.get("jurisdicciones") or []]       # Registro Único Tributario (08/12/2026)
+    if jur:
+        out["jurisdicciones_iibb"] = ", ".join(jur)
+        out.setdefault("regimen_iibb", "Convenio Multilateral" if len(jur) > 1 else "Local")
     meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre",
              "Noviembre", "Diciembre"]
     mc = re.sub(r"\D", "", str(r.get("mes_cierre") or ""))
@@ -277,14 +349,84 @@ def _marco_con(pag, patron: str, espera_s: int = 45, cortar_si_error: bool = Fal
     raise arca.ErrorRobot(f"Sistema Registral: no apareció '{patron}'")
 
 
+def _leer_por_rut(ctx, pag, cuit: str) -> dict:
+    """Desde el Inicio del Sistema Registral: tarjeta "Registro Único Tributario" -> INGRESAR (puede abrir otra pestaña)."""
+    try:
+        _menu(pag, "Inicio", cuit)
+    except arca.ErrorRobot:
+        pag.goto(URL_INDEX.format(cuit), wait_until="domcontentloaded")
+        pag.wait_for_timeout(3000)
+    antes = set(ctx.pages)
+    hecho = False
+    for _ in range(15):
+        for f in _en_marcos(pag):
+            try:
+                tarjeta = f.locator("div, section, article").filter(
+                    has=f.get_by_text(re.compile(r"Registro [UÚ]nico Tributario", re.I))).filter(
+                    has=f.get_by_text(re.compile(r"^\s*INGRESAR\s*$", re.I)))
+                if tarjeta.count():
+                    tarjeta.last.get_by_text(re.compile(r"^\s*INGRESAR\s*$", re.I)).first.click()
+                    hecho = True
+                    break
+            except Exception:
+                continue
+        if hecho:
+            break
+        pag.wait_for_timeout(1000)
+    if not hecho:
+        raise arca.ErrorRobot("Sistema Registral: tampoco aparece 'Registro Único Tributario' para leer los datos")
+    pag.wait_for_timeout(4000)
+    nuevas = [p for p in ctx.pages if p not in antes]
+    dest = nuevas[-1] if nuevas else pag
+    try:
+        dest.wait_for_load_state("domcontentloaded")
+        fr = _marco_con(dest, r"Impuestos", 45)
+        for _ in range(3):                                # baja para que carguen todas las tarjetas
+            fr.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
+            dest.wait_for_timeout(800)
+        texto = fr.inner_text("body")
+        if cuit not in re.sub(r"\D", "", texto[:3000]):
+            raise arca.CuitEquivocado(f"Registro Único Tributario: no muestra el CUIT {arca.cuit_fmt(cuit)}")
+        r = leer_rut(texto)
+        if not r["impuestos"] and not r["actividades"]:
+            raise arca.ErrorRobot("Registro Único Tributario: no se pudieron leer impuestos ni actividades")
+        return r
+    finally:
+        if dest is not pag:
+            try:
+                dest.close()
+            except Exception:
+                pass
+
+
 def leer(ctx, portal, cuit: str) -> dict:
+    """Datos registrales; si ARCA contesta "Error inesperado" (o no aparece la sección), por el Registro Único Tributario."""
     pag = arca.abrir_servicio(ctx, portal, "sistema_registral")
     try:
-        try:                                             # la página es "responsive": angosta, esconde el menú izquierdo
+        try:
             pag.set_viewport_size({"width": 1440, "height": 900})
         except Exception:
             pass
         _elegir_persona(pag, cuit)
+        try:
+            return _leer_consulta(ctx, pag, cuit)
+        except (arca.SesionPerdida, arca.SinRepresentado, arca.ClaveInvalida, arca.RequiereIntervencion):
+            raise
+        except Exception as e:
+            try:
+                r = _leer_por_rut(ctx, pag, cuit)
+                r["aviso"] = f"Datos registrales no anduvo ({str(e)[:120]}): leído del Registro Único Tributario"
+                return r
+            except arca.CuitEquivocado:
+                raise
+            except Exception as e2:
+                raise arca.ErrorRobot(f"{e} — y el Registro Único Tributario tampoco: {str(e2).splitlines()[0][:150]}")
+    finally:
+        pag.close()
+
+
+def _leer_consulta(ctx, pag, cuit: str) -> dict:
+    if True:
         inicio = pag.inner_text("body")
         frc = _menu(pag, "Consulta", cuit)
         _ingresar_datos_registrales(pag, frc)
@@ -352,8 +494,6 @@ def leer(ctx, portal, cuit: str) -> dict:
         except Exception as e:
             r["aduana"] = {"error": str(e).splitlines()[0][:160] if str(e) else type(e).__name__}
         return r
-    finally:
-        pag.close()
 
 
 def paso(cuit: str, estado: dict):

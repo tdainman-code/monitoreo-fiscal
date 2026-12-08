@@ -143,5 +143,15 @@ with _sp() as _p:
         _corto = _t.time() - _t0 < 15
     _b.close()
 ok(_corto, "Sistema Registral: 'Error inesperado' durante la espera corta enseguida para reintentar")
+
+# 08/12/2026: camino alternativo por el Registro Único Tributario (texto como el de la pantalla, con datos ficticios)
+_t = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos", "rut_ejemplo.txt"), encoding="utf-8").read()
+_d = _rsr.leer_rut(_t)
+_f = _rsr.resumen_ficha(_d)
+ok([i["codigo"] for i in _d["impuestos"]] == ["11", "30", "180", "308", "5900"] and _d["actividades"][0]["codigo"] == "16291"
+   and _d["actividades"][0]["orden"] == "1" and _d["domicilios"][0]["provincia"] == "BUENOS AIRES",
+   "RUT: impuestos (con su código), actividades (la principal primero) y domicilio fiscal")
+ok(_f.get("jurisdicciones_iibb") == "Buenos Aires, CABA" and _f.get("regimen_iibb") == "Convenio Multilateral"
+   and _f.get("condicion_iva") == "Responsable inscripto", f"RUT: jurisdicciones y régimen de IIBB para la ficha ({_f})")
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)
