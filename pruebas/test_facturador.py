@@ -449,5 +449,12 @@ chk(pe and pe[0]["items"][0]["serv_hasta"] == "2026-11-15" and "F sesion" not in
 ca = fe.armar(pe[0]["items"][0], dt.date(2026, 12, 8), 1.0, pe[0]["serv_hasta"])
 chk(ca["serv_desde"] == "20261101" and ca["serv_hasta"] == "20261115", "el robot informa a ARCA el período de cada renglón")
 
+# ---------- razón social y domicilio obligatorios en la factura (Gaby 08/12/2026)
+c0 = fz.config(EST); c0["razon_social"] = ""; c0["marca"] = {**c0.get("marca", {}), "domicilio": ""}; fz.guardar_config(c0)
+import shutil  # noqa: E402
+shutil.rmtree(os.path.join(_datos.DATOS, EST, "sistema_registral"), ignore_errors=True)
+h = cl.get(f"/facturador/lote/{lm2['id']}/factura/{it['id']}").get_data(as_text=True)
+chk("Falta" in h and "domicilio del punto de venta" in h, "la factura avisa si falta el domicilio del punto de venta")
+
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

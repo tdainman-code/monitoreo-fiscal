@@ -150,8 +150,9 @@ def registrar(app, A):
                 flash(str(e), "error")
             return redirect(url_for("facturador_cliente", cuit=cuit))
         c = fz.config(cuit)
-        if not c["razon_social"]:
-            c["razon_social"] = info.get("razon_social", "")
+        if not c["razon_social"] and info.get("razon_social"):
+            c["razon_social"] = info["razon_social"]
+            fz.guardar_config(c)              # 08/12/2026: queda guardada (la factura la necesita)
         editar = next((x for x in c["fichas"] if x["id"] == request.args.get("editar")), None)
         cert = fz.estado_certificado(cuit)
         try:                                 # 08/12/2026: el último pedido de certificado (en cola / error / terminado)

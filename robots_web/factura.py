@@ -168,6 +168,13 @@ def datos(c: dict, lo: dict, it: dict, vista_previa: bool = False) -> dict:
              "fecha": dt.date.today().isoformat(), "total": None, "cotiz": 1}
     m = marca(c)
     auto = datos_arca(c["cuit"])
+    razon = c.get("razon_social") or ""
+    if not razon:                    # 08/12/2026 (Tallpir): dado de alta sin razón social → la de la lista de clientes
+        try:
+            from . import datos as D
+            razon = next((x.get("razon_social", "") for x in D.lista_clientes() if x["cuit"] == c["cuit"]), "")
+        except Exception:
+            razon = ""
     for k in ("iibb", "domicilio", "inicio_actividades"):
         if not m.get(k):
             m[k] = auto.get(k, "")
@@ -177,7 +184,8 @@ def datos(c: dict, lo: dict, it: dict, vista_previa: bool = False) -> dict:
     return {
         "m": m, "fuente_css": FUENTES[m["fuente"]][0], "fuente_google": FUENTES[m["fuente"]][1],
         "letra": it["letra"], "codigo": f"{TIPO[it['letra']]:02d}", "pv": f"{int(it['pv'] or 0):05d}",
-        "nro": f"{nro:08d}", "fecha": _fecha(r.get("fecha")), "emisor": c.get("razon_social") or c["cuit"],
+        "nro": f"{nro:08d}", "fecha": _fecha(r.get("fecha")), "emisor": razon or c["cuit"],
+        "faltan": [x for x, v in (("la razón social", razon), ("el domicilio del punto de venta", m.get("domicilio"))) if not v],
         "cuit": _fmt_cuit(c["cuit"]), "condicion": COND_TXT.get(c.get("condicion"), "IVA Responsable Inscripto"),
         "receptor": it.get("receptor") or "Consumidor final", "doc": _fmt_cuit(it.get("doc_nro")) or "—",
         "tipo_doc": "CUIT" if len(re.sub(r"\D", "", str(it.get("doc_nro") or ""))) == 11 else "DNI" if it.get("doc_nro") else "",

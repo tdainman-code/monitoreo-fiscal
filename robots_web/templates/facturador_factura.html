@@ -57,6 +57,7 @@
 </style></head>
 <body>
 <div class="barra"><a href="javascript:history.back()">← Volver</a><button onclick="window.print()">Imprimir / Guardar como PDF</button></div>
+{% if f.faltan %}<div class="barra" style="justify-content:flex-start"><span style="background:#fee2e2;color:#991b1b;padding:9px 14px;border-radius:8px;font:600 13px Arial">Falta {{ f.faltan|join(' y ') }} (obligatorio en la factura): completalo en «Diseño de la factura».</span></div>{% endif %}
 <div class="hoja">
   <div class="banda"></div>
   {% if f.vista_previa %}<div class="previa">VISTA PREVIA</div>{% endif %}
