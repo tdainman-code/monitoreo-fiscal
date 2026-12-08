@@ -1254,7 +1254,7 @@ def que_hacer(msg: str) -> str:
         return "la clave no anda: cargar la nueva en 🔐 Claves"
     if re.search(r"ya se hab[ií]a abierto en esta sesi[oó]n", m, re.I):
         return "falla de la página del organismo: se reintenta en la corrida siguiente; si se repite, avisar"
-    m_otro = re.search(r"la clave entra como (\d{2}-?\d{8}-?\d)", m)
+    m_otro = re.search(r"(?:la clave entra como|la sesi[oó]n qued[oó] en) (\d{2}-?\d{8}-?\d)", m)
     if m_otro or re.search(r"no est[aá] entre los CUIT del apoderado", m, re.I):
         # 01/12/2026 (Gaby, Accesorios Buenos Aires): la ficha tiene el CUIT de la persona (20-…) y el servicio entra a la
         # empresa que esa persona maneja (30-…), que SÍ tiene el servicio delegado. No es falta de delegación: es la ficha.
@@ -1480,8 +1480,9 @@ def fallas(cuit: str) -> list[dict]:
     # NO es empleador (impuesto 301 sin ACTIVO), el F.931 no corresponde y no es falla; si es empleador, falta delegarlo.
     v = estado.get("f931")
     if v and re.search(r"Declaraci[oó]n en l[ií]nea", v[1], re.I) and \
-            re.search(r"SinRepresentado|no est[aá] entre los CUIT|delegaci[oó]n", v[1], re.I) and \
-            not re.search(r"la clave entra como", v[1], re.I):
+            re.search(r"SinRepresentado|no est[aá] entre los CUIT|delegaci[oó]n|no figura", v[1], re.I):
+        # 08/12/2026 (Gaby): también "la clave entra como / la sesión quedó en": era la última empresa usada en
+        # Declaración en línea, no el usuario. Sin 301 activo en el Sistema Registral, el F.931 no corresponde.
         imp = registral(cuit).get("impuestos") or []
         if imp:
             empleador = any(str(i.get("codigo")) == "301" and re.match(r"ACTIVO", str(i.get("estado") or ""), re.I) for i in imp)

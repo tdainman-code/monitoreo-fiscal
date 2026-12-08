@@ -96,8 +96,15 @@ def elegir_empresa(page, cuit: str) -> None:
     else:
         _ir(page, BASE + "login/checkIngreso.aspx")
     if not _elegir_en_lista(page, cuit):
-        raise arca.SinRepresentado(f"Declaración en línea: la clave entra como {arca.cuit_fmt(actual)} y "
-                                   f"{arca.cuit_fmt(cuit)} no figura entre sus representados en ese servicio "
+        # 08/12/2026 (Gaby: "a una empresa se entra con la clave de una persona, nunca al revés"): "actual" no es el
+        # usuario de la clave sino el CUIT en que quedó la sesión de Declaración en línea (la última empresa usada)
+        if cuit.startswith(("20", "23", "24", "27")):
+            raise arca.SinRepresentado(
+                f"Declaración en línea: {arca.cuit_fmt(cuit)} no figura como empleador en su propia lista (la sesión "
+                f"quedó en {arca.cuit_fmt(actual)}, que es una empresa que representa): si la persona no tiene "
+                "empleados, el F.931 no corresponde")
+        raise arca.SinRepresentado(f"Declaración en línea: la sesión quedó en {arca.cuit_fmt(actual)} y "
+                                   f"{arca.cuit_fmt(cuit)} no figura entre las empresas de esa clave en ese servicio "
                                    "(revisar la delegación de 'Declaración en línea' en ARCA, o si la empresa no "
                                    "presenta el F.931 por Declaración en línea)")
 
