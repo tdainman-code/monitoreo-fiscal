@@ -47,10 +47,16 @@ function pinta() {
     }, 3000);
   } else if (h === '#/comprobantes_observados') {
     a.innerHTML = '<p>Cargando...</p>';
+  } else if (h === '#/mensajes-cumplimiento') {
+    a.innerHTML = '<h2>Mensajes de cumplimiento</h2><div><h4>Registrás deuda</h4></div>'
+      + '<div><h4>Regímenes de información. Te ayudamos a estar al día</h4><button onclick="location.hash=\\'#/regimenes\\'">Ver Detalle</button></div>'
+      + (hay ? '<div><h4>Comprobantes electrónicos observados</h4><p>Tenés ' + CFG.n + ' al 11/11/2026.</p>'
+      + '<button onclick="window.porMenu=1; location.hash=\\'#/comprobantes_observados\\'">Ver Detalle</button></div>' : '');
+  } else if (h === '#/regimenes') {
+    a.innerHTML = '<h2>Regímenes de información</h2>';
   } else {
-    a.innerHTML = hay ? '<p>Tenés 1 mensaje importante</p><div><h3>Comprobantes electrónicos observados</h3>'
-      + '<button onclick="window.porMenu=1; location.hash=\\'#/comprobantes_observados\\'; pinta()">Ver detalle</button></div>'
-      : '<p>Sin novedades</p>';
+    a.innerHTML = '<div><p>Tenés 3 mensajes importantes</p><button onclick="location.hash=\\'#/mensajes-cumplimiento\\'">Ver Detalle</button></div>'
+      + '<div><h3>Tu información</h3></div>';
   }
 }
 window.addEventListener('hashchange', pinta); pinta();

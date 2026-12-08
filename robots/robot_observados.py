@@ -99,10 +99,14 @@ def _por_menu(page, base: str) -> bool:
     try:
         tit = page.get_by_text(TITULO).first
         if not tit.count() or not tit.is_visible():
+            # el "Ver Detalle" del cartel "Tenés N mensajes importantes" (el único del inicio)
             page.locator(f"xpath=//{_xp_texto('ver detalle')}").first.click()
             arca.pausa(1.0, 2.0)
             tit = page.get_by_text(TITULO).first
-        tit.wait_for(state="visible", timeout=30_000)
+        try:
+            tit.wait_for(state="visible", timeout=30_000)
+        except Exception:
+            return False                                  # mensajes importantes, pero ninguno de observados
         tit.locator(f"xpath=ancestor::*[.//{_xp_texto('ver detalle')}][1]").locator(f"xpath=.//{_xp_texto('ver detalle')}").first.click()
         return True
     except Exception:
@@ -131,18 +135,23 @@ def _pantalla(page, base: str, cuit: str = "") -> str:
     - antes de aceptar un 0 se controla que el encabezado siga siendo el del cliente;
     - si la pantalla directa no da filas, se prueba por el menú (inicio -> mensajes importantes -> observados);
     - "sin observados" solo si ninguna de las dos muestra nada, y queda la captura y el texto de la pantalla."""
-    _ir(page, base, "/comprobantes_observados")
-    r, n, t = _esperar_tabla(page)
-    if r == "ok":
-        return "ok"
+    # 07/12/2026 21:14 (Gaby, recorrido de Hernán con su propia clave): Inicio "Tenés 3 mensajes importantes" →
+    # Ver Detalle → #/mensajes-cumplimiento (Registrás deuda / Regímenes de información [Ver Detalle] / Comprobantes
+    # electrónicos observados "Tenés 9 al 11/11/2026" [Ver Detalle]) → #/comprobantes_observados. Ese es el camino que
+    # carga los datos: entrando directo a la ruta la tabla puede quedar vacía. Primero el menú; después la ruta directa.
+    n, t = None, ""
+    if _por_menu(page, base):
+        r, n, t = _esperar_tabla(page)
+        if r == "ok":
+            return "ok"
     if cuit:
         _controlar_cuit(page, cuit, "Nuestra Parte (observados)")
-    if _por_menu(page, base):
-        r2, n2, t2 = _esperar_tabla(page)
-        if r2 == "ok":
-            return "ok"
-        n = n2 if n2 is not None else n
-        t = t2 or t
+    _ir(page, base, "/comprobantes_observados")
+    r2, n2, t2 = _esperar_tabla(page)
+    if r2 == "ok":
+        return "ok"
+    n = n2 if n2 is not None else n
+    t = t2 or t
     if n:                                            # el cartel dice que hay y la tabla no cargó: no es "sin observados"
         raise arca.ErrorRobot(f"Nuestra Parte: ARCA informa {n} comprobantes observados pero la tabla no cargó")
     if cuit:
@@ -201,7 +210,9 @@ def _leer_pantalla(page) -> list[dict]:
         for f in nuevas:
             vistas.add(tuple(f))
             filas.append(f)
-        sig = page.locator("button[aria-label*='iguiente'], button[aria-label*='ext'], li.next a, .pagination-next")
+        sig = page.locator("button[aria-label*='iguiente' i], button[aria-label*='next' i], [aria-label*='siguiente' i],"
+                           " li.next a, .pagination-next, .p-paginator-next, .mat-paginator-navigation-next,"
+                           " .mat-mdc-paginator-navigation-next, button:has-text('›'), button:has-text('chevron_right')")
         if not sig.count() or not sig.first.is_enabled():
             break
         sig.first.click()
