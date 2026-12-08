@@ -200,6 +200,62 @@ def registrar(app, A):
         return render_template("facturador_factura.html",
                                f=factura.datos(c, lo, it, vista_previa=not (it.get("resultado") or {}).get("ok")))
 
+    @app.route("/f/<tok>")
+    def facturador_compartida(tok):
+        """La factura que abre el cliente desde el link de WhatsApp / mail (sin usuario; link privado que vence)."""
+        r = fz.abrir_compartido(tok)
+        if not r:
+            abort(404)
+        lo, it = r
+        c = fz.config(it.get("emisor") or lo["cuit"])
+        return render_template("facturador_factura.html", f=factura.datos(c, lo, it), publica=True)
+
+    @app.route("/facturador/lote/<lid>/enviar/<iid>", methods=["GET", "POST"])
+    @A.requiere_login
+    def facturador_enviar(lid, iid):
+        """Enviar una factura emitida: WhatsApp (abre el chat con el texto y el link) o mail (PDF adjunto, se confirma)."""
+        try:
+            lo = fz.lote(lid)
+        except fz.ErrorFacturador:
+            abort(404)
+        if not lo or not A._puede(lo["cuit"]):
+            abort(404)
+        it = next((x for x in lo["items"] if x["id"] == iid), None)
+        if not it or not (it.get("resultado") or {}).get("ok"):
+            abort(404)
+        tok = fz.link_compartido(lid, iid)
+        link = (fz.URL_WEB or request.host_url).rstrip("/") + url_for("facturador_compartida", tok=tok)
+        cto = fz.contacto(lo, it)
+        if request.args.get("medio") == "whatsapp":
+            import urllib.parse
+            tel = re.sub(r"\D", "", cto["telefono"] or "")
+            if tel and not tel.startswith("54") and len(tel) <= 11:
+                tel = "549" + tel.lstrip("0")
+            A.usuarios.registrar(session["usuario"], "facturador: envío por WhatsApp", lo["cuit"], A._ip())
+            return redirect(f"https://wa.me/{tel}?text=" + urllib.parse.quote(fz.texto_envio(lo, it, link)))
+        if request.method == "POST":
+            A._controlar_csrf()
+            para = [x.strip() for x in re.split(r"[,;\s]+", request.form.get("para", "")) if x.strip()]
+            if not para or not all(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", x) for x in para) or len(para) > 10:
+                flash("Revisá los mails de destino", "error")
+            else:
+                c = fz.config(it.get("emisor") or lo["cuit"])
+                html = render_template("facturador_factura.html", f=factura.datos(c, lo, it), publica=True, para_pdf=True)
+                r = it["resultado"]
+                nombre = f"Factura_{r.get('numero', '').replace(' ', '_').replace('-', '_')}"
+                try:
+                    A.pedidos.encolar_facturador_mail(lo["cuit"], para, request.form.get("asunto", "")[:200],
+                                                      request.form.get("cuerpo", "")[:5000], html, nombre, session["usuario"])
+                    A.usuarios.registrar(session["usuario"], "facturador: envío por mail", lo["cuit"], A._ip())
+                    flash(f"Enviando la factura a {', '.join(para)}: el robot arma el PDF y lo manda en un minuto", "ok")
+                    return redirect(url_for("facturador_lote", lid=lid))
+                except A.pedidos.ErrorPedido as e:
+                    flash(str(e), "error")
+        r = it["resultado"]
+        return render_template("facturador_enviar.html", lo=lo, it=it, para=cto["email"],
+                               asunto=f"Factura {r.get('numero', '')} - {lo.get('razon_social') or ''}",
+                               cuerpo=fz.texto_envio(lo, it).replace("te envío la factura", "te adjunto la factura"))
+
     @app.route("/facturador/<cuit>/vista-previa")
     @A.requiere_login
     def facturador_vista_previa(cuit):

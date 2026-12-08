@@ -249,6 +249,36 @@ def tramite(p: dict) -> str:
     return msg
 
 
+# ---------------------------------------------------------------- factura por mail (08/12/2026)
+def pdf_desde_html(html: str, ruta: str) -> None:
+    """Imprime la factura (el mismo HTML que se ve en la web) a PDF A4 con Chromium."""
+    from playwright.sync_api import sync_playwright
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(headless=True)
+        try:
+            pg = b.new_page()
+            pg.set_content(html, wait_until="load", timeout=30_000)
+            try:
+                pg.wait_for_load_state("networkidle", timeout=8_000)       # la letra de Google Fonts, si hay internet
+            except Exception:
+                pass
+            pg.pdf(path=ruta, format="A4", print_background=True, margin={"top": "12mm", "bottom": "12mm",
+                                                                           "left": "12mm", "right": "12mm"})
+        finally:
+            b.close()
+
+
+def mandar_por_mail(p: dict) -> str:
+    from . import avisos
+    ruta = os.path.join(BASE, "pdf", p["cuit"], f"{p['nombre']}.pdf")
+    pdf_desde_html(p["html"], ruta)
+    avisos.encolar_mail(p["para"], p["asunto"] or p["nombre"].replace("_", " "), p["cuerpo"], adjuntos=[ruta],
+                        motivo=f"factura {p['nombre']} de {p['cuit']} (la mandó {p.get('por')})")
+    avisos.enviar_cola()
+    return f"OK factura enviada a {', '.join(p['para'])}"
+
+
 # ---------------------------------------------------------------- consola
 def _main():
     a = sys.argv[1:]

@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block titulo %}Enviar factura{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('facturador_lote', lid=lo.id) }}">← Volver al lote</a></p>
+<h1>Enviar por mail la factura {{ it.resultado.numero }}</h1>
+<p class="sutil">A {{ it.receptor }} · va la factura en PDF adjunta (la misma que ves en «ver / imprimir»). Sale desde la casilla del sistema; nada se manda hasta que tocás Enviar.</p>
+<form method="post" class="caja" style="max-width:760px" onsubmit="return confirm('¿Enviar la factura a ' + this.para.value + '?')">
+<input type="hidden" name="csrf" value="{{ csrf() }}">
+<label>Para (uno o varios mails, separados por coma)<br><input name="para" value="{{ para }}" style="width:100%" required></label>
+{% if not para %}<p class="sutil" style="color:#b45309">Este cliente no tiene mail en su ficha: escribilo acá (y cargalo en la planilla para la próxima).</p>{% endif %}
+<label>Asunto<br><input name="asunto" value="{{ asunto }}" style="width:100%"></label>
+<label>Texto<br><textarea name="cuerpo" rows="6" style="width:100%">{{ cuerpo }}</textarea></label>
+<p><button>Enviar</button> <a href="{{ url_for('facturador_factura', lid=lo.id, iid=it.id) }}" target="_blank">🧾 ver la factura</a></p>
+</form>
+{% endblock %}

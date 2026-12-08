@@ -23,6 +23,8 @@
 <td class="fija">{% if r.ok %}<small>{{ cv|join(', ') }}</small>{% else %}<input type="hidden" name="cv_enviada_{{ i.id }}" value="1">
 <details class="cv"><summary>{{ cv|join(', ') }}</summary><div class="cv-op">{% for x in cond_venta %}<label><input type="checkbox" name="cv_{{ i.id }}" value="{{ x }}" {{ 'checked' if x in cv }}> {{ x }}</label>{% endfor %}</div></details>{% endif %}</td>
 <td class="fija">{% if r.ok %}<b>{{ r.numero }}</b><br><small class="sutil">CAE {{ r.cae }}</small><br><a href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">🧾 ver / imprimir</a>
+<div style="margin-top:4px;display:flex;gap:6px"><a class="btn-env wa" href="{{ url_for('facturador_enviar', lid=lo.id, iid=i.id, medio='whatsapp') }}" target="_blank">📱 WhatsApp</a>
+<a class="btn-env ml" href="{{ url_for('facturador_enviar', lid=lo.id, iid=i.id) }}">✉️ Mail</a></div>
 {% elif r.error %}<small style="color:#b91c1c;white-space:normal">{{ r.error }}</small>{% else %}<a href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">👁 vista previa</a>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>
 <div class="resumen-lote"><span class="total" id="total">Total marcado: {% for m, v in tot.items() %}{{ 'USD ' ~ v if m == 'DOL' else v|pesos }} {% endfor %}</span>
@@ -32,6 +34,8 @@
 </form>
 {% if lo.estado not in ('anulado', 'emitido', 'emitiendo') %}<form method="post" style="margin-top:8px" onsubmit="return confirm('¿Anular este lote sin emitir nada?')"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="anular"><button class="gris">Anular el lote</button></form>{% endif %}
 <style>
+a.btn-env{font-size:12px;font-weight:600;text-decoration:none;padding:3px 9px;border-radius:99px;color:#fff;white-space:nowrap}
+a.btn-env.wa{background:#16a34a} a.btn-env.ml{background:#2563eb}
 details.cv{position:relative} details.cv summary{cursor:pointer;list-style:none;padding:4px 8px;border:1px solid #d7dde5;border-radius:6px;
   background:#fff;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
 details.cv summary::after{content:" ▾";color:#64748b} details.cv[open] summary{border-color:#2563eb}

@@ -214,7 +214,7 @@ def _ficha_nueva(tipo: str, **k) -> dict:
     f = {"id": uuid.uuid4().hex[:10], "tipo": tipo, "receptor": "", "doc_nro": "", "cond_iva": "Consumidor Final",
          "actividad": "Psicología", "moneda": "PES", "valor": 0.0, "estado": "Regular", "dias": [],
          "sesiones_semana": 1, "desde": "", "hasta": "", "rescindido": "", "dia_factura": 1, "proximo_ajuste": "",
-         "ajuste_nota": "", "concepto": "", "obs": "", "valor_fecha": "", "mes_ref": "actual"}
+         "ajuste_nota": "", "concepto": "", "obs": "", "valor_fecha": "", "mes_ref": "actual", "telefono": "", "email": ""}
     f.update({x: y for x, y in k.items() if x in f})
     return f
 
@@ -246,7 +246,10 @@ def guardar_ficha(cuit: str, datos: dict) -> str:
                   rescindido=str(datos.get("rescindido") or "")[:10], dia_factura=min(28, max(1, int(_num(datos.get("dia_factura")) or 1))),
                   proximo_ajuste=str(datos.get("proximo_ajuste") or "")[:10], ajuste_nota=str(datos.get("ajuste_nota") or "")[:200],
                   concepto=str(datos.get("concepto") or "")[:200], obs=str(datos.get("obs") or "")[:300],
-                  mes_ref=datos.get("mes_ref") if datos.get("mes_ref") in MES_REF else mes_ref_defecto(tipo))
+                  mes_ref=datos.get("mes_ref") if datos.get("mes_ref") in MES_REF else mes_ref_defecto(tipo),
+                  telefono=re.sub(r"[^\d+]", "", str(datos.get("telefono") or ""))[:20],
+                  email=",".join(x.strip() for x in str(datos.get("email") or "").replace(";", ",").split(",")
+                                 if re.fullmatch(r"[^@\s,]+@[^@\s,]+\.[^@\s,]+", x.strip()))[:300])
     if not campos["receptor"]:
         return "Falta el nombre del receptor"
     fid = datos.get("id")
@@ -942,3 +945,54 @@ def _main():
 
 if __name__ == "__main__":
     _main()
+
+
+
+# ---------------------------------------------------------------- envío al cliente (08/12/2026)
+def _compartidos() -> dict:
+    return _leer(os.path.join(BASE, "compartidos.json"), {})
+
+
+def link_compartido(lid: str, iid: str, dias: int = 60) -> str:
+    """Token privado (imposible de adivinar) para que el cliente abra su factura sin usuario. Vence a los `dias`."""
+    import secrets
+    comp = _compartidos()
+    hoy = dt.date.today().isoformat()
+    comp = {k: v for k, v in comp.items() if v.get("vence", "") >= hoy}
+    tok = next((k for k, v in comp.items() if v["lid"] == lid and v["iid"] == iid), None)
+    if not tok:
+        tok = secrets.token_urlsafe(24)
+        comp[tok] = {"lid": lid, "iid": iid, "vence": (dt.date.today() + dt.timedelta(days=dias)).isoformat()}
+        _guardar(os.path.join(BASE, "compartidos.json"), comp)
+    return tok
+
+
+def abrir_compartido(tok: str) -> tuple[dict, dict] | None:
+    if not re.fullmatch(r"[\w-]{20,64}", tok or ""):
+        return None
+    v = _compartidos().get(tok)
+    if not v or v.get("vence", "") < dt.date.today().isoformat():
+        return None
+    lo = lote(v["lid"])
+    it = next((x for x in (lo or {}).get("items") or [] if x["id"] == v["iid"]), None)
+    if not it or not (it.get("resultado") or {}).get("ok"):
+        return None
+    return lo, it
+
+
+def contacto(lo: dict, it: dict) -> dict:
+    """Teléfono y mail del receptor: los de su ficha en el facturador."""
+    c = config(it.get("emisor") or lo["cuit"])
+    f = next((x for x in c["fichas"] if x["id"] == it.get("ficha")), None) or \
+        next((x for x in c["fichas"] if it.get("doc_nro") and x["doc_nro"] == it["doc_nro"] and x["estado"] != "Baja"), None)
+    return {"telefono": (f or {}).get("telefono", ""), "email": (f or {}).get("email", "")}
+
+
+def texto_envio(lo: dict, it: dict, link: str = "") -> str:
+    r = it.get("resultado") or {}
+    from .factura import importes
+    tot = importes(it, r.get("total"))["total"]
+    mon = "USD" if it.get("moneda") == "DOL" else "$"
+    num = f"{tot:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    t = f"Hola, te envío la factura {r.get('numero', '')} de {lo.get('razon_social') or ''} por {it.get('desc', '')}: {mon} {num}"
+    return t + (f"\nPodés verla y descargarla acá: {link}" if link else "") + "\nSaludos."

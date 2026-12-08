@@ -1,7 +1,7 @@
 """Facturador (07/12/2026): agenda → lote semanal → aviso 1 (viernes) → aviso 2 (lunes) → emite solo (martes) →
 robot con WSFE simulado → CAE en la web. También: certificado en la bóveda, importes A/B/C, USD, monotributistas.
 Corre sin internet: ARCA simulado."""
-import datetime as dt, glob, io, json, os, sys, tempfile
+import datetime as dt, glob, io, json, os, re, sys, tempfile
 from io import BytesIO
 R = tempfile.mkdtemp()
 for k, sub in (("ROBOTS_WEB_DATOS", "web"), ("ROBOTS_PUBLICO", "publico"), ("ROBOTS_BANDEJA", "bandeja"),
@@ -480,6 +480,44 @@ icv["resultado"] = {"ok": True, "nro": 2, "cae": "1", "vto": "20261218", "fecha"
 lo3 = fz.lote(lcv["id"]); lo3["items"][0] = icv; fz.guardar_lote(lo3)
 chk("Condición de venta: Tarjeta de crédito, Cheque" in cl.get(f"/facturador/lote/{lcv['id']}/factura/{icv['id']}").get_data(as_text=True),
     "la factura impresa usa las elegidas al facturar")
+
+# ---------- enviar al cliente: WhatsApp (link privado) y mail (PDF adjunto, lo arma el robot) — Gaby 08/12/2026
+import urllib.parse as _up  # noqa: E402
+cf = fz.config(EST)
+fx = next(x for x in cf["fichas"] if x["estado"] != "Baja")
+fz.guardar_ficha(EST, {**fx, "telefono": "11 5555-1234", "email": "cliente@ejemplo.com.ar"})
+lw = fz.factura_suelta(EST, {"ficha": fx["id"], "concepto": "Honorarios {mes}", "importe": "1000", "iva": "21",
+                             "fecha_serv": "2026-11-01"}, "gaby")
+iw = lw["items"][0]
+iw["resultado"] = {"ok": True, "nro": 9, "numero": "A 00007-00000009", "cae": "76123456789012", "vto": "20261218",
+                   "fecha": "2026-12-08", "total": 1210.0, "cotiz": 1}
+fz.guardar_lote(lw)
+r = cl.get(f"/facturador/lote/{lw['id']}/enviar/{iw['id']}?medio=whatsapp")
+dest = r.headers.get("Location", "")
+txt = _up.unquote(dest.split("text=")[1]) if "text=" in dest else ""
+chk(r.status_code == 302 and dest.startswith("https://wa.me/5491155551234?text=") and "A 00007-00000009" in txt
+    and "1.210,00" in txt and "/f/" in txt, f"WhatsApp: abre el chat del cliente con el texto y el link ({dest[:60]})")
+tokw = re.search(r"/f/([\w-]+)", txt)[1]
+import re  # noqa: E402
+with app.test_client() as anon:
+    hp = anon.get(f"/f/{tokw}")
+    chk(hp.status_code == 200 and "76123456789012" in hp.get_data(as_text=True) and "Volver" not in hp.get_data(as_text=True),
+        "el cliente abre la factura con el link, sin usuario")
+    chk(anon.get("/f/" + "x" * 32).status_code == 404 and anon.get(f"/facturador/lote/{lw['id']}").status_code == 302,
+        "un link inventado no abre nada y el resto sigue pidiendo usuario")
+h = cl.get(f"/facturador/lote/{lw['id']}/enviar/{iw['id']}").get_data(as_text=True)
+chk("cliente@ejemplo.com.ar" in h and "te adjunto la factura" in h, "mail: propone el mail de la ficha y el texto")
+cl.post(f"/facturador/lote/{lw['id']}/enviar/{iw['id']}", data={"csrf": tok, "para": "cliente@ejemplo.com.ar",
+        "asunto": "Factura", "cuerpo": "Hola"})
+pm = [json.load(open(x)) for x in glob.glob(f"{R}/bandeja/pedidos/*.json")]
+pm = [x for x in pm if x["robot"] == "facturador_mail"]
+chk(len(pm) == 1 and rp._valido(pm[0]) and pm[0]["para"] == ["cliente@ejemplo.com.ar"] and "76123456789012" in pm[0]["html"]
+    and "Imprimir" not in pm[0]["html"], "mail: pedido al robot con la factura lista para imprimir (sin botones)")
+_pdf = os.path.join(R, "prueba_factura.pdf")
+fe.pdf_desde_html(pm[0]["html"], _pdf)
+chk(os.path.getsize(_pdf) > 5000 and open(_pdf, "rb").read(4) == b"%PDF", "el robot arma el PDF de la factura")
+h = cl.get(f"/facturador/lote/{lw['id']}").get_data(as_text=True)
+chk("📱 WhatsApp" in h and "✉️ Mail" in h, "botones de envío en cada factura emitida")
 
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

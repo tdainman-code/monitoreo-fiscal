@@ -61,6 +61,7 @@ ROBOTS_PERMITIDOS["vep_iva90"] = "VEP del IVA a 90 días (automático, 10 días 
 # 07/12/2026 (Gaby): facturador del estudio. No entran al portal de ARCA (la emisión es por web service), no esperan el candado
 ROBOTS_PERMITIDOS["facturador_aviso"] = "Facturador: aviso de facturas para confirmar"
 ROBOTS_PERMITIDOS["facturador_emitir"] = "Facturador: emisión por web service (WSFE)"
+ROBOTS_PERMITIDOS["facturador_mail"] = "Facturador: factura por mail al cliente (PDF adjunto)"
 ROBOTS_PERMITIDOS["facturador_cert"] = "Facturador: certificado de ARCA (pedido .csr, guardar .crt, probar)"
 MAX_ESTADO = 50
 ROBOTS_PERMITIDOS["mis_comprobantes"] = "Mis Comprobantes (emitidos y recibidos, 12 meses)"
@@ -205,6 +206,12 @@ def _valido(p: dict) -> bool:
         ok = (isinstance(p.get("para"), list) and isinstance(p.get("cc"), list) and len(p["para"]) <= 10
               and all(isinstance(x, str) and "@" in x for x in p["para"] + p["cc"])
               and isinstance(p.get("asunto"), str) and isinstance(p.get("cuerpo"), str) and len(p["cuerpo"]) <= 20000)
+    if ok and p["robot"] == "facturador_mail":
+        ok = (isinstance(p.get("para"), list) and 0 < len(p["para"]) <= 10
+              and all(isinstance(x, str) and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", x) for x in p["para"])
+              and isinstance(p.get("html"), str) and len(p["html"]) <= 1_500_000
+              and isinstance(p.get("asunto"), str) and isinstance(p.get("cuerpo"), str)
+              and re.fullmatch(r"[\w.-]{1,80}", str(p.get("nombre", ""))) is not None)
     if ok and p["robot"] == "facturador_cert":
         ok = (p.get("accion") in ("csr", "certificado", "probar", "estado")
               and p.get("ambiente", "produccion") in ("produccion", "homologacion")
@@ -338,6 +345,15 @@ def _procesar_avisos(lista) -> list:
             except Exception as e:
                 _anotar(p, "error", f"{type(e).__name__}: {e}")
             continue
+        if p["robot"] == "facturador_mail":                              # 08/12/2026
+            os.remove(ruta)
+            try:
+                from . import facturador_emitir
+                r = facturador_emitir.mandar_por_mail(p)
+                _anotar(p, "terminado" if r.startswith("OK") else "con problemas", r)
+            except Exception as e:
+                _anotar(p, "error", f"{type(e).__name__}: {e}")
+            continue
         if p["robot"] == "facturador_cert":                              # 07/12/2026
             os.remove(ruta)
             try:
@@ -426,7 +442,7 @@ def _iva_ddjj_automatica() -> None:
 # su propio proceso (cron cada minuto, candado propio): antes esperaba a que terminara la corrida que tuviera tomado el
 # proceso de pedidos (p. ej. la lectura automática de DDJJ de IVA, ~15 min).
 RAPIDOS = {"destrabar", "reporte_revisiones", "mail_cliente", "escalar_borradores", "aviso_venc_anuales", "reset_clave",
-           "facturador_cert", "facturador_aviso", "facturador_emitir", "mail_dfe"}
+           "facturador_cert", "facturador_aviso", "facturador_emitir", "facturador_mail", "mail_dfe"}
 
 
 def procesar_rapidos() -> int:

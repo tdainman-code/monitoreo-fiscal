@@ -130,6 +130,8 @@ Importar agenda (Excel, hoja «Agenda»): <input type="file" name="archivo" acce
 <td class="s-con"><input type="date" name="f-{{ i }}-hasta" value="{{ f.hasta or '' }}"></td>
 <td class="s-con"><input type="date" name="f-{{ i }}-proximo_ajuste" value="{{ f.proximo_ajuste or '' }}"></td>
 <td class="s-con"><input name="f-{{ i }}-ajuste_nota" value="{{ f.ajuste_nota or '' }}" placeholder="ICL cada 6 meses" style="min-width:140px"></td>
+<td><input name="f-{{ i }}-telefono" value="{{ f.telefono or '' }}" placeholder="11 5555-5555" style="min-width:120px"></td>
+<td><input name="f-{{ i }}-email" value="{{ f.email or '' }}" placeholder="mail@cliente.com" style="min-width:190px"></td>
 <td><select name="f-{{ i }}-estado" style="min-width:120px">{% for e in estados if e != 'Baja' %}<option {{ 'selected' if (f.estado or 'Regular') == e }}>{{ e }}</option>{% endfor %}</select></td>
 <td><input name="f-{{ i }}-obs" value="{{ f.obs or '' }}" style="min-width:170px"></td>
 <td>{% if not nueva %}<label title="Dar de baja"><input type="checkbox" name="f-{{ i }}-quitar" value="1"> ✕</label>{% endif %}</td></tr>{% endmacro %}
@@ -138,7 +140,7 @@ Importar agenda (Excel, hoja «Agenda»): <input type="file" name="archivo" acce
 <datalist id="conocidos">{% for x in conocidos %}<option value="{{ x.receptor }}" data-doc="{{ x.doc }}" data-cond="{{ x.cond_iva }}" data-mon="{{ x.moneda }}" data-val="{{ '%.2f'|format(x.valor) }}">{{ x.doc }} · última {{ x.ultima }}</option>{% endfor %}</datalist>
 <div class="planilla-caja"><table class="planilla"><thead><tr><th>Tipo</th><th>Receptor</th><th>CUIT / DNI</th><th>Condición IVA</th><th>Actividad</th>
 <th>Mon.</th><th>Valor</th>{% if con_sesiones %}<th>Días (sesiones)</th>{% endif %}<th>Concepto</th><th>Mes facturado</th><th>Contrato desde</th><th>hasta</th><th>Próx. ajuste</th><th>Cómo se ajusta</th>
-<th>Estado</th><th>Notas</th><th>Baja</th></tr></thead><tbody id="filas">
+<th>WhatsApp</th><th>Mail</th><th>Estado</th><th>Notas</th><th>Baja</th></tr></thead><tbody id="filas">
 {% set vivas = c.fichas | rejectattr('estado', 'equalto', 'Baja') | list %}
 {% for f in vivas %}{{ fila(loop.index0, f) }}{% endfor %}
 {% for k in range(3) %}{{ fila(vivas|length + k, {}, True) }}{% endfor %}
