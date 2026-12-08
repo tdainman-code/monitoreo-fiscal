@@ -59,7 +59,11 @@ def leer(ruta: str) -> list[dict]:
                     return i
         raise ValueError(f"Comprobantes observados: falta la columna {nombres[0]} (columnas: {cab})")
     i_tipo, i_tot, i_cuit, i_nom = col("tipo de comprobante"), col("importe total"), col("cuit"), col("denominaci")
-    i_pv, i_num, i_fecha, i_iva = col("punto de venta"), col("nro. de comprobante", "nro"), col("fecha"), col("importe iva")
+    i_pv, i_num, i_fecha = col("punto de venta"), col("nro. de comprobante", "nro"), col("fecha")
+    try:            # 08/12/2026: leída de la pantalla, la grilla puede no traer la columna del IVA (queda en 0 y se cruza igual)
+        i_iva = col("importe iva", "iva")
+    except ValueError:
+        i_iva = None
     out = []
     for f in filas[1:]:
         if not f or not any(f):
@@ -67,7 +71,7 @@ def leer(ruta: str) -> list[dict]:
         tipo_txt = str(f[i_tipo] or "").strip()
         out.append({"tipo_txt": tipo_txt, "tipo": TIPOS.get(tipo_txt.lower(), 0),
                     "nc": "crédito" in tipo_txt.lower() or "credito" in tipo_txt.lower(),
-                    "total": _importe(f[i_tot]), "iva": _importe(f[i_iva]),
+                    "total": _importe(f[i_tot]), "iva": _importe(f[i_iva]) if i_iva is not None else 0.0,
                     "cuit": re.sub(r"\D", "", str(f[i_cuit] or "")), "nombre": str(f[i_nom] or "").strip(),
                     "punto_venta": _entero(f[i_pv]), "numero": _entero(f[i_num]), "fecha": _fecha(f[i_fecha])})
     # Facturas anuladas con nota de crédito del mismo emisor y mismo importe (caso Shoganai 57/58 con NC 2/3)

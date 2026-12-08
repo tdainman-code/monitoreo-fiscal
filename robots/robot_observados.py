@@ -34,15 +34,26 @@ SIN_DATOS = re.compile(r"no (ten[eé]s|registr|hay|se encontraron|existen) .{0,4
 # 08/12/2026: la tabla de Nuestra Parte es una GRILLA (divs con role="row" / "cell" / "columnheader"), no un
 # <table> con <tbody>: el robot leía "ARCA informa 9" pero contaba 0 filas. Se lee cualquiera de las dos formas.
 JS_TABLA = r"""() => {
+  // 08/12/2026: grilla de Nuestra Parte (divs role=row/cell con aria-colindex; el encabezado viene repetido): se arma
+  // cada fila por número de columna, así no se duplican ni se corren las columnas.
   const esCab = el => el.matches('th, [role=columnheader]') || el.querySelector('th, [role=columnheader]');
   const conts = [...document.querySelectorAll('table, [role=grid], [role=table], [role=treegrid]')]
       .filter(x => /cuit del emisor/i.test(x.innerText));
   const t = conts.sort((a, b) => a.innerText.length - b.innerText.length)[0];
   if (!t) return null;
-  const cab = [...t.querySelectorAll('th, [role=columnheader]')].map(c => c.innerText.trim()).filter(x => x);
-  const filas = [...t.querySelectorAll('tr, [role=row]')].filter(r => !esCab(r))
-      .map(r => [...r.querySelectorAll('td, [role=cell], [role=gridcell]')].map(c => c.innerText.trim()))
-      .filter(f => f.length >= 4);
+  const idx = (el, i) => parseInt(el.getAttribute('aria-colindex') || el.dataset.colindex || '', 10) || (i + 1);
+  const cabM = new Map();
+  [...t.querySelectorAll('th, [role=columnheader]')].forEach((c, i) => {
+    const k = idx(c, i), v = (c.innerText || c.getAttribute('aria-label') || c.title || '').trim();
+    if (v && !cabM.has(k)) cabM.set(k, v);
+  });
+  const claves = [...cabM.keys()].sort((a, b) => a - b);
+  const cab = claves.map(k => cabM.get(k));
+  const filas = [...t.querySelectorAll('tr, [role=row]')].filter(r => !esCab(r)).map(r => {
+    const m = new Map();
+    [...r.querySelectorAll('td, [role=cell], [role=gridcell]')].forEach((c, i) => { const k = idx(c, i); if (!m.has(k)) m.set(k, c.innerText.trim()); });
+    return claves.map(k => m.get(k) ?? '');
+  }).filter(f => f.filter(x => x).length >= 4);
   return {cab, filas};
 }"""
 
@@ -195,6 +206,11 @@ def _exportar(page, ruta: str) -> bool:
 
 def _leer_pantalla(page) -> list[dict]:
     """Plan B: lee la tabla de la pantalla, todas las páginas."""
+    try:                     # 08/12/2026: ventana bien ancha: la grilla solo dibuja las columnas que entran a la vista
+        page.set_viewport_size({"width": 3600, "height": 1400})
+        page.wait_for_timeout(1500)
+    except Exception:
+        pass
     try:                                              # mostrar el máximo de filas por página
         sel = page.locator("select").filter(has=page.locator("option"))
         if sel.count():

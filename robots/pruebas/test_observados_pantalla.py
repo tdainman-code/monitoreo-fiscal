@@ -100,5 +100,29 @@ caso("grilla, solo por el menú", {"n": 9, "grilla": True, "solo_menu": True}, "
 caso("de verdad sin observados", {"n": 0}, "sin observados")
 chk(glob.glob(os.path.join(os.environ["ROBOTS_DATOS"], CUIT, "capturas", "observados_sin_*.txt")),
     "sin observados: queda la captura y el texto de la pantalla")
+
+
+# ---------- 08/12/2026: encabezado repetido y celdas con aria-colindex (grilla real de Nuestra Parte)
+from playwright.sync_api import sync_playwright as _sp  # noqa: E402
+H = ('<div role="grid"><div role="rowgroup"><div role="row">'
+     + "".join(f'<div role="columnheader" aria-colindex="{i}">{n}</div>' for i, n in enumerate(
+         ["Cuit del emisor", "Denominación del emisor", "Tipo de comprobante", "Punto de venta", "Nro. de comprobante",
+          "Fecha de emisión", "Importe total comprobante", "Importe IVA"], 1))
+     + "".join(f'<div role="columnheader" aria-colindex="{i}">{n}</div>' for i, n in enumerate(
+         ["Cuit del emisor", "Denominación del emisor"], 1))
+     + '</div></div><div role="rowgroup"><div role="row">'
+     + "".join(f'<div role="cell" aria-colindex="{i}">{v}</div>' for i, v in enumerate(
+         ["30719014867", "SHOGANAI S.R.L.", "Factura A", "0001", "00000057", "28/04/2026", "1.210,00", "210,00"], 1))
+     + '</div></div></div>')
+with _sp() as p:
+    b = p.chromium.launch(); pg = b.new_page(); pg.set_content(H)
+    d = pg.evaluate(ro.JS_TABLA); b.close()
+chk(d["cab"][0] == "Cuit del emisor" and len(d["cab"]) == 8 and d["filas"] == [["30719014867", "SHOGANAI S.R.L.", "Factura A",
+    "0001", "00000057", "28/04/2026", "1.210,00", "210,00"]], f"grilla con encabezado repetido: columnas sin duplicar ({d['cab'][:3]})")
+from robots import lector_observados as lo  # noqa: E402
+import openpyxl  # noqa: E402
+_wb = openpyxl.Workbook(); _ws = _wb.active; _ws.title = "Data"; _ws.append(d["cab"][:7]); _ws.append(d["filas"][0][:7])
+_r = os.path.join(os.environ["ROBOTS_DATOS"], "sin_iva.xlsx"); _wb.save(_r)
+chk(lo.leer(_r)[0]["numero"] == 57, "sin la columna del IVA igual se lee el comprobante")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
