@@ -13,7 +13,11 @@ Relevado con Gaby el 08/12/2026 (capturas, producción). Datos de ejemplo genér
 - `.../adminrel/agregarCertificado.aspx`: "Usted está solicitando un certificado con las siguientes
   características": CUIT (fijo), **Alias** (input texto), "Para obtener un nuevo certificado, debe subir un CSR
   (Certificate Signing Request) en formato PKCS#10." → `<input type=file>` → botones **Agregar alias** / VOLVER.
-- Pendiente de relevar: la pantalla después de "Agregar alias" (descarga del .crt).
+- Después de **Agregar alias** vuelve a `verCertificado.aspx` con la tabla "Certificados": Alias | Ver Detalle
+  ("Ver" por alias).
+- **Ver** → `.../adminrel/detalleCertificado.aspx`: CUIT, Alias, DN ("SERIALNUMBER=CUIT nnn, CN=<alias en
+  minúsculas>"); tabla Nro Serie | Fecha Emision | Fecha Vencimiento (2 años) | Estado (VALIDO) | **Descargar**
+  (ícono) → baja "<Alias>_<nro serie>.crt" (~1,2 KB). Botones "Agregar certificado" / VOLVER.
 
 ## 2. Administrador de Relaciones (wsfe al alias) — pendiente
 ## 3. Administración de puntos de venta y domicilios (relevado 08/12/2026)
