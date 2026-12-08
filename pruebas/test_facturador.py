@@ -530,5 +530,6 @@ _t = fz.texto_envio_grupo(_lo, _g, ["L1", "L2"])
 chk([x["id"] for x in _g] == ["a", "b"] and "0005-00000001" in _t and "0005-00000002" in _t and "L2" in _t
     and "0005-00000003" not in _t and [x["id"] for x in fz.grupo_envio(_lo, _lo["items"][2])] == ["c"],
     "envío: las facturas al mismo receptor van juntas en un solo mensaje")
+chk("Se factura afuera" in fz.ESTADOS_FICHA, "estado 'Se factura afuera' (no entra en el lote, no se vuelve a sugerir)")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

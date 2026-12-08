@@ -42,7 +42,10 @@ CONDICIONES = {"RI": "Responsable Inscripto", "monotributo": "Monotributo", "exe
 COND_RECEPTOR = {"Consumidor Final": 5, "Responsable Inscripto": 1, "Monotributo": 6, "IVA Exento": 4,
                  "Cliente del Exterior": 9}
 IVAS = ("exento", "0", "10.5", "21")
-ESTADOS_FICHA = ("Regular", "A revisar", "A demanda", "Ocasional / ¿de baja?", "Baja")
+# 08/12/2026 (Gaby: ITT Bornemann -texto distinto cada mes, es un favor- y La Mesón -lo factura en vivo en el cliente-):
+# "Se factura afuera" = sigue siendo cliente (no se vuelve a sugerir como recurrente) pero no entra en el lote del mes
+FUERA = "Se factura afuera"
+ESTADOS_FICHA = ("Regular", "A revisar", "A demanda", "Ocasional / ¿de baja?", FUERA, "Baja")
 # Descripciones y tratamiento que ya usaba la psicóloga (Mis Comprobantes / PDF de noviembre 2026: gravado 0 %).
 # Si se decide que va como EXENTO, se cambia en la pantalla del contribuyente (iva = "exento").
 ACTIVIDADES_PSICO = {
@@ -536,7 +539,7 @@ def armar_semana(cuit: str, viernes: dt.date, por: str = "sistema") -> dict:
         raise ErrorFacturador("La semana ya está armada")
     items, n = [], 0
     for f in c["fichas"]:
-        if f["tipo"] != "sesiones" or f["estado"] in ("A demanda", "Baja", "Ocasional / ¿de baja?"):
+        if f["tipo"] != "sesiones" or f["estado"] in ("A demanda", "Baja", "Ocasional / ¿de baja?", FUERA):
             continue
         act = c["actividades"].get(f["actividad"]) or next(iter(c["actividades"].values()))
         base = dict(emisor=cuit, emisor_cond=c["condicion"], pv=c["pv"], ambiente=c["ambiente"], receptor=f["receptor"],
@@ -572,7 +575,7 @@ def armar_mes(cuit: str, anio: int, mes: int, por: str = "sistema") -> dict:
     fin = (ini.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
     items, n = [], 0
     for f in c["fichas"]:
-        if f["tipo"] not in ("recurrente", "alquiler") or f["estado"] == "Baja":
+        if f["tipo"] not in ("recurrente", "alquiler") or f["estado"] in ("Baja", FUERA):
             continue
         motivo, auto = "", f["estado"] == "Regular"
         if f["tipo"] == "alquiler":
