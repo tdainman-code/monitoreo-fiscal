@@ -21,7 +21,9 @@ def registrar(app, A):
                 abort(403)
             # 08/12/2026: también uno que no es cliente del monitoreo (Tallpir, Humaitá, el estudio): CUIT a mano
             cu = request.form.get("cuit_otro", "").strip() or request.form.get("cuit", "")
-            err = fz.alta_contribuyente(cu, request.form.get("razon_social", ""),
+            rs = request.form.get("razon_social", "").strip() or next(
+                (c.get("razon_social", "") for c in A.datos.lista_clientes() if c["cuit"] == fz._cuit(cu)), "")
+            err = fz.alta_contribuyente(cu, rs,
                                         request.form.get("condicion", ""), request.form.get("pv", 0),
                                         request.form.get("ambiente", "produccion"))
             if err:
@@ -30,6 +32,9 @@ def registrar(app, A):
                 A.usuarios.registrar(session["usuario"], "facturador: alta contribuyente", cu, A._ip())
                 return redirect(url_for("facturador_cliente", cuit=fz._cuit(cu)))
         filas = [c for c in fz.contribuyentes() if A._puede(c["cuit"])]
+        _rs = {c["cuit"]: c.get("razon_social", "") for c in A.datos.lista_clientes()}
+        for c in filas:                      # 08/12/2026: los dados de alta desde la lista quedaban sin nombre
+            c["razon_social"] = c.get("razon_social") or _rs.get(c["cuit"], "")
         abiertos = [lo for lo in fz.lotes(abiertos=True) if A._puede(lo["cuit"])]
         return render_template("facturador_lista.html", filas=filas, abiertos=abiertos, condiciones=fz.CONDICIONES,
                                es_admin=puede_admin(), clientes=[(c["cuit"], c.get("razon_social", "")) for c in A.datos.lista_clientes()])
