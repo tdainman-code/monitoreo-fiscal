@@ -123,6 +123,27 @@ class EspiaSCT:
                                   "no se puede confirmar de quién son los datos")
 
 
+def _salir_a_inicio_sct(page: Page) -> bool:
+    for patron in (r"^\s*VOLVER\s*$", r"^\s*CANCELAR OPERACI[OÓ]N\s*$", r"^\s*SALIR\s*$", r"^\s*CUENTA CORRIENTE\s*$",
+                   r"^\s*INICIO\s*$"):
+        for f in page.frames:
+            if f is page.main_frame:                 # nunca el "Salir" del portal (cerraría la sesión)
+                continue
+            try:
+                if not re.search(r"Mostrar Consulta|Estado de Cumplimiento|Ingreso de Par[aá]metros|Compensaci[oó]n|"
+                                 r"saldo disponible|Seleccion[aá] el origen|Fecha Operaci[oó]n|CUENTA CORRIENTE",
+                                 f.locator("body").inner_text(timeout=2000), re.I):
+                    continue
+                b = f.get_by_text(re.compile(patron, re.I)).locator("visible=true")
+                if b.count():
+                    b.first.click(timeout=5000)
+                    page.wait_for_timeout(3000)
+                    return True
+            except Exception:
+                continue
+    return False
+
+
 # ================================================================ Cuentas Tributarias
 def _frame_sct(page: Page, espera_s: int = 60) -> Frame:
     limite = datetime.now().timestamp() + espera_s
@@ -133,22 +154,19 @@ def _frame_sct(page: Page, espera_s: int = 60) -> Frame:
         # Consulta" (otro paso) y ahí no hay solapas: se vuelve con VOLVER una vez.
         # 06/12/2026 (captura de saldos_compensables, 61 clientes): también queda en "Ingreso de Parámetros" de Estado de
         # cumplimiento, sin VOLVER: se sale con CANCELAR OPERACIÓN o con la miga "CUENTA CORRIENTE". Hasta 2 intentos.
-        if volvio < 2 and datetime.now().timestamp() > limite - espera_s + 15 + 15 * volvio:
+        # 08/12/2026 (capturas de Gaby, 82 clientes): ARCA recuerda la última pantalla de la sesión y abre ahí
+        # (Compensaciones, Ingreso de Parámetros con SIGUIENTE, etc.). Se sale con el botón que haya, en cualquier
+        # pantalla: VOLVER / CANCELAR OPERACIÓN / SALIR / la miga CUENTA CORRIENTE / Inicio; al tercer intento se recarga.
+        if volvio < 3 and datetime.now().timestamp() > limite - espera_s + 12 + 12 * volvio:
             volvio += 1
-            for f in page.frames:
+            if volvio == 3:
                 try:
-                    if not re.search(r"Mostrar Consulta|Estado de Cumplimiento|Ingreso de Par[aá]metros",
-                                     f.locator("body").inner_text(timeout=2000), re.I):
-                        continue
-                    for patron in (r"^\s*VOLVER\s*$", r"^\s*CANCELAR OPERACI[OÓ]N\s*$", r"^\s*CUENTA CORRIENTE\s*$"):
-                        b = f.get_by_text(re.compile(patron, re.I)).locator("visible=true")
-                        if b.count():
-                            b.first.click(timeout=5000)
-                            page.wait_for_timeout(3000)
-                            break
-                    break
+                    page.reload(wait_until="domcontentloaded")
+                    page.wait_for_timeout(4000)
                 except Exception:
-                    continue
+                    pass
+            elif not any("homeContribuyente" in f.url for f in page.frames):
+                _salir_a_inicio_sct(page)
         for f in page.frames:
             if "homeContribuyente" in f.url:
                 try:
