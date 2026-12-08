@@ -54,10 +54,7 @@ JS_TABLA = r"""() => {
     [...r.querySelectorAll('td, [role=cell], [role=gridcell]')].forEach((c, i) => { const k = idx(c, i); if (!m.has(k)) m.set(k, c.innerText.trim()); });
     return claves.map(k => m.get(k) ?? '');
   }).filter(f => f.filter(x => x).length >= 4);
-  const crudas = [...t.querySelectorAll('tr, [role=row]')].filter(r => !esCab(r))
-      .map(r => [...r.querySelectorAll('td, [role=cell], [role=gridcell]')].filter(c => !c.querySelector('td, [role=cell], [role=gridcell]'))
-      .map(c => c.innerText.trim()).filter(x => x)).filter(f => f.length);
-  return {cab, filas, crudas};
+  return {cab, filas};
 }"""
 
 
@@ -207,66 +204,6 @@ def _exportar(page, ruta: str) -> bool:
         return False
 
 
-_IMP = re.compile(r"^\$?\s*-?\d{1,3}(\.\d{3})*,\d{2}$")
-CAB_CANON = ["Tipo de comprobante", "Punto de venta", "Nro. de comprobante", "Fecha de emisión",
-             "Importe Total Comprobante", "Importe IVA", "Cuit del emisor", "Denominación del emisor"]
-
-
-def por_contenido(celdas: list[str]) -> dict:
-    """08/12/2026 (Hernán Rodríguez: tipo con el número, importes en 0): la grilla de Nuestra Parte repite columnas
-    y fija las primeras (CUIT y denominación) aparte, así que el orden de las celdas no es confiable. Cada dato se
-    reconoce por su forma: CUIT (11 dígitos), fecha, tipo (Factura / Nota de...), importes (el mayor es el total y el
-    otro el IVA), punto de venta (hasta 5 dígitos) y número (8 dígitos)."""
-    d, imps, textos = {}, [], []
-    for c in celdas:
-        c = re.sub(r"\s+", " ", str(c or "")).strip()
-        sd = re.sub(r"[\s-]", "", c)
-        if not c:
-            continue
-        if re.fullmatch(r"\d{2}/\d{2}/\d{4}", c):
-            d.setdefault("fecha", c)
-        elif re.fullmatch(r"\d{11}", sd) and "cuit" not in d:
-            d["cuit"] = sd
-        elif _IMP.match(c.replace("\xa0", " ")):
-            imps.append(c)
-        elif re.fullmatch(r"\d{8}", c):
-            d.setdefault("nro", c)
-        elif re.fullmatch(r"\d{1,5}", c):
-            d.setdefault("pv", c)
-        elif re.match(r"(factura|nota de|recibo|ticket|liquidaci)", c, re.I):
-            d.setdefault("tipo", c)
-        elif re.search(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]", c):
-            textos.append(c)
-    vals = []
-    for x in imps:
-        if x not in vals:
-            vals.append(x)
-    if vals:
-        from .lector_observados import _importe
-        vals.sort(key=_importe, reverse=True)
-        d["total"] = vals[0]
-        d["iva"] = vals[1] if len(vals) > 1 else ""
-    if textos:
-        d["nombre"] = textos[0]
-    return d
-
-
-def _filas_por_contenido(crudas: list[list[str]]) -> list[list[str]]:
-    """Filas canónicas (CAB_CANON). Si la grilla dibuja la parte fija (CUIT y nombre) en otra fila, se aparean en orden."""
-    ds = [por_contenido(f) for f in crudas]
-    completas = [x for x in ds if x.get("cuit") and x.get("total") and x.get("nro")]
-    if not completas:
-        izq = [x for x in ds if x.get("cuit") and not x.get("total")]
-        der = [x for x in ds if x.get("total") and not x.get("cuit")]
-        if izq and len(izq) == len(der):
-            completas = [{**a, **b} for a, b in zip(izq, der)]
-    return [[x.get("tipo", ""), x.get("pv", ""), x.get("nro", ""), x.get("fecha", ""), x.get("total", ""), x.get("iva", ""),
-             x.get("cuit", ""), x.get("nombre", "")] for x in completas]
-
-
-ULTIMA_GRILLA: dict = {}
-
-
 def _leer_pantalla(page) -> list[dict]:
     """Plan B: lee la tabla de la pantalla, todas las páginas."""
     try:                     # 08/12/2026: ventana bien ancha: la grilla solo dibuja las columnas que entran a la vista
@@ -284,24 +221,18 @@ def _leer_pantalla(page) -> list[dict]:
                 page.wait_for_timeout(1500)
     except Exception:
         pass
-    filas, cab, vistas, canon, crudas_todas = [], None, set(), [], []
+    filas, cab, vistas = [], None, set()
     for _ in range(100):
         d = page.evaluate(JS_TABLA)
         if not d:
             break
         cab = d["cab"]
-        crudas = d.get("crudas") or []
         nuevas = [f for f in d["filas"] if tuple(f) not in vistas]
-        nuevas_c = [f for f in _filas_por_contenido(crudas) if ("c",) + tuple(f) not in vistas]
-        if not nuevas and not nuevas_c:
+        if not nuevas:
             break
         for f in nuevas:
             vistas.add(tuple(f))
             filas.append(f)
-        for f in nuevas_c:
-            vistas.add(("c",) + tuple(f))
-            canon.append(f)
-        crudas_todas += crudas
         sig = page.locator("button[aria-label*='iguiente' i], button[aria-label*='next' i], [aria-label*='siguiente' i],"
                            " li.next a, .pagination-next, .p-paginator-next, .mat-paginator-navigation-next,"
                            " .mat-mdc-paginator-navigation-next, button:has-text('›'), button:has-text('chevron_right')")
@@ -309,10 +240,6 @@ def _leer_pantalla(page) -> list[dict]:
             break
         sig.first.click()
         page.wait_for_timeout(1500)
-    ULTIMA_GRILLA.clear()
-    ULTIMA_GRILLA.update({"cab": cab, "filas": filas, "crudas": crudas_todas, "canon": canon})
-    if canon:                                          # 08/12/2026: por contenido (no depende del orden de columnas)
-        cab, filas = CAB_CANON, canon
     if not cab:
         return []
     from openpyxl import Workbook
@@ -431,16 +358,6 @@ def paso(cuit: str, estado: dict):
             comps, origen = leer(ruta), "exportación XLSX"
         else:
             comps, origen = _leer_pantalla(page), "lectura de pantalla"
-            try:                                        # lo que se leyó de la grilla, para revisarlo si algo no cuadra
-                import json as _j
-                os.makedirs(os.path.join(DATOS, cuit, "capturas"), exist_ok=True)
-                with open(os.path.join(DATOS, cuit, "capturas", f"observados_grilla_{date.today().isoformat()}.json"), "w",
-                          encoding="utf-8") as _f:
-                    _j.dump(ULTIMA_GRILLA, _f, ensure_ascii=False, indent=1)
-                page.screenshot(path=os.path.join(DATOS, cuit, "capturas", f"observados_grilla_{date.today().isoformat()}.png"),
-                                full_page=True)
-            except Exception:
-                pass
         if m and int(m.group(1)) != len(comps):
             raise arca.ErrorRobot(f"Observados: ARCA dice {m.group(1)} y se leyeron {len(comps)}")
         guardar(cuit, comps, origen, aviso)

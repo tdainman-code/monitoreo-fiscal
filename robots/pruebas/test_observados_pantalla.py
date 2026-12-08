@@ -124,17 +124,5 @@ import openpyxl  # noqa: E402
 _wb = openpyxl.Workbook(); _ws = _wb.active; _ws.title = "Data"; _ws.append(d["cab"][:7]); _ws.append(d["filas"][0][:7])
 _r = os.path.join(os.environ["ROBOTS_DATOS"], "sin_iva.xlsx"); _wb.save(_r)
 chk(lo.leer(_r)[0]["numero"] == 57, "sin la columna del IVA igual se lee el comprobante")
-
-# ---------- 08/12/2026: por contenido (columnas repetidas y parte fija aparte, como la de Hernán Rodríguez)
-_c = ro._filas_por_contenido([["20-30719014-8".replace("20-30719014-8", "30719014867"), "SHOGANAI S.R.L.", "30719014867", "SHOGANAI S.R.L.",
-                               "Factura A", "Factura A", "0001", "0001", "00000057", "00000057", "28/04/2026", "28/04/2026",
-                               "$ 13.942.830,00", "$ 13.942.830,00", "$ 2.419.830,00"]])
-chk(_c == [["Factura A", "0001", "00000057", "28/04/2026", "$ 13.942.830,00", "$ 2.419.830,00", "30719014867", "SHOGANAI S.R.L."]],
-    f"por contenido: columnas repetidas ({_c})")
-_c = ro._filas_por_contenido([["30719014867", "SHOGANAI S.R.L."], ["30719192209", "GLOBAL ALIMENTARIA S. A. S."],
-                              ["Factura A", "0001", "00000057", "28/04/2026", "$ 13.942.830,00", "$ 2.419.830,00"],
-                              ["Factura A", "0001", "00000032", "31/05/2026", "$ 8.126.118,00", "$ 1.410.318,00"]])
-chk(len(_c) == 2 and _c[1][2] == "00000032" and _c[1][6] == "30719192209" and _c[0][5] == "$ 2.419.830,00",
-    "por contenido: parte fija (CUIT y nombre) en otra fila -> se aparean")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
