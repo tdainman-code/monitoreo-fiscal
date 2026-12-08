@@ -45,6 +45,8 @@ $TAG pedidos que no usan el navegador: certificado y facturas por web service, m
 * * * * * cd \$HOME/app && flock -n /tmp/robots_pedidos_rapidos.lock $PY -m robots.pedidos rapidos >> \$HOME/logs/pedidos_rapidos.log 2>&1 $TAG
 $TAG avisos de cuotas impagas (4 y 15 dias) y cola de mails
 */30 * * * * cd \$HOME/app && $PY -m robots.avisos evaluar >> \$HOME/logs/avisos.log 2>&1 $TAG
+$TAG biblioteca mensual (Mis Comprobantes, Portal IVA, DDJJ IVA): si el disco pasa del 85%, se borra lo anterior a 12 meses
+40 5 * * 0 cd \$HOME/app && $PY -m robots.limpieza >> \$HOME/logs/limpieza.log 2>&1 $TAG
 $TAG limpieza de logs de mas de 60 dias
 30 5 * * 0 find \$HOME/logs -name '*.log' -mtime +60 -delete $TAG
 EOT

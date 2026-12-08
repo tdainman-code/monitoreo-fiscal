@@ -139,6 +139,7 @@ SALIDA2=$(cd "$PRUEBA" && timeout 3600 nice -n 19 sudo -u robot env PYTHONPATH="
          /home/robot/venv/bin/python robots/pruebas/test_observados_pantalla.py 2>&1 && \
          /home/robot/venv/bin/python pruebas/test_parte_suelta.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_cruce_apoc.py 2>&1 && \
+         /home/robot/venv/bin/python robots/pruebas/test_limpieza.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_conciliacion_compras.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_ccma.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_sct_historico.py 2>&1 && \

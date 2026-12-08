@@ -196,6 +196,23 @@ CONCILIACIONES = {"percepciones": "Percepciones (ARCA, ARBA, AGIP) vs Libro IVA 
                   "deuda_cierre": "Deuda fiscal al cierre de balance (planes de pago)"}
 
 
+def meses_guardados(cuit: str, n: int = 12, hoy: date | None = None) -> list[dict]:
+    """Gaby 08/12/2026: biblioteca de lo que se baja cada mes y se reutiliza (no se vuelve a bajar): Mis Comprobantes,
+    Portal IVA (Libro IVA) y DDJJ de IVA, los últimos 12 meses cerrados."""
+    hoy = hoy or date.today()
+    d = hoy.replace(day=1)
+    out = []
+    for _ in range(n):
+        d = (d - timedelta(days=1)).replace(day=1)
+        per = f"{d.year}-{d.month:02d}"
+        base = os.path.join(datos.DATOS, cuit)
+        mc = [x for x in ("recibidos.csv", "emitidos.csv") if os.path.exists(os.path.join(base, per, x))]
+        out.append({"periodo": per, "mc": mc,
+                    "libro_iva": os.path.exists(os.path.join(base, "libro_iva", f"{per}.json")),
+                    "ddjj_iva": bool(glob.glob(os.path.join(base, "iva_ddjj", f"{per}*.json")))})
+    return out
+
+
 def conciliaciones(cuit: str) -> list[dict]:
     """Repositorio permanente de conciliaciones (Gaby, 26/11/2026): una solapa por tipo, el más nuevo primero."""
     out = []

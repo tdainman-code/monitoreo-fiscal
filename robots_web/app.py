@@ -2112,7 +2112,7 @@ def biblioteca_cliente(cuit):
     capturas = [{"nombre": os.path.basename(x), "fecha": datetime.fromtimestamp(os.path.getmtime(x)).strftime("%d/%m %H:%M")}
                 for x in capturas]
     return render_template("biblioteca_cliente.html", c=info, meses=meses, fuentes=bib.FUENTES, elegidas=elegidas, diag=diag,
-                           capturas=capturas, conciliaciones=bib.conciliaciones(cuit),
+                           capturas=capturas, conciliaciones=bib.conciliaciones(cuit), guardados=bib.meses_guardados(cuit),
                            por_defecto=not isinstance(dc.get("importables"), list), estados=bib.ESTADOS)
 
 
