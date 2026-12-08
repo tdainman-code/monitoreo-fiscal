@@ -396,7 +396,35 @@ def correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None, 
     except Exception:
         usuario = cuit
     with candado_arca(usuario):
-        return _correr_uno(robot, cuit, periodo, visible, partes, meses, forzar, modo, fecha_cierre)
+        try:
+            res = _correr_uno(robot, cuit, periodo, visible, partes, meses, forzar, modo, fecha_cierre)
+        except Exception as e:
+            _anotar_parte(robot, cuit, f"{type(e).__name__}: {e}")
+            raise
+        _anotar_parte(robot, cuit, None if str(res).startswith("OK") else str(res))
+        return res
+
+
+# 08/12/2026 (Gaby: "vinculé ayer y sigue en Para corregir"): un pedido de UN robot no dejaba rastro para "Para corregir"
+# (que solo miraba las corridas completas), así que aunque saliera bien el error viejo seguía hasta el fin de semana.
+PARTES_SUELTAS = {"mis_comprobantes", "f931", "sifere", "libro_iva", "observados", "fiscalizaciones", "ccma", "sct_historico",
+                  "mis_retenciones", "dfe", "sistema_registral", "padron_cm", "pyme_iva", "planes_todos"}
+
+
+def _anotar_parte(robot: str, cuit: str, error: str | None) -> None:
+    if robot not in PARTES_SUELTAS:
+        return
+    try:
+        import json as _j
+        from datetime import datetime as _dt
+        ahora = _dt.now()
+        d = {"cuit": cuit, "fecha": ahora.date().isoformat(), "modo": "pedido", robot: "OK" if not error else "error",
+             "errores": {robot: error[:500]} if error else {}}
+        ruta = os.path.join(DATOS, cuit, f"parte_suelta_{ahora.date().isoformat()}_{ahora:%H%M%S}_{robot}.json")
+        with open(ruta, "w", encoding="utf-8") as f:
+            _j.dump(d, f, ensure_ascii=False)
+    except Exception:
+        pass
 
 
 def _correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None, meses=None, forzar=False,

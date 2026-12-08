@@ -240,6 +240,33 @@ def avisos() -> list[dict]:
         return []
 
 
+# 08/12/2026 (Gaby): "Reintentar estos N" desde Para corregir: qué robot vuelve a correr cada parte que falló
+ROBOT_DE_PARTE = {k: k for k in ("mis_comprobantes", "f931", "sifere", "libro_iva", "observados", "fiscalizaciones", "ccma",
+                                  "sct_historico", "mis_retenciones", "dfe", "sistema_registral", "padron_cm", "pyme_iva",
+                                  "planes_todos", "arba", "arba_dfe", "agip")}
+ROBOT_DE_PARTE["cuentas_tributarias"] = "todo_rapida"
+MAX_REINTENTO = 300
+
+
+def reintentar(pares: list[tuple[str, str]], por: str) -> tuple[int, int]:
+    """Encola un pedido por (cuit, parte). Devuelve (encolados, salteados). No usa el tope de 30 de los botones sueltos."""
+    if not listo():
+        raise ErrorPedido("Los pedidos de corrida todavía no están habilitados en el servidor")
+    ya = {(p.get("cuit"), p.get("robot")) for p in pendientes()}
+    hechos = salteados = 0
+    for cuit, parte in pares[:MAX_REINTENTO]:
+        robot = ROBOT_DE_PARTE.get(parte)
+        if not robot or not datos.CUIT_RE.match(cuit or "") or (cuit, robot) in ya or len(ya) >= MAX_REINTENTO:
+            salteados += 1
+            continue
+        p = {"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": por, "cuit": cuit,
+             "robot": robot}
+        _escribir(p)
+        ya.add((cuit, robot))
+        hechos += 1
+    return hechos, salteados
+
+
 def encolar(cuit: str, robot: str, por: str, fecha_cierre: str = "", periodo: str = "", meses: int = 0) -> str:
     if robot not in ROBOTS:
         raise ErrorPedido("Robot desconocido")

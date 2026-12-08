@@ -1360,7 +1360,16 @@ def fallas(cuit: str) -> list[dict]:
     base = os.path.join(DATOS, cuit)
     estado: dict[str, tuple[str, str] | None] = {}
     veces: dict[str, int] = {}                          # corridas seguidas en que falló cada parte (30/11/2026)
-    for ruta in sorted(glob.glob(os.path.join(base, "corrida_todo_*.json")))[-12:]:
+    # 08/12/2026: + los pedidos de un robot suelto (parte_suelta_*), en orden de fecha con las corridas
+    _compl = sorted(glob.glob(os.path.join(base, "corrida_todo_*.json")))[-12:]
+    _desde = os.path.basename(_compl[0])[13:23] if _compl else ""
+    _sueltas = [r for r in glob.glob(os.path.join(base, "parte_suelta_*.json")) if os.path.basename(r)[13:23] >= _desde]
+    def _orden(r):
+        try:
+            return (os.path.basename(r)[13:23], os.path.getmtime(r))
+        except OSError:
+            return (os.path.basename(r)[13:23], 0)
+    for ruta in sorted(_compl + _sueltas, key=_orden) if _sueltas else _compl:
         d = _leer(ruta) or {}
         f = d.get("fecha") or ""
         err = d.get("errores") or {}
@@ -1370,7 +1379,8 @@ def fallas(cuit: str) -> list[dict]:
                                 "fiscalizaciones", "ccma", "sct_historico", "mis_retenciones", "dfe", "sistema_registral",
                                 "padron_cm", "pyme_iva", "planes_todos", "saldos_compensables", "iva_ddjj", "pagos_sct")
                     if d.get(k)]
-        corridas += ["cuentas_tributarias"] + (["mis_facilidades"] if d.get("modo") != "diaria" else [])
+        if d.get("modo") != "pedido":
+            corridas += ["cuentas_tributarias"] + (["mis_facilidades"] if d.get("modo") != "diaria" else [])
         for k in corridas:
             if k not in err:
                 estado[k] = None

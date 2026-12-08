@@ -2489,6 +2489,28 @@ def no_corresponde_varios():
     return redirect(url_for("robots") + "#corregir")
 
 
+@app.route("/robots/reintentar", methods=["POST"])
+@requiere_login
+def reintentar_causa():
+    """Gaby 08/12/2026: vuelve a correr ahora (por pedidos) la parte que falló, para todos los clientes de una causa."""
+    _controlar_csrf()
+    if not _ve_todos():
+        abort(403)
+    pares = []
+    for v in request.form.getlist("par")[:pedidos.MAX_REINTENTO]:
+        cuit, _, parte = v.partition(":")
+        if datos.CUIT_RE.match(cuit) and _puede(cuit):
+            pares.append((cuit, parte))
+    try:
+        n, s = pedidos.reintentar(pares, session["usuario"])
+        usuarios.registrar(session["usuario"], f"reintentar {n} desde Para corregir", "", _ip())
+        flash(f"Se reintentan {n} cliente(s): van por la bandeja de pedidos, de a uno (mirá «Pedidos desde la web»)."
+              + (f" {s} ya estaban en la bandeja o no se pueden reintentar solos." if s else ""), "ok")
+    except pedidos.ErrorPedido as e:
+        flash(str(e), "error")
+    return redirect(url_for("robots") + "#corregir")
+
+
 @app.route("/robots")
 @requiere_login
 def robots():
@@ -2500,6 +2522,7 @@ def robots():
                            pend=[x for x in pedidos.pendientes() if ok_(x)],
                            estado=[x for x in pedidos.estado() if ok_(x)], nombres=pedidos.ROBOTS,
                            en_curso=_en_curso_visible(), fallas=fallas, causas=datos.causas_fallas(fallas),
+                           robot_de_parte=pedidos.ROBOT_DE_PARTE, ve_todos=_ve_todos(),
                            sin_jur=len({f["cuit"] for f in fallas if f["grupo"] == "sin_clave"
                                         and not str((usuarios.datos_cliente(f["cuit"]) or {}).get("jurisdicciones_iibb") or "").strip()}),
                            programadas=datos.corridas_programadas() if session.get("rol") == "admin" else None)
