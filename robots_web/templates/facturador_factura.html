@@ -6,7 +6,7 @@
 <style>
   :root { --c: {{ f.m.color }}; }
   @page { size: A4; margin: 12mm; }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { margin: 0; background: #eef1f5; font-family: {{ f.fuente_css|safe }}; color: #1d2433; font-size: 12.5px; }
   .hoja { width: 210mm; min-height: 297mm; margin: 18px auto; background: #fff; padding: 14mm 14mm 12mm;
           box-shadow: 0 2px 18px rgba(20,30,50,.12); position: relative; }
