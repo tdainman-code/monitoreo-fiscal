@@ -19,7 +19,23 @@ Relevado con Gaby el 08/12/2026 (capturas, producción). Datos de ejemplo genér
   minúsculas>"); tabla Nro Serie | Fecha Emision | Fecha Vencimiento (2 años) | Estado (VALIDO) | **Descargar**
   (ícono) → baja "<Alias>_<nro serie>.crt" (~1,2 KB). Botones "Agregar certificado" / VOLVER.
 
-## 2. Administrador de Relaciones (wsfe al alias) — pendiente
+## 2. Administrador de Relaciones (wsfe al alias) — relevado 08/12/2026
+- Portal → **Administrador de Relaciones de Clave Fiscal** (en casi todos los clientes) o **SubAdministrador de
+  Relaciones** (cuando el estudio entra como subadministrador, p. ej. Tallpir): las pantallas siguientes son iguales.
+- `serviciosweb.afip.gob.ar/claveFiscal/adminRel/selectAuthority.aspx`: "Autoridad de Aplicación — Por favor
+  seleccione el contribuyente..." → `<select>` "RAZÓN[CUIT con guiones]" → el cliente.
+- `.../adminRel/main.aspx`: botones ADHERIR SERVICIO / **Nueva Relación** / CONSULTAR / CONSULTAR.
+- **Nueva Relación** → `relationAdd.aspx` (Autorizante, Representado, Servicio [BUSCAR], Representante [BUSCAR]).
+  Servicio → BUSCAR → `ClaveFiscal/AdminRel/serviceSearch2.aspx?representado=<cuit>&returnto=selfRelationAdd`:
+  logos de organismos → **ARCA** → **WebServices** → link **"Facturación Electrónica"** (javascript:setService(
+  'selfRelationAdd', 'ws://wsfe')).
+- → `userSearch.aspx?representado=<cuit>&serviceName=ws://wsfe`: "Selección del Representante a autorizar":
+  **Computador Fiscal** `<select>` → el alias ("Tallpir factura web service"); (alternativa CUIT/CUIL usuario +
+  BUSCAR, no se usa).
+- → `relationAdd.aspx?representado=<cuit>&serviceName=ws://wsfe&representante=...`: "Incorporar nueva Relación":
+  Servicio "Facturación Electrónica (Nivel de seguridad mínimo requerido 3)", Representante "Computador Fiscal
+  identificado como <alias> relacionado con la persona <cuit>" → **CONFIRMAR**.
+- Pendiente: la pantalla después de CONFIRMAR.
 ## 3. Administración de puntos de venta y domicilios (relevado 08/12/2026)
 - Portal → **Administración de puntos de venta y domicilios** → `fes.afip.gob.ar/pvel/jsp/index_bis.jsp`:
   "Seleccione la Empresa a representar:" → un botón por representado (RAZÓN SOCIAL).
