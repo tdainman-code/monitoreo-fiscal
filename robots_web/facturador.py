@@ -764,6 +764,12 @@ def aplicar_cambios(lo: dict, form: dict) -> None:
             if lo.get("tipo") == "semanal" or "F sesion:" in it["desc"]:
                 it["desc"] = re.sub(r"F sesion: [\d-]+$", f"F sesion: {_f_sesion(d)}", it["desc"]) \
                     if "F sesion:" in it["desc"] else it["desc"] + f" F sesion: {_f_sesion(d)}"
+        if f"cv_enviada_{k}" in form:            # 08/12/2026: condición de venta elegida al facturar (una o varias)
+            from .factura import COND_VENTA
+            elegidas = form.getlist(f"cv_{k}") if hasattr(form, "getlist") else (form.get(f"cv_{k}") or [])
+            if isinstance(elegidas, str):
+                elegidas = [elegidas]
+            it["cond_venta"] = [x for x in elegidas if x in COND_VENTA]
         fh = form.get(f"hasta_{k}") or ""
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fh):
             it["serv_hasta"] = max(fh, it["fecha_serv"])          # período facturado editable (08/12/2026)

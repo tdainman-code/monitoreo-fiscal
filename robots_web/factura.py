@@ -197,7 +197,7 @@ def datos(c: dict, lo: dict, it: dict, vista_previa: bool = False) -> dict:
         "receptor": it.get("receptor") or "Consumidor final", "doc": _fmt_cuit(it.get("doc_nro")) or "—",
         "tipo_doc": "CUIT" if len(re.sub(r"\D", "", str(it.get("doc_nro") or ""))) == 11 else "DNI" if it.get("doc_nro") else "",
         "cond_receptor": it.get("cond_iva") or "Consumidor Final", "desc": it.get("desc") or "",
-        "cond_venta": ", ".join(m.get("cond_venta") or ["Contado"]),
+        "cond_venta": ", ".join(it.get("cond_venta") or m.get("cond_venta") or ["Contado"]),
         "serv_desde": _fecha(it.get("fecha_serv")), "serv_hasta": _fecha(hasta), "vto_pago": _fecha(r.get("fecha")),
         "moneda": "USD" if it.get("moneda") == "DOL" else "$", "cotiz": r.get("cotiz") or 1,
         "imp": imp, "cae": r.get("cae") or "", "vto_cae": _fecha(r.get("vto")),

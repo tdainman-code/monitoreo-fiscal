@@ -224,7 +224,7 @@ def registrar(app, A):
             A._controlar_csrf()
             try:
                 if request.form.get("accion") == "confirmar":
-                    fz.confirmar(lid, session["usuario"], request.form.to_dict())
+                    fz.confirmar(lid, session["usuario"], request.form)
                     flash("Confirmado: el robot está emitiendo. Actualizá en un minuto para ver los CAE.", "ok")
                 elif request.form.get("accion") == "anular":
                     fz.anular(lid, session["usuario"])
@@ -236,7 +236,9 @@ def registrar(app, A):
         for i in lo["items"]:
             if i["incluir"]:
                 tot[i["moneda"]] = tot.get(i["moneda"], 0) + i["importe"]
-        return render_template("facturador_lote.html", lo=lo, tot=tot)
+        return render_template("facturador_lote.html", lo=lo, tot=tot, cond_venta=factura.COND_VENTA,
+                               cv_defecto={x: factura.marca(fz.config(x))["cond_venta"]
+                                           for x in {i.get("emisor") or lo["cuit"] for i in lo["items"]}})
 
     @app.route("/facturador/planilla/<cuit>/<per>", methods=["POST"])
     @A.requiere_login

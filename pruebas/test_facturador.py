@@ -464,5 +464,22 @@ h = cl.get(f"/facturador/lote/{lm2['id']}/factura/{it['id']}").get_data(as_text=
 chk("Condición de venta: Cuenta corriente, Efectivo, Transferencia bancaria" in h and "Acoyte 110, CABA" in h,
     "la factura muestra las condiciones de venta y el domicilio del punto de venta")
 
+# ---------- condición de venta elegida al facturar, por factura (Gaby 08/12/2026)
+lcv = fz.factura_suelta(EST, {"receptor": "CLIENTE CV", "doc_nro": "30-90006667-4", "cond_iva": "Responsable Inscripto",
+                              "concepto": "x", "importe": "1000", "iva": "21"}, "gaby")
+icv = lcv["items"][0]
+h = cl.get(f"/facturador/lote/{lcv['id']}").get_data(as_text=True)
+chk('name="cv_' + icv["id"] + '"' in h and "Cuenta corriente, Efectivo, Transferencia bancaria" in h,
+    "el lote ofrece la condición de venta por factura, con la del diseño marcada")
+from werkzeug.datastructures import MultiDict  # noqa: E402
+fz.confirmar(lcv["id"], "gaby", MultiDict([(f"incluir_{icv['id']}", "1"), (f"cv_enviada_{icv['id']}", "1"),
+                                           (f"cv_{icv['id']}", "Tarjeta de crédito"), (f"cv_{icv['id']}", "Cheque")]))
+icv = fz.lote(lcv["id"])["items"][0]
+chk(icv["cond_venta"] == ["Tarjeta de crédito", "Cheque"], "la factura guarda las condiciones elegidas al facturar")
+icv["resultado"] = {"ok": True, "nro": 2, "cae": "1", "vto": "20261218", "fecha": "2026-12-08", "total": 1210.0}
+lo3 = fz.lote(lcv["id"]); lo3["items"][0] = icv; fz.guardar_lote(lo3)
+chk("Condición de venta: Tarjeta de crédito, Cheque" in cl.get(f"/facturador/lote/{lcv['id']}/factura/{icv['id']}").get_data(as_text=True),
+    "la factura impresa usa las elegidas al facturar")
+
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
