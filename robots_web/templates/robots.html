@@ -31,7 +31,7 @@
  <td data-l="Causa" class="sutil">{{ c.causa }}{% if c.captura %} · <a href="{{ url_for('captura_robot', cuit=c.captura[0], archivo=c.captura[1]) }}" target="_blank">ver pantalla</a>{% endif %}
   <details><summary>ver los {{ c.n }} cliente(s)</summary>{% for x in c.clientes %}<a href="{{ url_for('cliente', cuit=x.cuit) }}">{{ x.razon_social or cuit_fmt(x.cuit) }}</a>{{ ', ' if not loop.last }}{% endfor %}</details></td>
  <td data-l="Quién"><b>{{ c.quien }}</b><div class="sutil">{{ c.que_hacer }}</div>
-  {% set rx = c.clientes|selectattr('parte', 'in', robot_de_parte)|list %}{% if ve_todos and rx and c.grupo not in ('sin_clave',) %}
+  {% set rx = c.clientes|selectattr('parte', 'in', robot_de_parte)|list %}{% if ve_todos and rx and c.grupo not in ('sin_clave', 'clave') %}
   <form method="post" action="{{ url_for('reintentar_causa') }}" style="margin-top:4px" onsubmit="return confirm('¿Volver a correr ahora esta parte para {{ rx|length }} cliente(s)? Van de a uno por la bandeja de pedidos.')">
   <input type="hidden" name="csrf" value="{{ csrf() }}">{% for x in rx %}<input type="hidden" name="par" value="{{ x.cuit }}:{{ x.parte }}">{% endfor %}
   <button class="boton chico">🔁 Reintentar estos {{ rx|length }} ahora</button></form>{% endif %}</td></tr>{% endfor %}
