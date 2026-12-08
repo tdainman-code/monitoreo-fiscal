@@ -97,7 +97,9 @@ def registrar(app, A):
                 elif acc == "marca":
                     c = fz.config(cuit)
                     lg = request.files.get("logo")
-                    err = factura.guardar_marca(c, f.to_dict(), lg.read(400_001) if lg and lg.filename else None,
+                    datos_m = f.to_dict()
+                    datos_m["cond_venta"] = f.getlist("cond_venta")
+                    err = factura.guardar_marca(c, datos_m, lg.read(400_001) if lg and lg.filename else None,
                                                 lg.mimetype if lg and lg.filename else "")
                     if err:
                         flash(err, "error")
@@ -162,7 +164,7 @@ def registrar(app, A):
             cert["pedido"] = None
         sugeridos = fz.sugerir_recurrentes(cuit) if request.args.get("sugerir") else None
         conocidos = fz.receptores_conocidos(cuit)
-        return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), sugeridos=sugeridos, conocidos=conocidos, marca=factura.marca(c), arca=factura.datos_arca(cuit), mes_ref=fz.MES_REF,
+        return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), sugeridos=sugeridos, conocidos=conocidos, marca=factura.marca(c), arca=factura.datos_arca(cuit), mes_ref=fz.MES_REF, cond_venta=factura.COND_VENTA,
                                con_sesiones=any(x["tipo"] == "sesiones" and x["estado"] != "Baja" for x in c["fichas"]), fuentes=factura.FUENTES, lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
                                condiciones=fz.CONDICIONES, cond_receptor=fz.COND_RECEPTOR, ivas=fz.IVAS,
                                estados=fz.ESTADOS_FICHA, editar=editar, hoy=dt.date.today().isoformat())

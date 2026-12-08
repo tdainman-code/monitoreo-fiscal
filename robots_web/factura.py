@@ -24,7 +24,10 @@ FUENTES = {  # nombre en pantalla: (familia CSS, nombre en Google Fonts o "" si 
     "Arial (sistema)": ("Arial, Helvetica, sans-serif", ""),
 }
 MARCA_DEFECTO = {"color": "#1f3a5f", "fuente": "Inter (moderna)", "logo": "", "nombre_fantasia": "", "domicilio": "",
-                 "iibb": "", "inicio_actividades": "", "pie": ""}
+                 "iibb": "", "inicio_actividades": "", "pie": "", "cond_venta": ["Contado"]}
+# 08/12/2026 (Gaby): «yo siempre le pongo más de una (cuenta corriente, efectivo, transferencia); depende de cada uno»
+COND_VENTA = ("Contado", "Efectivo", "Cuenta corriente", "Transferencia bancaria", "Tarjeta de débito",
+              "Tarjeta de crédito", "Cheque", "Otra")
 
 
 SIGLAS = {"buenos aires": "PBA", "caba": "CABA", "ciudad autónoma de buenos aires": "CABA", "capital federal": "CABA",
@@ -99,6 +102,10 @@ def guardar_marca(c: dict, form: dict, logo: bytes | None, logo_tipo: str = "") 
         m["color"] = form["color"]
     if form.get("fuente") in FUENTES:
         m["fuente"] = form["fuente"]
+    if "cond_venta_enviada" in form:
+        cv = [x for x in (form.get("cond_venta") if isinstance(form.get("cond_venta"), list) else
+                          ([form["cond_venta"]] if form.get("cond_venta") else [])) if x in COND_VENTA]
+        m["cond_venta"] = cv or ["Contado"]
     if form.get("quitar_logo"):
         m["logo"] = ""
     if logo:
@@ -190,6 +197,7 @@ def datos(c: dict, lo: dict, it: dict, vista_previa: bool = False) -> dict:
         "receptor": it.get("receptor") or "Consumidor final", "doc": _fmt_cuit(it.get("doc_nro")) or "—",
         "tipo_doc": "CUIT" if len(re.sub(r"\D", "", str(it.get("doc_nro") or ""))) == 11 else "DNI" if it.get("doc_nro") else "",
         "cond_receptor": it.get("cond_iva") or "Consumidor Final", "desc": it.get("desc") or "",
+        "cond_venta": ", ".join(m.get("cond_venta") or ["Contado"]),
         "serv_desde": _fecha(it.get("fecha_serv")), "serv_hasta": _fecha(hasta), "vto_pago": _fecha(r.get("fecha")),
         "moneda": "USD" if it.get("moneda") == "DOL" else "$", "cotiz": r.get("cotiz") or 1,
         "imp": imp, "cae": r.get("cae") or "", "vto_cae": _fecha(r.get("vto")),

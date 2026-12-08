@@ -33,6 +33,8 @@
 <label>Domicilio del punto de venta <b style="color:#b91c1c">*</b> {% if not marca.domicilio and arca.domicilio %}<small class="sutil">(fiscal, de ARCA: si el punto de venta está en otro domicilio, cambialo)</small>{% endif %}<br><input name="domicilio" value="{{ marca.domicilio or arca.domicilio }}" placeholder="{{ arca.domicilio or 'el del punto de venta, p. ej. Acoyte 110, CABA' }}" style="width:100%"></label>
 <label>Ingresos Brutos {% if not marca.iibb and arca.iibb %}<small class="sutil">(de la ficha del cliente)</small>{% endif %}<br><input name="iibb" value="{{ marca.iibb or arca.iibb }}" placeholder="{{ arca.iibb or 'CM 901-123456-7 / Exento' }}" style="width:100%"></label>
 <label>Inicio de actividades {% if not marca.inicio_actividades and arca.inicio_actividades %}<small class="sutil">(de ARCA)</small>{% endif %}<br><input name="inicio_actividades" value="{{ marca.inicio_actividades or arca.inicio_actividades }}" placeholder="{{ arca.inicio_actividades or '01/03/1998' }}" style="width:100%"></label>
+<div>Condición de venta <small class="sutil">(una o varias)</small><br><input type="hidden" name="cond_venta_enviada" value="1">
+{% for x in cond_venta %}<label style="display:inline-block;margin-right:10px;white-space:nowrap"><input type="checkbox" name="cond_venta" value="{{ x }}" {{ 'checked' if x in marca.cond_venta }}> {{ x }}</label>{% endfor %}</div>
 <label>Texto al pie (opcional)<br><input name="pie" value="{{ marca.pie }}" placeholder="CBU, alias, forma de pago…" style="width:100%"></label>
 <div><button>Guardar el diseño</button> <a href="{{ url_for('facturador_vista_previa', cuit=c.cuit) }}" target="_blank">👁 Ver cómo queda</a></div>
 </form>

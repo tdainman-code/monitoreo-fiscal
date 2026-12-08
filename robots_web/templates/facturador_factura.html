@@ -88,7 +88,7 @@
     <div><b>{{ f.receptor }}</b></div>
     <div>{% if f.tipo_doc %}{{ f.tipo_doc }}: {{ f.doc }}{% endif %}</div>
     <div>{{ f.cond_receptor }}</div>
-    <div>Condición de venta: Contado</div>
+    <div>Condición de venta: {{ f.cond_venta }}</div>
   </div>
   <table class="items">
     <tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio unitario</th>{% if f.letra == 'A' %}<th class="num">IVA</th>{% endif %}<th class="num">Subtotal</th></tr>

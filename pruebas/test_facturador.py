@@ -456,5 +456,13 @@ shutil.rmtree(os.path.join(_datos.DATOS, EST, "sistema_registral"), ignore_error
 h = cl.get(f"/facturador/lote/{lm2['id']}/factura/{it['id']}").get_data(as_text=True)
 chk("Falta" in h and "domicilio del punto de venta" in h, "la factura avisa si falta el domicilio del punto de venta")
 
+# ---------- condición de venta: una o varias, por contribuyente (Gaby 08/12/2026)
+cl.post(f"/facturador/{EST}", data={"csrf": tok, "accion": "marca", "cond_venta_enviada": "1",
+        "cond_venta": ["Cuenta corriente", "Efectivo", "Transferencia bancaria"], "domicilio": "Acoyte 110, CABA"})
+chk(_fa.marca(fz.config(EST))["cond_venta"] == ["Cuenta corriente", "Efectivo", "Transferencia bancaria"], "condición de venta guardada (varias)")
+h = cl.get(f"/facturador/lote/{lm2['id']}/factura/{it['id']}").get_data(as_text=True)
+chk("Condición de venta: Cuenta corriente, Efectivo, Transferencia bancaria" in h and "Acoyte 110, CABA" in h,
+    "la factura muestra las condiciones de venta y el domicilio del punto de venta")
+
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
