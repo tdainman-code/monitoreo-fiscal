@@ -44,6 +44,13 @@ background:#334155;color:#fff;border:0;border-radius:99px;cursor:pointer}#en-cur
     poner('ec-habia', hay ? '1' : null);
   }
   mirar(); setInterval(mirar, 60000);
+  // 08/12/2026 (Gaby): las pantallas que esperan al robot (emitiendo, en cola, certificado) se actualizan solas cada
+  // 8 s, salvo que se esté escribiendo en un campo
+  if (document.querySelector('[data-actualizar-solo]')) setInterval(() => {
+    const a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    location.reload();
+  }, 8000);
 })();</script>{% endif %}
 <style>
 #cargando{display:none;position:fixed;inset:0 0 auto 0;z-index:9999;pointer-events:none}

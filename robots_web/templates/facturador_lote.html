@@ -3,7 +3,7 @@
 <p><a href="{{ url_for('facturador_cliente', cuit=lo.cuit) if lo.tipo != 'monotributistas' else url_for('monotributistas_cliente', cuit=lo.cuit) }}">← {{ lo.razon_social or lo.cuit }}</a></p>
 <h1>{{ 'Facturas sueltas' if lo.tipo == 'suelta' else 'Facturas ' ~ lo.tipo }} · {{ lo.periodo }}</h1>
 {% set colores = {'borrador': '#64748b', 'aviso1': '#b45309', 'aviso2': '#b45309', 'emitiendo': '#2563eb', 'emitido': '#15803d', 'con errores': '#b91c1c', 'anulado': '#64748b'} %}
-<p>Estado: <b style="color:#fff;background:{{ colores.get(lo.estado, '#64748b') }};padding:2px 10px;border-radius:99px">{{ lo.estado }}</b>
+{% if lo.estado == 'emitiendo' %}<span data-actualizar-solo hidden></span>{% endif %}<p>Estado: <b style="color:#fff;background:{{ colores.get(lo.estado, '#64748b') }};padding:2px 10px;border-radius:99px">{{ lo.estado }}</b>
 {% if lo.confirmado_por %} <span class="sutil">· confirmó {{ lo.confirmado_por }} ({{ lo.confirmado|fecha }})</span>{% endif %}</p>
 {% for a in lo.avisos %}<p class="sutil">Aviso {{ a.n }}: {{ a.fecha.replace('T', ' ') }} a {{ (a.para + a.cc)|join(', ') or '—' }} ({{ a.mail }}). {% if a.n == 1 %}2º aviso{% else %}Se emite solo{% endif %} el {{ a.limite|fecha }}.</p>{% endfor %}
 <form method="post" id="f"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="confirmar">

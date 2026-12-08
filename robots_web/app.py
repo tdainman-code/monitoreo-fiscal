@@ -527,6 +527,8 @@ def cliente_seccion(cuit, seccion):
     if "libro_iva" in rob_sec and datos._no_inscripto_iva(cuit, os.path.join(datos.DATOS, cuit)):
         rob_sec = ["mis_comprobantes" if r == "libro_iva" else r for r in rob_sec]   # exento / monotributo (04/12/2026)
     pend_sec = {p.get("robot") for p in pedidos.pendientes() if p.get("cuit") == cuit}
+    # 08/12/2026 (Gaby: "no debería funcionar con F5"): también los que están corriendo; la página se actualiza sola
+    pend_sec |= {p.get("robot") for p in pedidos.estado()[:40] if p.get("cuit") == cuit and p.get("estado") == "corriendo"}
     ult_sec = [p for p in pedidos.estado() if p.get("cuit") == cuit and p.get("robot") in rob_sec][:2]
     return render_template("seccion.html", c=info, s=s, sec=seccion, hoy_iso=date.today().isoformat(), titulo=SECCIONES[seccion], org=org,
                            rob_sec=rob_sec, pend_sec=pend_sec, ult_sec=ult_sec, robots_pedir=pedidos.ROBOTS,
