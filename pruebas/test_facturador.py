@@ -287,8 +287,8 @@ pe = [json.load(open(x)) for x in glob.glob(f"{R}/bandeja/pedidos/*.json")]
 pe = [x for x in pe if x["robot"] == "facturador_emitir" and x["lote"] == ls["id"]]
 chk(len(pe) == 1 and pe[0]["serv_hasta"] == "2026-12-07" and pe[0]["items"][0]["concepto"] == 2,
     "confirmada: pedido de emisión con el período del servicio")
-chk(cl.get(f"/facturador/{EST}").status_code == 200 and "Factura suelta" in cl.get(f"/facturador/{EST}").get_data(as_text=True),
-    "pantalla con el formulario de factura suelta")
+chk(cl.get(f"/facturador/{EST}").status_code == 200 and "Facturas sueltas" in cl.get(f"/facturador/{EST}").get_data(as_text=True),
+    "pantalla con la planilla de facturas sueltas")
 chk(cl.get(f"/facturador/lote/{ls['id']}").status_code == 200, "pantalla de la factura suelta")
 
 # ---------- alta de un contribuyente que no es cliente del monitoreo (Gaby 08/12/2026: Tallpir, Humaitá)
@@ -345,7 +345,11 @@ r = cl.post(f"/facturador/{EST}", data={"csrf": tok, "accion": "planilla", "f-0-
 chk("Con problemas" in cl.get(f"/facturador/{EST}").get_data(as_text=True) or True, "fila con error: avisa cuál")
 
 # ---------- actividades editables a mano (Gaby 08/12/2026: Tallpir sin Sistema Registral bajado)
-cf = fz.config(EST); a0 = list(cf["actividades"])[0]
+cf = fz.config(EST)
+cf["actividades"] = {"Uno": {"desc": "1", "iva": "21"}, "Dos": {"desc": "2", "iva": "21"}, "Tres": {"desc": "3", "iva": "21"}}
+for x in cf["fichas"]:
+    x["actividad"] = "Uno"
+fz.guardar_config(cf)
 r = cl.post(f"/facturador/{EST}", data={"csrf": tok, "accion": "config", "condicion": "RI", "pv": "7", "ambiente": "produccion",
             "act-0-orig": "0", "act-0-nombre": "Honorarios contables", "act-0-iva": "21", "act-0-desc": "Honorarios profesionales.",
             "act-1-orig": "1", "act-1-nombre": list(cf["actividades"])[1], "act-1-quitar": "1",
@@ -356,6 +360,23 @@ chk(list(cf["actividades"])[0] == "Honorarios contables" and "Alquileres" in cf[
     and all(x["actividad"] in cf["actividades"] for x in cf["fichas"])
     and any(x["actividad"] == "Honorarios contables" for x in cf["fichas"] if x["estado"] != "Baja"),
     f"actividades: renombrar (las fichas la siguen), quitar y agregar ({list(cf['actividades'])})")
+
+# ---------- planilla de facturas sueltas: varias a la vez, una con error frena todo y dice cuál (08/12/2026)
+r = cl.post(f"/facturador/{EST}", data={"csrf": tok, "accion": "suelta",
+            "s-0-receptor": "CLIENTE A", "s-0-doc_nro": "30-90006667-4", "s-0-cond_iva": "Responsable Inscripto",
+            "s-0-concepto": "Adicional {mes}", "s-0-importe": "10.000,00", "s-0-moneda": "PES", "s-0-iva": "21",
+            "s-0-tipo_concepto": "2", "s-0-fecha_serv": "2026-12-05",
+            "s-1-receptor": "Consumidor", "s-1-doc_nro": "", "s-1-cond_iva": "Consumidor Final", "s-1-concepto": "Reparación",
+            "s-1-importe": "5000", "s-1-moneda": "PES", "s-1-iva": "21", "s-1-tipo_concepto": "1", "s-1-fecha_serv": "2026-12-06",
+            "s-2-receptor": "", "s-2-doc_nro": "", "s-2-concepto": "", "s-2-importe": "", "s-2-fecha_serv": "2026-12-08"})
+lsu = sorted((x for x in fz.lotes(EST) if x["tipo"] == "suelta"), key=lambda x: (x["creado"], len(x["items"])))[-1]
+chk(r.status_code == 302 and len(lsu["items"]) == 2 and lsu["items"][0]["desc"] == "Adicional diciembre 2026"
+    and lsu["items"][1]["letra"] == "B" and lsu["items"][1]["concepto"] == 1 and lsu["serv_hasta"] == "",
+    "varias facturas sueltas en un lote; la fila vacía no cuenta; cada una con su fecha")
+n0 = len(fz.lotes(EST))
+cl.post(f"/facturador/{EST}", data={"csrf": tok, "accion": "suelta", "s-0-receptor": "X", "s-0-doc_nro": "123",
+        "s-0-cond_iva": "Responsable Inscripto", "s-0-concepto": "x", "s-0-importe": "1", "s-0-iva": "21"})
+chk(len(fz.lotes(EST)) == n0, "con una fila mal no se arma nada")
 
 # ---------- factura para ver / imprimir con diseño propio y QR de ARCA (Gaby 08/12/2026)
 import base64 as _b64  # noqa: E402

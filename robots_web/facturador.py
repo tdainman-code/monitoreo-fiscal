@@ -45,7 +45,7 @@ IVAS = ("exento", "0", "10.5", "21")
 ESTADOS_FICHA = ("Regular", "A revisar", "A demanda", "Ocasional / ¿de baja?", "Baja")
 # Descripciones y tratamiento que ya usaba la psicóloga (Mis Comprobantes / PDF de noviembre 2026: gravado 0 %).
 # Si se decide que va como EXENTO, se cambia en la pantalla del contribuyente (iva = "exento").
-ACTIVIDADES_DEFECTO = {
+ACTIVIDADES_PSICO = {
     "Psicología": {"desc": "Servicios de atención psicológica. Se expide la presente para gestión de reintegro en Obra Social.",
                    "iva": "exento"},
     # 07/12/2026 (Gaby): las sesiones y los cursos van como EXENTOS (antes se facturaban mal, en "Neto gravado 0 %",
@@ -53,6 +53,9 @@ ACTIVIDADES_DEFECTO = {
     "Cursos": {"desc": "Capacitación según planes de estudio oficiales vigentes.", "iva": "exento"},
     "Medios (gravado)": {"desc": "Servicios profesionales.", "iva": "21"},
 }
+# 08/12/2026 (Gaby: "Tallpir me trae las actividades de la psicóloga"): por defecto una sola actividad genérica; las de
+# la psicóloga se agregan solas al importar una agenda de sesiones.
+ACTIVIDADES_DEFECTO = {"Honorarios": {"desc": "Servicios profesionales.", "iva": "21"}}
 
 
 class ErrorFacturador(Exception):
@@ -121,6 +124,12 @@ def config(cuit: str) -> dict:
     c.setdefault("emision_automatica", False)
     if "actividades" not in c:
         c["actividades"] = actividades_inscripcion(cuit) or json.loads(json.dumps(ACTIVIDADES_DEFECTO))
+    elif c["actividades"] == ACTIVIDADES_PSICO and not any(f.get("tipo") == "sesiones" for f in c.get("fichas") or []):
+        # dados de alta con las de la psicóloga como defecto (Tallpir, 08/12/2026) y sin sesiones: las genéricas
+        c["actividades"] = actividades_inscripcion(cuit) or json.loads(json.dumps(ACTIVIDADES_DEFECTO))
+        for f in c.get("fichas") or []:
+            if f.get("actividad") not in c["actividades"]:
+                f["actividad"] = next(iter(c["actividades"]))
     c.setdefault("fichas", [])
     return c
 
@@ -279,6 +288,11 @@ def importar_agenda(cuit: str, contenido: bytes) -> dict:
     if ix["receptor"] is None or ix["valor"] is None:
         raise ErrorFacturador("La planilla no tiene las columnas Receptor y Valor por sesión")
     c = config(cuit)
+    nuevas_act = {k: v for k, v in ACTIVIDADES_PSICO.items() if k not in c["actividades"]}
+    if nuevas_act:                       # 08/12/2026: la agenda de sesiones trae las actividades de la psicóloga
+        c["actividades"] = {**json.loads(json.dumps(nuevas_act)), **c["actividades"]}
+        guardar_config(c)
+        c = config(cuit)
     por_doc = {f["doc_nro"]: f for f in c["fichas"] if f["tipo"] == "sesiones" and f["doc_nro"]}
     res = {"nuevas": 0, "actualizadas": 0, "sin_dias": 0, "errores": []}
     g = lambda r, k: r[ix[k]] if ix[k] is not None and ix[k] < len(r) else None
@@ -629,11 +643,11 @@ def con_mes(texto: str, fecha: dt.date) -> str:
     return (texto or "").replace("{mes}", f"{MESES[fecha.month - 1]} {fecha.year}").replace("{mm/aaaa}", f"{fecha:%m/%Y}")
 
 
-def factura_suelta(cuit: str, d: dict, por: str) -> dict:
-    """Una factura de una sola vez (Gaby 08/12/2026: "un adicional o algo nuevo" de cualquier cliente, también de los
-    recurrentes). Queda como lote de un renglón para revisar y confirmar; no manda avisos ni se emite sola."""
-    c = config(cuit)
+def _item_suelto(c: dict, n: int, lid: str, d: dict) -> dict:
     f = next((x for x in c["fichas"] if x["id"] == d.get("ficha")), None) if d.get("ficha") else None
+    if not f and d.get("doc_nro"):              # 08/12/2026: la planilla elige por CUIT: si tiene ficha, se usa
+        doc0 = _cuit(d.get("doc_nro"))
+        f = next((x for x in c["fichas"] if x["doc_nro"] == doc0 and x["estado"] != "Baja"), None)
     receptor = (d.get("receptor") or (f or {}).get("receptor") or "").strip().upper()[:120]
     doc = _cuit(d.get("doc_nro") or (f or {}).get("doc_nro") or "")
     cond = d.get("cond_iva") or (f or {}).get("cond_iva") or "Consumidor Final"
@@ -645,7 +659,7 @@ def factura_suelta(cuit: str, d: dict, por: str) -> dict:
         fecha = dt.date.fromisoformat(d.get("fecha_serv") or dt.date.today().isoformat())
     except ValueError:
         raise ErrorFacturador("Fecha del servicio inválida")
-    tipo_c = int(d.get("tipo_concepto") or 2)
+    tipo_c = int(_num(d.get("tipo_concepto")) or 2)
     if cond not in COND_RECEPTOR:
         raise ErrorFacturador("Condición de IVA del receptor inválida")
     if c["condicion"] == "RI" and iva not in IVAS:
@@ -660,17 +674,41 @@ def factura_suelta(cuit: str, d: dict, por: str) -> dict:
         raise ErrorFacturador("Falta el concepto (lo que dice la factura)")
     if tipo_c not in (1, 2, 3):
         raise ErrorFacturador("Concepto de ARCA inválido")
-    desc = con_mes(desc, fecha)
+    return _item(c, n, lid, f, emisor=c["cuit"], emisor_cond=c["condicion"], pv=c["pv"], ambiente=c["ambiente"],
+                 receptor=receptor or "Consumidor final", doc_nro=doc, cond_iva=cond, desc=con_mes(desc, fecha),
+                 importe=importe, moneda=moneda, iva=iva, fecha_serv=fecha.isoformat(), auto=True,
+                 motivo="Factura suelta", concepto=tipo_c)
+
+
+def facturas_sueltas(cuit: str, filas: list[dict], por: str) -> dict:
+    """Una o varias facturas de una sola vez (Gaby 08/12/2026: "un adicional o algo nuevo" de cualquier cliente,
+    también de los recurrentes). Quedan como un lote para revisar y confirmar; no mandan avisos ni se emiten solas.
+    Las filas vacías se ignoran; si alguna tiene un error, no se arma nada y se dice cuál."""
+    c = config(cuit)
     lid = f"{cuit}-U{dt.datetime.now():%Y%m%d%H%M%S}-{uuid.uuid4().hex[:4]}"
-    it = _item(c, 1, lid, f, emisor=cuit, emisor_cond=c["condicion"], pv=c["pv"], ambiente=c["ambiente"],
-               receptor=receptor or "Consumidor final", doc_nro=doc, cond_iva=cond, desc=desc, importe=importe,
-               moneda=moneda, iva=iva, fecha_serv=fecha.isoformat(), auto=True, motivo="Factura suelta",
-               concepto=tipo_c)
-    lo = {"id": lid, "cuit": cuit, "razon_social": c["razon_social"], "tipo": "suelta", "periodo": f"{fecha:%m/%Y}",
-          "creado": dt.datetime.now().isoformat(timespec="seconds"), "creado_por": por, "estado": "borrador",
-          "avisos": [], "items": [it], "confirmado_por": "", "serv_hasta": fecha.isoformat()}
+    items, errores = [], []
+    for k, d in enumerate(filas, 1):
+        if not any(str(d.get(x) or "").strip() for x in ("receptor", "doc_nro", "concepto", "importe", "ficha")):
+            continue
+        try:
+            items.append(_item_suelto(c, len(items) + 1, lid, d))
+        except ErrorFacturador as e:
+            errores.append(f"fila {k}: {e}")
+    if errores:
+        raise ErrorFacturador(" · ".join(errores))
+    if not items:
+        raise ErrorFacturador("No hay ninguna factura cargada")
+    fechas = sorted(i["fecha_serv"] for i in items)
+    lo = {"id": lid, "cuit": cuit, "razon_social": c["razon_social"], "tipo": "suelta",
+          "periodo": f"{dt.date.fromisoformat(fechas[-1]):%m/%Y}", "creado": dt.datetime.now().isoformat(timespec="seconds"),
+          "creado_por": por, "estado": "borrador", "avisos": [], "items": items, "confirmado_por": "",
+          "serv_hasta": fechas[-1] if len(set(fechas)) == 1 else ""}   # fechas distintas: cada una la suya
     guardar_lote(lo)
     return lo
+
+
+def factura_suelta(cuit: str, d: dict, por: str) -> dict:
+    return facturas_sueltas(cuit, [d], por)
 
 
 # ---------------------------------------------------------------- confirmar y emitir

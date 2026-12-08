@@ -133,7 +133,12 @@ def registrar(app, A):
                         abort(403)
                     flash(f"{fz.traer_actividades(cuit)} actividad(es) traídas de la inscripción en ARCA", "ok")
                 elif acc == "suelta":
-                    lo = fz.factura_suelta(cuit, f, session["usuario"])
+                    if any(k.startswith("s-") for k in f):          # 08/12/2026: planilla de varias facturas
+                        filas = [{k[len(f"s-{i}-"):]: v for k, v in f.items() if k.startswith(f"s-{i}-")}
+                                 for i in sorted({int(k.split("-")[1]) for k in f if k.startswith("s-") and k.split("-")[1].isdigit()})]
+                        lo = fz.facturas_sueltas(cuit, filas, session["usuario"])
+                    else:
+                        lo = fz.factura_suelta(cuit, f, session["usuario"])
                     A.usuarios.registrar(session["usuario"], "facturador: factura suelta", cuit, A._ip())
                     return redirect(url_for("facturador_lote", lid=lo["id"]))
                 elif acc == "mes":

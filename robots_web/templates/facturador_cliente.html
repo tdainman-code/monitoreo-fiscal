@@ -57,23 +57,42 @@ Subir el .crt de ARCA: <input type="file" name="crt" accept=".crt,.pem,.cer"> <b
 <small class="sutil">Muestra el último número de factura B del punto de venta: tiene que coincidir con el de ARCA.</small></li>
 </ol></div>{% endif %}
 
-<h2>Factura suelta</h2>
-<div class="caja"><form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="suelta">
-<p class="sutil">Una factura de una sola vez: un adicional de un cliente recurrente o algo nuevo. Se arma, la revisás y la confirmás (no se emite sola).</p>
-<label>Cliente <select name="ficha" onchange="var n=this.form.querySelector('.nuevo'); n.style.display=this.value?'none':'';">
-<option value="">— otro / nuevo —</option>
-{% for f in c.fichas if f.estado != 'Baja' %}<option value="{{ f.id }}">{{ f.receptor }}{% if f.doc_nro %} ({{ f.doc_nro }}){% endif %}</option>{% endfor %}
-</select></label>
-<span class="nuevo"><label>Receptor <input name="receptor" size="28"></label>
-<label>CUIT / DNI <input name="doc_nro" size="13"></label>
-<label>Condición IVA <select name="cond_iva">{% for k in cond_receptor %}<option>{{ k }}</option>{% endfor %}</select></label></span>
-<br><label>Concepto (lo que dice la factura) <input name="concepto" size="60" required></label>
-<br><label>Importe {% if c.condicion == 'RI' %}<small class="sutil">(en la A, neto sin IVA; en la B, precio final)</small>{% endif %} <input name="importe" size="12" required></label>
-<label>Moneda <select name="moneda"><option value="PES">Pesos</option><option value="DOL">Dólares</option></select></label>
-{% if c.condicion == 'RI' %}<label>IVA <select name="iva">{% for i in ivas %}<option value="{{ i }}" {{ 'selected' if i == '21' }}>{{ 'Exento' if i == 'exento' else i ~ ' %' }}</option>{% endfor %}</select></label>{% endif %}
-<label>Tipo <select name="tipo_concepto"><option value="2">Servicios</option><option value="1">Productos</option><option value="3">Productos y servicios</option></select></label>
-<label>Fecha del servicio <input type="date" name="fecha_serv" value="{{ hoy }}"></label>
-<br><button>Armar la factura para revisar</button></form></div>
+<h2>Facturas sueltas</h2>
+<p class="sutil" style="margin-top:-4px">De una sola vez: un adicional de un cliente recurrente o algo nuevo. Cargás una o varias, se arman juntas, las revisás y las confirmás (nunca se emiten solas).</p>
+{% macro fila_s(i) %}<tr class="nueva">
+<td><input name="s-{{ i }}-receptor" list="clientes-s" class="s-rec" placeholder="cliente…" style="min-width:230px"></td>
+<td><input name="s-{{ i }}-doc_nro" class="s-doc" style="min-width:115px"></td>
+<td><select name="s-{{ i }}-cond_iva" class="s-cond" style="min-width:165px">{% for k in cond_receptor %}<option {{ 'selected' if k == ('Responsable Inscripto' if c.condicion == 'RI' else 'Consumidor Final') }}>{{ k }}</option>{% endfor %}</select></td>
+<td><input name="s-{{ i }}-concepto" placeholder="Adicional: … {mes}" style="min-width:240px"></td>
+<td><input name="s-{{ i }}-importe" class="s-val num" style="min-width:110px"></td>
+<td><select name="s-{{ i }}-moneda" class="s-mon" style="min-width:70px"><option value="PES">$</option><option value="DOL">USD</option></select></td>
+{% if c.condicion == 'RI' %}<td><select name="s-{{ i }}-iva" style="min-width:90px">{% for x in ivas %}<option value="{{ x }}" {{ 'selected' if x == '21' }}>{{ 'Exento' if x == 'exento' else x ~ ' %' }}</option>{% endfor %}</select></td>{% endif %}
+<td><select name="s-{{ i }}-tipo_concepto" style="min-width:120px"><option value="2">Servicios</option><option value="1">Productos</option><option value="3">Prod. y serv.</option></select></td>
+<td><input type="date" name="s-{{ i }}-fecha_serv" value="{{ hoy }}"></td></tr>{% endmacro %}
+<form method="post" id="sueltas"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="suelta">
+<datalist id="clientes-s">{% set vistos = [] %}{% for f in c.fichas if f.estado != 'Baja' %}{% if f.doc_nro not in vistos %}{% set _ = vistos.append(f.doc_nro) %}<option value="{{ f.receptor }}" data-doc="{{ f.doc_nro }}" data-cond="{{ f.cond_iva }}" data-mon="{{ f.moneda }}" data-val="">ficha · {{ f.doc_nro }}</option>{% endif %}{% endfor %}
+{% for x in conocidos if x.doc not in vistos %}<option value="{{ x.receptor }}" data-doc="{{ x.doc }}" data-cond="{{ x.cond_iva }}" data-mon="{{ x.moneda }}" data-val="">{{ x.doc }} · última {{ x.ultima }}</option>{% endfor %}</datalist>
+<div class="planilla-caja"><table class="planilla"><thead><tr><th>Cliente</th><th>CUIT / DNI</th><th>Condición IVA</th><th>Concepto (lo que dice la factura)</th>
+<th>Importe</th><th>Mon.</th>{% if c.condicion == 'RI' %}<th>IVA</th>{% endif %}<th>Tipo</th><th>Fecha del servicio</th></tr></thead>
+<tbody id="filas-s">{% for k in range(3) %}{{ fila_s(k) }}{% endfor %}</tbody></table></div>
+<p style="margin:8px 0"><button type="button" class="gris" id="mas-s">+ agregar fila</button> <button>Armar las facturas para revisar</button>
+<small class="sutil">{% if c.condicion == 'RI' %}En la A el importe es el neto sin IVA; en la B, el precio final. {% endif %}{mes} se reemplaza por el mes de la fecha del servicio.</small></p>
+</form>
+<script>
+(function(){
+  const tb = document.getElementById('filas-s'); const op = {};
+  document.querySelectorAll('#clientes-s option').forEach(o => op[o.value] = o.dataset);
+  function preparar(tr){ tr.querySelector('.s-rec').addEventListener('change', e => { const d = op[e.target.value]; if (!d) return;
+      const doc = tr.querySelector('.s-doc'); if (!doc.value) doc.value = d.doc;
+      tr.querySelector('.s-cond').value = d.cond; tr.querySelector('.s-mon').value = d.mon || 'PES'; }); }
+  tb.querySelectorAll('tr').forEach(preparar);
+  document.getElementById('mas-s').addEventListener('click', () => {
+    const n = tb.querySelectorAll('tr').length, nuevo = tb.lastElementChild.cloneNode(true);
+    nuevo.querySelectorAll('[name]').forEach(x => { x.name = x.name.replace(/^s-\d+-/, 's-' + n + '-');
+      if (x.tagName === 'INPUT' && x.type !== 'date') x.value = ''; });
+    tb.appendChild(nuevo); preparar(nuevo); nuevo.querySelector('.s-rec').focus(); });
+})();
+</script>
 
 <h2>Fichas</h2>
 <p><a href="{{ url_for('facturador_cliente', cuit=c.cuit, sugerir=1) }}#sugeridos">🔎 Sugerir recurrentes desde lo facturado (Mis Comprobantes, últimos 6 meses)</a></p>
@@ -112,22 +131,6 @@ Importar agenda (Excel, hoja «Agenda»): <input type="file" name="archivo" acce
 <td><input name="f-{{ i }}-obs" value="{{ f.obs or '' }}" style="min-width:170px"></td>
 <td>{% if not nueva %}<label title="Dar de baja"><input type="checkbox" name="f-{{ i }}-quitar" value="1"> ✕</label>{% endif %}</td></tr>{% endmacro %}
 
-<style>
-.planilla-caja{overflow-x:auto;border:1px solid #d7dde5;border-radius:10px;background:#fff}
-table.planilla{border-collapse:collapse;font-size:13px;min-width:100%}
-table.planilla th{position:sticky;top:0;background:#eef2f7;color:#334;font-weight:600;text-align:left;padding:6px 6px;
-  border-bottom:1px solid #cfd7e1;white-space:nowrap;font-size:12px}
-table.planilla td{border-bottom:1px solid #edf0f4;border-right:1px solid #f1f3f6;padding:0}
-table.planilla tr:nth-child(even) td{background:#fafbfd}
-table.planilla tr.nueva td{background:#f6fbf6}
-table.planilla input,table.planilla select{border:0;background:transparent;font:inherit;padding:6px 6px;width:100%;
-  box-sizing:border-box;min-width:60px}
-table.planilla input:focus,table.planilla select:focus{outline:2px solid #2563eb;background:#fff}
-table.planilla input.num{text-align:right}
-table.planilla input[type=date]{min-width:128px;max-width:140px}
-table.planilla td.apagada input{color:#bbb;background:#f3f4f6}
-table.planilla tr.cambiada td{background:#fff8e1}
-</style>
 <form method="post" id="planilla"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="planilla">
 <datalist id="conocidos">{% for x in conocidos %}<option value="{{ x.receptor }}" data-doc="{{ x.doc }}" data-cond="{{ x.cond_iva }}" data-mon="{{ x.moneda }}" data-val="{{ '%.2f'|format(x.valor) }}">{{ x.doc }} · última {{ x.ultima }}</option>{% endfor %}</datalist>
 <div class="planilla-caja"><table class="planilla"><thead><tr><th>Tipo</th><th>Receptor</th><th>CUIT / DNI</th><th>Condición IVA</th><th>Actividad</th>

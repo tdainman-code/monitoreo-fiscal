@@ -274,3 +274,24 @@ details.descartar.todo-cliente{margin-top:10px;padding-top:8px;border-top:1px da
 .pill.verde{background:#ecfdf5;color:var(--verde)}
 .chip-ok{background:#e6f4ea;color:#1e7e34;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600}
 .fila-aviso td{background:#fff8e1}
+
+/* 08/12/2026: planillas editables del facturador (fichas, facturas sueltas, lotes) */
+.planilla-caja{overflow-x:auto;border:1px solid #d7dde5;border-radius:10px;background:#fff}
+table.planilla{border-collapse:collapse;font-size:13px;min-width:100%}
+table.planilla th{position:sticky;top:0;background:#eef2f7;color:#334;font-weight:600;text-align:left;padding:6px 6px;
+  border-bottom:1px solid #cfd7e1;white-space:nowrap;font-size:12px}
+table.planilla td{border-bottom:1px solid #edf0f4;border-right:1px solid #f1f3f6;padding:0}
+table.planilla tr:nth-child(even) td{background:#fafbfd}
+table.planilla tr.nueva td{background:#f6fbf6}
+table.planilla input,table.planilla select{border:0;background:transparent;font:inherit;padding:6px 6px;width:100%;
+  box-sizing:border-box;min-width:60px}
+table.planilla input:focus,table.planilla select:focus{outline:2px solid #2563eb;background:#fff}
+table.planilla input.num{text-align:right}
+table.planilla input[type=date]{min-width:128px;max-width:140px}
+table.planilla td.apagada input{color:#bbb;background:#f3f4f6}
+table.planilla tr.cambiada td{background:#fff8e1}
+
+table.planilla td.fija{padding:6px 8px;white-space:nowrap}
+table.planilla tr.emitida td{background:#f0f9f2}
+.resumen-lote{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.resumen-lote .total{background:#1f3a5f;color:#fff;border-radius:8px;padding:8px 14px;font-weight:700}

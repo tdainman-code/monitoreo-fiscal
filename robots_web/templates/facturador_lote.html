@@ -1,23 +1,48 @@
 {% extends "base.html" %}{% block titulo %}Facturas {{ lo.periodo }}{% endblock %}
 {% block cuerpo %}
 <p><a href="{{ url_for('facturador_cliente', cuit=lo.cuit) if lo.tipo != 'monotributistas' else url_for('monotributistas_cliente', cuit=lo.cuit) }}">← {{ lo.razon_social or lo.cuit }}</a></p>
-<h1>{{ 'Factura suelta' if lo.tipo == 'suelta' else 'Facturas ' ~ lo.tipo }} · {{ lo.periodo }}</h1>
-<p>Estado: <b>{{ lo.estado }}</b>{% if lo.confirmado_por %} · confirmó {{ lo.confirmado_por }} ({{ lo.confirmado|fecha }}){% endif %}</p>
+<h1>{{ 'Facturas sueltas' if lo.tipo == 'suelta' else 'Facturas ' ~ lo.tipo }} · {{ lo.periodo }}</h1>
+{% set colores = {'borrador': '#64748b', 'aviso1': '#b45309', 'aviso2': '#b45309', 'emitiendo': '#2563eb', 'emitido': '#15803d', 'con errores': '#b91c1c', 'anulado': '#64748b'} %}
+<p>Estado: <b style="color:#fff;background:{{ colores.get(lo.estado, '#64748b') }};padding:2px 10px;border-radius:99px">{{ lo.estado }}</b>
+{% if lo.confirmado_por %} <span class="sutil">· confirmó {{ lo.confirmado_por }} ({{ lo.confirmado|fecha }})</span>{% endif %}</p>
 {% for a in lo.avisos %}<p class="sutil">Aviso {{ a.n }}: {{ a.fecha.replace('T', ' ') }} a {{ (a.para + a.cc)|join(', ') or '—' }} ({{ a.mail }}). {% if a.n == 1 %}2º aviso{% else %}Se emite solo{% endif %} el {{ a.limite|fecha }}.</p>{% endfor %}
 <form method="post" id="f"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="confirmar">
-<table class="tabla"><tr><th>Emitir</th>{% if lo.tipo == 'monotributistas' %}<th>Emisor</th>{% endif %}<th>Receptor</th><th>Letra</th><th>Detalle</th><th>Fecha sesión</th><th>Importe</th><th>Resultado</th></tr>
-{% for i in lo['items'] %}{% set r = i.resultado or {} %}<tr>
-<td>{% if r.ok %}✔{% else %}<input type="checkbox" name="incluir_{{ i.id }}" value="1" {{ 'checked' if i.incluir }}>{% endif %}</td>
-{% if lo.tipo == 'monotributistas' %}<td>{{ i.monotributista }}</td>{% endif %}
-<td>{{ i.receptor }}<br><small class="sutil">{{ i.doc_nro or 'sin documento' }} · {{ i.cond_iva }}</small></td><td>{{ i.letra }}</td>
-<td><small>{{ i.desc }}</small>{% if i.motivo %}<br><small style="color:#b00">{{ i.motivo }}</small>{% endif %}</td>
-<td>{% if r.ok %}{{ i.fecha_serv|fecha }}{% else %}<input type="date" name="fecha_{{ i.id }}" value="{{ i.fecha_serv }}">{% endif %}</td>
-<td>{{ 'USD' if i.moneda == 'DOL' else '$' }} {% if r.ok %}{{ i.importe }}{% else %}<input name="importe_{{ i.id }}" value="{{ i.importe }}" size="9">{% endif %}</td>
-<td>{% if r.ok %}{{ r.numero }}<br><small>CAE {{ r.cae }}</small><br><a href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">🧾 ver / imprimir factura</a>
-{% elif r.error %}<small style="color:#b00">{{ r.error }}</small>{% else %}<a href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank"><small>vista previa</small></a>{% endif %}</td></tr>{% endfor %}</table>
-<p>Total marcado: {% for m, v in tot.items() %}{{ 'USD' if m == 'DOL' else '$' }} {{ v|pesos if m != 'DOL' else v }} {% endfor %}</p>
-{% if lo.estado not in ('anulado',) %}
+<div class="planilla-caja"><table class="planilla"><thead><tr><th style="width:56px">Emitir</th>{% if lo.tipo == 'monotributistas' %}<th>Emisor</th>{% endif %}
+<th>Receptor</th><th>Letra</th><th>Detalle</th><th>Fecha del servicio</th><th>Importe</th><th>Factura</th></tr></thead><tbody>
+{% for i in lo['items'] %}{% set r = i.resultado or {} %}<tr class="{{ 'emitida' if r.ok }}">
+<td class="fija" style="text-align:center">{% if r.ok %}✔{% else %}<input type="checkbox" class="incluir" name="incluir_{{ i.id }}" value="1" {{ 'checked' if i.incluir }} style="width:auto;min-width:0">{% endif %}</td>
+{% if lo.tipo == 'monotributistas' %}<td class="fija">{{ i.monotributista }}</td>{% endif %}
+<td class="fija"><b>{{ i.receptor }}</b><br><small class="sutil">{{ i.doc_nro or 'sin documento' }} · {{ i.cond_iva }}</small></td>
+<td class="fija" style="text-align:center"><b>{{ i.letra }}</b></td>
+<td class="fija" style="white-space:normal;min-width:240px"><small>{{ i.desc }}</small>{% if i.motivo %}<br><small style="color:#b45309">{{ i.motivo }}</small>{% endif %}</td>
+<td>{% if r.ok %}<span class="fija" style="display:block">{{ i.fecha_serv|fecha }}</span>{% else %}<input type="date" name="fecha_{{ i.id }}" value="{{ i.fecha_serv }}">{% endif %}</td>
+<td>{% if r.ok %}<span class="fija" style="display:block;text-align:right">{{ 'USD' if i.moneda == 'DOL' else '$' }} {{ '{:,.2f}'.format(i.importe).replace(',', 'X').replace('.', ',').replace('X', '.') }}</span>
+{% else %}<input name="importe_{{ i.id }}" class="num importe" data-mon="{{ i.moneda }}" value="{{ '{:,.2f}'.format(i.importe).replace(',', 'X').replace('.', ',').replace('X', '.') }}" style="min-width:120px">{% endif %}</td>
+<td class="fija">{% if r.ok %}<b>{{ r.numero }}</b><br><small class="sutil">CAE {{ r.cae }}</small><br><a href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">🧾 ver / imprimir</a>
+{% elif r.error %}<small style="color:#b91c1c;white-space:normal">{{ r.error }}</small>{% else %}<a href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">👁 vista previa</a>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="resumen-lote"><span class="total" id="total">Total marcado: {% for m, v in tot.items() %}{{ 'USD ' ~ v if m == 'DOL' else v|pesos }} {% endfor %}</span>
+{% if lo.estado not in ('anulado',) and lo['items']|selectattr('resultado', 'none')|list %}
 <button onclick="return confirm('¿Emitir las facturas marcadas por {{ lo.razon_social or lo.cuit }}{% if lo.tipo != 'monotributistas' %} (CUIT {{ lo.cuit }}){% endif %}? Se piden los CAE a ARCA y no se pueden borrar: para corregir hay que hacer nota de crédito.')">Confirmar y emitir</button>{% endif %}
+<small class="sutil">Destildá las que no van; podés cambiar la fecha o el importe antes de confirmar. En la A el importe es el neto sin IVA; en la B, el precio final.</small></div>
 </form>
 {% if lo.estado not in ('anulado', 'emitido', 'emitiendo') %}<form method="post" style="margin-top:8px" onsubmit="return confirm('¿Anular este lote sin emitir nada?')"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="anular"><button class="gris">Anular el lote</button></form>{% endif %}
+<script>
+(function(){
+  const num = t => parseFloat(String(t || '').replace(/\./g, '').replace(',', '.')) || 0;
+  const fmt = v => v.toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  function recalcular(){
+    const tot = {};
+    document.querySelectorAll('#f tbody tr').forEach(tr => {
+      const ch = tr.querySelector('.incluir'), imp = tr.querySelector('.importe');
+      if (ch && ch.checked && imp) tot[imp.dataset.mon] = (tot[imp.dataset.mon] || 0) + num(imp.value);
+    });
+    const partes = Object.entries(tot).map(([m, v]) => (m === 'DOL' ? 'USD ' : '$ ') + fmt(v));
+    document.getElementById('total').textContent = 'Total marcado: ' + (partes.join(' + ') || '$ 0,00');
+  }
+  document.querySelectorAll('#f .incluir, #f .importe').forEach(x => x.addEventListener('input', recalcular));
+  document.querySelectorAll('#f .incluir').forEach(x => x.addEventListener('change', recalcular));
+  if (document.querySelector('#f .importe')) recalcular();
+})();
+</script>
 {% endblock %}
