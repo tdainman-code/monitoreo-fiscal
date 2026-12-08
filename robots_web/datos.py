@@ -939,7 +939,7 @@ def ficha(cuit: str) -> dict:
                          + (f" · {len(_sal)} dejaron de figurar ({sum(1 for x in _sal if x['rectificado'])} rectificados)" if _sal
                             else " · nunca tuvo observados desde " + _fecha_txt(s["apoc_salieron"]["desde"]) if obs and not n_obs and s["apoc_salieron"]["desde"] else ""),
                   "color": color(False, bool(n_obs), hay=True) if obs else "gris",
-                  "sub2": resumen_riesgo_apoc((obs or {}).get("comprobantes") or [])})
+                  "sub2": resumen_riesgo_apoc((obs or {}).get("comprobantes") or []) + _linea_base_apoc(cuit)})
     from . import analisis
     iva = analisis.iva_mensual(cuit)
     s["iva"], s["proyeccion"] = iva, analisis.proyectar_iva(iva)
@@ -1085,6 +1085,34 @@ def items_alerta(f: dict, tipo: str) -> list[tuple]:
             for d in lista]
 
 
+def apoc_12_meses(cuit: str, hoy: date | None = None) -> dict:
+    """Gaby 08/12/2026 ("como con Hernán, Portal IVA contra APOC, y que avise como una invitación a ajustar antes de que
+    aparezca una fiscalización"): compras de los últimos 12 meses del Libro IVA a proveedores de la base APOC de ARCA
+    (la baja el robot una vez por semana) + observados de Nuestra Parte computados (riesgo ALTO del cruce)."""
+    hoy = hoy or date.today()
+    base = _leer(os.path.join(DATOS, "apoc", "apoc.json")) or {}
+    desde = f"{hoy.year - 1}-{hoy.month:02d}"
+    filas = []
+    if base:
+        for r in sorted(glob.glob(os.path.join(DATOS, cuit, "libro_iva", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json"))):
+            per = os.path.basename(r)[:7]
+            if per < desde:
+                continue
+            for c in (_leer(r) or {}).get("comprobantes_compras") or []:
+                b = base.get(str(c.get("cuit") or "").zfill(11))
+                if not b:
+                    continue
+                m = re.search(r"(\d{2})/(\d{2})/(\d{4})", str(c.get("fecha") or ""))
+                f = f"{m[3]}-{m[2]}-{m[1]}" if m else str(c.get("fecha") or "")[:10] or f"{per}-01"
+                filas.append({"periodo": per, "proveedor": c.get("nombre", ""), "cuit": c.get("cuit"), "iva": float(c.get("iva") or 0),
+                              "alto": not b.get("desde") or f >= b["desde"]})
+    obs = [o for o in ((_leer(os.path.join(DATOS, cuit, "conciliacion", "observados_cruce.json")) or {}).get("filas") or [])
+           if str(o.get("Riesgo", "")).upper().startswith("ALTO")]
+    alto = [x for x in filas if x["alto"]]
+    return {"base": bool(base), "compras": filas, "alto": alto, "iva_alto": round(sum(x["iva"] for x in alto), 2),
+            "observados_alto": obs}
+
+
 def alertas_del_dia(solo: set | None = None) -> list[dict]:
     """Lo urgente (ALTA) de todos los clientes, para la pantalla 'Alertas del día'."""
     out = []
@@ -1096,6 +1124,21 @@ def alertas_del_dia(solo: set | None = None) -> list[dict]:
         if f.get("ratio") and f["ratio"]["nivel"] == "Crítico" and f["ratio"]["meses"] >= 6:
             al.append({"prioridad": "ALTA", "tipo": "Relación débito/crédito crítica",
                        "texto": f"D/C {f['ratio']['ratio']:.2f} en {f['ratio']['meses']} meses (menos de 0,8)".replace(".", ",", 1)})
+        try:                                           # 08/12/2026: APOC de los últimos 12 meses (invitación a ajustar)
+            ap = apoc_12_meses(c["cuit"])
+            if ap["alto"] or ap["observados_alto"]:
+                partes = []
+                if ap["alto"]:
+                    provs = sorted({x["proveedor"] or x["cuit"] for x in ap["alto"]})
+                    iva = f"{ap['iva_alto']:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+                    partes.append(f"{len(ap['alto'])} compra(s) computada(s) a proveedores de la base APOC "
+                                  f"({', '.join(provs[:3])}{'…' if len(provs) > 3 else ''}), IVA $ {iva}")
+                if ap["observados_alto"]:
+                    partes.append(f"{len(ap['observados_alto'])} comprobante(s) observado(s) por ARCA computado(s)")
+                al.append({"prioridad": "ALTA", "tipo": "APOC: crédito fiscal a rectificar",
+                           "texto": "; ".join(partes) + " — conviene rectificar antes de que llegue una fiscalización"})
+        except Exception:
+            pass
         al = [{**a, "tipo": a.get("tipo") or a.get("Tipo de alerta", ""), "texto": a.get("texto") or a.get("Acción", "")}
               for a in al]
         for a in al:                                   # 20/11/2026: qué períodos forman la alerta (descartes por período)
@@ -1629,7 +1672,19 @@ def causa_falla(f: dict) -> str:
     return re.sub(r"\s+", " ", t).strip()[:160]
 
 
-def resumen_riesgo_apoc(comps: list[dict]) -> str:
+def _linea_base_apoc(cuit: str) -> list[str]:
+    try:
+        ap = apoc_12_meses(cuit)
+    except Exception:
+        return []
+    if not ap["base"] or not ap["compras"]:
+        return []
+    t = f"{ap['iva_alto']:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return [f"Base APOC (12 meses): {len(ap['compras'])} compra(s) a proveedores APOC, {len(ap['alto'])} posterior(es) a su "
+            f"inclusión · crédito fiscal $ {t}"]
+
+
+def resumen_riesgo_apoc(comps: list[dict]) -> list[str]:
     """Gaby 08/12/2026: en el cuadro de Compras y APOC, en letra chica: alto / medio / bajo, con el motivo y el crédito
     fiscal (el declarado en el Libro IVA; si no se computó, el que informa ARCA o Mis Comprobantes)."""
     niveles = {"Alto": [], "Medio": [], "Bajo": []}

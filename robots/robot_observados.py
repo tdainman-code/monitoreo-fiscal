@@ -408,6 +408,11 @@ def elegir_representado(page, cuit: str, espera_s: int = 40) -> None:
 
 def paso(cuit: str, estado: dict):
     def fn(ctx, portal):
+        try:                    # 08/12/2026: base APOC de ARCA al día (una vez por semana) para el cruce de 12 meses
+            from .cruce_apoc import asegurar_base
+            asegurar_base()
+        except Exception:
+            pass
         try:
             page = arca.abrir_servicio(ctx, portal, "nuestra_parte")
         except arca.RequiereIntervencion:
