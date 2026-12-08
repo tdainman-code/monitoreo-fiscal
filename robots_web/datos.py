@@ -847,7 +847,12 @@ def ficha(cuit: str) -> dict:
         for o in obs.get("comprobantes") or []:
             f = idx.get((str(o.get("cuit")), int(o.get("punto_venta") or 0), int(o.get("numero") or 0)))
             if f:
-                o.update(en_libro=f.get("En Libro IVA"), riesgo=f.get("Riesgo"), historia=f.get("Historia en las DDJJ"))
+                o.update(en_libro=f.get("En Libro IVA"), riesgo=f.get("Riesgo"), historia=f.get("Historia en las DDJJ"),
+                         cf=f.get("Crédito fiscal"), cf_fuente=f.get("Fuente del crédito") or "")
+                if not o.get("iva") and f.get("IVA"):           # 08/12/2026: la grilla de ARCA puede no traer importes
+                    o["iva"] = abs(float(f["IVA"]))
+                if not o.get("total") and f.get("Total"):
+                    o["total"] = abs(float(f["Total"]))
     s.update(notificaciones=notif, arba_dfe=arba, organismos=organismos, cm=cm, observados=obs, categoria=cat, meses_liva=meses_liva,
              proximos=sorted(proximos, key=lambda x: x["fecha"]), informes_lista=inf)
 
@@ -921,7 +926,8 @@ def ficha(cuit: str) -> dict:
                   "sub": ("comprobantes observados por ARCA" if obs else "conciliación con el Libro IVA")
                          + (f" · {len(_sal)} dejaron de figurar ({sum(1 for x in _sal if x['rectificado'])} rectificados)" if _sal
                             else " · nunca tuvo observados desde " + _fecha_txt(s["apoc_salieron"]["desde"]) if obs and not n_obs and s["apoc_salieron"]["desde"] else ""),
-                  "color": color(False, bool(n_obs), hay=True) if obs else "gris"})
+                  "color": color(False, bool(n_obs), hay=True) if obs else "gris",
+                  "sub2": resumen_riesgo_apoc((obs or {}).get("comprobantes") or [])})
     from . import analisis
     iva = analisis.iva_mensual(cuit)
     s["iva"], s["proyeccion"] = iva, analisis.proyectar_iva(iva)
@@ -1600,6 +1606,32 @@ def causa_falla(f: dict) -> str:
     t = re.sub(r"(?<![\w])\d{3,}(?![\w])", "N", t)
     t = re.sub(r"https?://\S+", "[dirección]", t)
     return re.sub(r"\s+", " ", t).strip()[:160]
+
+
+def resumen_riesgo_apoc(comps: list[dict]) -> str:
+    """Gaby 08/12/2026: en el cuadro de Compras y APOC, en letra chica: alto / medio / bajo, con el motivo y el crédito
+    fiscal (el declarado en el Libro IVA; si no se computó, el que informa ARCA o Mis Comprobantes)."""
+    niveles = {"Alto": [], "Medio": [], "Bajo": []}
+    for o in comps:
+        r = str(o.get("riesgo") or "")
+        if not r:
+            continue
+        n = "Alto" if r.upper().startswith("ALTO") else "Medio" if r.startswith("Revisar") else "Bajo"
+        niveles[n].append(o)
+    out = []
+    for n, lista in niveles.items():
+        if not lista:
+            continue
+        motivos = []
+        for o in lista:
+            m = re.sub(r"^(ALTO|Bajo|Neutro)\s*[:(]?\s*", "", str(o["riesgo"]), flags=re.I).rstrip(")").strip()
+            m = m or str(o["riesgo"])
+            if m not in motivos:
+                motivos.append(m)
+        cf = sum(float(o.get("cf") if o.get("cf") is not None else (o.get("iva") or 0)) for o in lista)
+        cf_txt = f"{abs(cf):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        out.append(f"{n}: {len(lista)} · {'; '.join(motivos)} · crédito fiscal $ {cf_txt}")
+    return out
 
 
 def causas_fallas(fallas: list[dict]) -> list[dict]:
