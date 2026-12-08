@@ -51,3 +51,13 @@ Relevado con Gaby el 08/12/2026 (capturas, producción). Datos de ejemplo genér
 - Confirmación "¿Ha ingresado los datos correctamente?" → **Si**.
 - "Punto de venta / emisión dado de alta satisfactoriamente" → Imprimir Constancia / **Aceptar**. El número es el
   del campo Número del diálogo.
+
+## Después de CONFIRMAR la relación (Gaby, 08/12/2026, su propio CUIT)
+
+- Antes de confirmar, en «Incorporar nueva Relación» la fila **Representante** viene con la persona (ej. "MANCOVSKY GABRIEL
+  ERNESTO [Clave Fiscal Nivel 3]"): hay que tocar BUSCAR de esa fila y elegir el **certificado** (alias, ej. "Gabriel
+  Mancovsky Facturacion web service"). Servicio: "Facturación Electrónica (Nivel de seguridad mínimo requerido 3)".
+- Al CONFIRMAR, ARCA va a `ClaveFiscal/AdminRel/goMain.aspx?destination=main.aspx&tipoOperacion=E&relation=...` y
+  muestra solo texto: «Si la página no redirecciona automáticamente…», «Haga click **aquí** para Imprimir el formulario
+  correspondiente a su operación» y «Haga click **aquí** para volver a la página principal». Esa pantalla = terminado
+  (el robot la toma como éxito, puede guardar el formulario y vuelve con el segundo «aquí»).
