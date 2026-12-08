@@ -158,9 +158,15 @@ def _formulario(page, cuit: str, impuesto: str, desde: date, hasta: date) -> Non
     # 30/11/2026 (Vieceli German): entrando con la clave propia del cliente (sin representados) ARCA puede mostrar el
     # CUIT con guiones en la lista, o directamente fijo (texto o campo de solo lectura) y no en una lista. La relación
     # con Mis Retenciones ya existía: no es falta de delegación.
-    n_sel = page.evaluate("""(c) => { const sl = [...document.querySelectorAll('select')];
+    js_sel = """(c) => { const sl = [...document.querySelectorAll('select')];
         const i = sl.findIndex(x => [...x.options].some(o => (o.value + ' ' + o.text).replace(/\\D/g, '').includes(c)));
-        if (i < 0) return -1; sl[i].setAttribute('data-robot-cuit', '1'); return i; }""", cuit)
+        if (i < 0) return -1; sl[i].setAttribute('data-robot-cuit', '1'); return i; }"""
+    n_sel = -1
+    for _ in range(6):                  # 08/12/2026: la lista de CUIT puede cargarse después (se espera hasta 12 s)
+        n_sel = page.evaluate(js_sel, cuit)
+        if n_sel >= 0:
+            break
+        page.wait_for_timeout(2000)
     if n_sel >= 0:
         s = page.locator("select[data-robot-cuit='1']").first
         actual = s.evaluate("x => (x.options[x.selectedIndex] || {}).text || ''")
@@ -186,7 +192,19 @@ def _formulario(page, cuit: str, impuesto: str, desde: date, hasta: date) -> Non
                 break
             page.wait_for_timeout(2000)
         if not fijo:
-            raise arca.SinRepresentado(f"Mis Retenciones: {arca.cuit_fmt(cuit)} no figura en 'CUIT del retenido'")
+            # 08/12/2026 (Gaby: "entré con su CUIT y su clave y el servicio ya existe"): el error dice con qué usuario
+            # entró el robot y qué CUIT ofrece la lista, para saber si falta delegar o si es otra cosa
+            try:
+                ofrece = page.evaluate("""() => [...document.querySelectorAll('select option')].map(o => (o.value + ' ' + o.text)
+                    .replace(/\\D/g, '')).filter(x => x.length >= 11).map(x => x.slice(0, 11))""")
+            except Exception:
+                ofrece = []
+            ofrece = sorted(set(ofrece))[:6]
+            usu = USUARIO.get("cuit") or ""
+            raise arca.SinRepresentado(
+                f"Mis Retenciones: {arca.cuit_fmt(cuit)} no figura en 'CUIT del retenido'"
+                + (f" (el robot entró con el usuario {arca.cuit_fmt(usu)})" if usu else "")
+                + (f"; la lista ofrece: {', '.join(arca.cuit_fmt(x) for x in ofrece)}" if ofrece else "; la lista vino vacía"))
     # impuesto: código en la caja chica (como un usuario: escribir y salir del campo) y el selector
     sel_imp = page.locator("select").filter(has=page.locator("option", has_text=re.compile(rf"^\s*{impuesto}\s*-")))
     if not sel_imp.count():
@@ -443,7 +461,11 @@ def paso(cuit: str, estado: dict, meses: int | None = None):
     return fn
 
 
+USUARIO: dict = {}
+
+
 def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, **_):
+    USUARIO["cuit"] = re.sub(r"\D", "", str(usuario or ""))
     estado: dict = {}
     arca.ejecutar(usuario, clave, [("mis_retenciones", paso(cuit, estado))], os.path.join(DATOS, cuit, "capturas"), visible)
     return {"cuit": cuit, "mis_retenciones": estado.get("resultado"),
