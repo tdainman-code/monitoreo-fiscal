@@ -2491,6 +2491,19 @@ def no_corresponde_varios():
     return redirect(url_for("robots") + "#corregir")
 
 
+@app.route("/robots/cruce-apoc.xlsx")
+@requiere_login
+def excel_cruce_apoc():
+    """Excel general del cruce APOC de 5 años (lo arma el robot en cada tanda nocturna). Solo administradores."""
+    if not _ve_todos():
+        abort(403)
+    ruta = os.path.join(datos.PUBLICO, "cruce_apoc", "cruce_apoc_5_anios.xlsx")
+    if not os.path.exists(ruta):
+        abort(404)
+    usuarios.registrar(session["usuario"], "bajó el cruce APOC de 5 años", "", _ip())
+    return send_file(ruta, as_attachment=True, download_name=f"cruce_apoc_5_anios_{datetime.now():%Y-%m-%d}.xlsx")
+
+
 @app.route("/robots/en-curso.json")
 @requiere_login
 def robots_en_curso_json():
@@ -2554,6 +2567,7 @@ def robots():
                            estado=[x for x in pedidos.estado() if ok_(x)], nombres=pedidos.ROBOTS,
                            en_curso=_en_curso_visible(), fallas=fallas, causas=datos.causas_fallas(fallas),
                            robot_de_parte=pedidos.ROBOT_DE_PARTE, ve_todos=_ve_todos(), pausados=pedidos.pausados(),
+                           cruce_apoc=datos._leer(os.path.join(datos.PUBLICO, "cruce_apoc", "estado.json")),
                            sin_jur=len({f["cuit"] for f in fallas if f["grupo"] == "sin_clave"
                                         and not str((usuarios.datos_cliente(f["cuit"]) or {}).get("jurisdicciones_iibb") or "").strip()}),
                            programadas=datos.corridas_programadas() if session.get("rol") == "admin" else None)

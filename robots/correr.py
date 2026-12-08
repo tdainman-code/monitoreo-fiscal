@@ -45,6 +45,8 @@ ROBOTS = {"mis_comprobantes": robot_mis_comprobantes, "situacion_fiscal": robot_
           "mis_retenciones": robot_mis_retenciones, "arba_retenciones": robot_arba_retenciones,
           "sistema_registral": robot_sistema_registral, "padron_cm": robot_padron_cm, "pyme_iva": robot_pyme_iva, "planes_todos": robot_planes_todos,
           "cruce_historico": robot_todo, "iva_ddjj": robot_iva_ddjj}
+from . import cruce_apoc  # noqa: E402  (08/12/2026: cruce APOC de 5 años, tandas nocturnas)
+ROBOTS["cruce_apoc"] = cruce_apoc
 
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
@@ -549,6 +551,8 @@ def main(argv=None):
                                     "de arrancar; p. ej. 06:00 para no meterse en el día aunque la corrida haya esperado)")
     ap.add_argument("--historico-pendientes", action="store_true",
                     help="cruce_historico: solo los clientes que todavía no tienen el cruce inicial de 5 años (tandas nocturnas)")
+    ap.add_argument("--apoc-pendientes", action="store_true",
+                    help="cruce_apoc: solo los responsables inscriptos que todavía no tienen el cruce APOC de 5 años")
     ap.add_argument("--urgentes-primero", action="store_true",
                     help="primero los que tenían deuda vencida o DDJJ sin presentar, después los de datos más viejos")
     ap.add_argument("--grupos", type=int, default=5, help="en cuántos días se reparten los clientes (5 = lunes a viernes)")
@@ -583,6 +587,9 @@ def main(argv=None):
     if a.todos and a.historico_pendientes:
         cuits = historico_pendientes(cuits)
         print(f"Cruce histórico de percepciones (5 años): {len(cuits)} cliente(s) pendiente(s)")
+    if a.todos and a.robot == "cruce_apoc":
+        cuits = cruce_apoc.pendientes(cuits)
+        print(f"Cruce APOC de 5 años: {len(cuits)} responsable(s) inscripto(s) pendiente(s)")
     if a.todos and a.robot == "iva_ddjj":
         # Gaby 02/12/2026: leer ya las DDJJ de IVA que faltan para la Proyección de IVA del mes anterior
         cuits = robot_iva_ddjj.pendientes(cuits)
@@ -770,7 +777,7 @@ def _recorrer(a, cuits, partes, inicio, seguidos):
             print(f"TIEMPO CUMPLIDO ({a.horas} h): quedan {len(pend)} clientes pendientes por tiempo: {' '.join(pend)}")
             registrar({"robot": a.robot, "modo": a.modo, "estado": "Pendientes por tiempo", "cuits": pend})
             break
-        if a.robot == "cruce_historico" and _programada_por_empezar():
+        if a.robot in ("cruce_historico", "cruce_apoc") and _programada_por_empezar():
             print("Hay una corrida programada por empezar: el cruce histórico le deja el lugar (sigue otra noche)")
             break
         print(f"[{i}/{len(cuits)}] {cuit} ... ", end="", flush=True)

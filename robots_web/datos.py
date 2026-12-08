@@ -1188,6 +1188,8 @@ def _clientes_hechos_desde(inicio: str, robot: str) -> int:
 def tipo_corrida(d: dict) -> str:
     if d.get("robot") == "cruce_historico":
         return "historico"
+    if d.get("robot") == "cruce_apoc":
+        return "apoc"
     if d.get("solo_fallidos"):
         return "repechaje"
     if d.get("fin_de_semana") or d.get("modo") == "completo":
@@ -1201,6 +1203,9 @@ PROGRAMADAS = [
      "dias": (0, 1, 2, 3, 4), "hora": 20},
     {"tipo": "historico", "nombre": "Cruce histórico de percepciones (5 años, de a tandas)",
      "cuando": "después de la diaria si sobra noche (hasta 5:30) y sábado 21:00 a 5:00", "dias": (5,), "hora": 21},
+    {"tipo": "apoc", "nombre": "Cruce APOC de 5 años (responsables inscriptos, de a tandas, una vez)",
+     "cuando": "después de la diaria (hasta 6:00) y sábado 21:00 a 1:00; Excel general en Robots",
+     "dias": (5,), "hora": 21},
     {"tipo": "completa", "nombre": "Corrida completa de fin de semana", "cuando": "sábado y domingo 6:00 (cada cliente tiene su día)",
      "dias": (5, 6), "hora": 6},
     {"tipo": "repechaje", "nombre": "Repechaje (los que dieron error en la semana)", "cuando": "domingo 20:00, hasta las 5:00",
