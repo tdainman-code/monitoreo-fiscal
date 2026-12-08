@@ -7,27 +7,30 @@
 {% if lo.confirmado_por %} <span class="sutil">· confirmó {{ lo.confirmado_por }} ({{ lo.confirmado|fecha }})</span>{% endif %}</p>
 {% for a in lo.avisos %}<p class="sutil">Aviso {{ a.n }}: {{ a.fecha.replace('T', ' ') }} a {{ (a.para + a.cc)|join(', ') or '—' }} ({{ a.mail }}). {% if a.n == 1 %}2º aviso{% else %}Se emite solo{% endif %} el {{ a.limite|fecha }}.</p>{% endfor %}
 <form method="post" id="f"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="confirmar">
-<div class="planilla-caja"><table class="planilla"><thead><tr><th style="width:56px">Emitir</th>{% if lo.tipo == 'monotributistas' %}<th>Emisor</th>{% endif %}
-<th>Receptor</th><th>Letra</th><th>Detalle</th><th>{{ 'Fecha de la sesión' if lo.tipo == 'semanal' else 'Período facturado (desde – hasta)' }}</th><th>Importe</th><th>Condición de venta</th><th>Factura</th></tr></thead><tbody>
-{% for i in lo['items'] %}{% set r = i.resultado or {} %}<tr class="{{ 'emitida' if r.ok }}">
+<div class="planilla-caja"><table class="planilla lote"><thead><tr><th style="width:44px">Emitir</th>{% if lo.tipo == 'monotributistas' %}<th>Emisor</th>{% endif %}
+<th>Receptor</th><th>Factura</th><th>Detalle y período facturado</th><th style="text-align:right">Importe</th><th>Condición de venta</th></tr></thead><tbody>
+{% for i in lo['items'] %}{% set r = i.resultado or {} %}{% set hasta = i.serv_hasta or lo.serv_hasta or i.fecha_serv %}
+{% set cv = i.cond_venta or cv_defecto.get(i.emisor or lo.cuit) or ['Efectivo'] %}<tr class="{{ 'emitida' if r.ok }}">
 <td class="fija" style="text-align:center">{% if r.ok %}✔{% else %}<input type="checkbox" class="incluir" name="incluir_{{ i.id }}" value="1" {{ 'checked' if i.incluir }} style="width:auto;min-width:0">{% endif %}</td>
 {% if lo.tipo == 'monotributistas' %}<td class="fija">{{ i.monotributista }}</td>{% endif %}
-<td class="fija"><b>{{ i.receptor }}</b><br><small class="sutil">{{ i.doc_nro or 'sin documento' }} · {{ i.cond_iva }}</small></td>
-<td class="fija" style="text-align:center"><b>{{ i.letra }}</b></td>
-<td class="fija" style="white-space:normal;min-width:240px"><small>{{ i.desc }}</small>{% if i.motivo %}<br><small style="color:#b45309">{{ i.motivo }}</small>{% endif %}</td>
-<td>{% set hasta = i.serv_hasta or lo.serv_hasta or i.fecha_serv %}{% if r.ok %}<span class="fija" style="display:block">{{ i.fecha_serv|fecha }}{% if lo.tipo != 'semanal' and hasta != i.fecha_serv %} – {{ hasta|fecha }}{% endif %}</span>
-{% else %}<div style="display:flex"><input type="date" name="fecha_{{ i.id }}" value="{{ i.fecha_serv }}">{% if lo.tipo != 'semanal' %}<input type="date" name="hasta_{{ i.id }}" value="{{ hasta }}">{% endif %}</div>{% endif %}</td>
-<td>{% if r.ok %}<span class="fija" style="display:block;text-align:right">{{ 'USD' if i.moneda == 'DOL' else '$' }} {{ '{:,.2f}'.format(i.importe).replace(',', 'X').replace('.', ',').replace('X', '.') }}</span>
-{% else %}<input name="importe_{{ i.id }}" class="num importe" data-mon="{{ i.moneda }}" value="{{ '{:,.2f}'.format(i.importe).replace(',', 'X').replace('.', ',').replace('X', '.') }}" style="min-width:120px">{% endif %}</td>
-{% set cv = i.cond_venta or cv_defecto.get(i.emisor or lo.cuit) or ['Efectivo'] %}
-<td class="fija">{% if r.ok %}<small>{{ cv|join(', ') }}</small>{% else %}<input type="hidden" name="cv_enviada_{{ i.id }}" value="1">
-<details class="cv"><summary>{{ cv|join(', ') }}</summary><div class="cv-op">{% for x in cond_venta %}<label><input type="checkbox" name="cv_{{ i.id }}" value="{{ x }}" {{ 'checked' if x in cv }}> {{ x }}</label>{% endfor %}</div></details>{% endif %}</td>
-<td class="fija">{% if r.ok %}<b>{{ r.numero }}</b><br><small class="sutil">CAE {{ r.cae }}</small><br><a href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">🧾 ver / imprimir</a>
-<div style="margin-top:4px;display:flex;gap:6px"><a class="btn-env wa" href="{{ url_for('facturador_enviar', lid=lo.id, iid=i.id, medio='whatsapp') }}" target="_blank">📱 WhatsApp</a>
+<td class="fija" style="white-space:normal;min-width:170px"><b>{{ i.receptor }}</b><br><small class="sutil">{{ i.doc_nro or 'sin documento' }} · {{ i.cond_iva }}</small></td>
+<td class="fija" style="min-width:190px">{% if r.ok %}<b>{{ r.numero }}</b><br><small class="sutil">CAE {{ r.cae }}</small>
+<div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap"><a class="btn-env vr" href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">🧾 Ver</a>
+<a class="btn-env wa" href="{{ url_for('facturador_enviar', lid=lo.id, iid=i.id, medio='whatsapp') }}" target="_blank">📱 WhatsApp</a>
 <a class="btn-env ml" href="{{ url_for('facturador_enviar', lid=lo.id, iid=i.id) }}">✉️ Mail</a></div>
-{% elif r.error %}<small style="color:#b91c1c;white-space:normal">{{ r.error }}</small>{% else %}<a href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">👁 vista previa</a>{% endif %}</td></tr>{% endfor %}
+{% elif r.error %}<b>{{ i.letra }}</b> · <small style="color:#b91c1c;white-space:normal">{{ r.error }}</small>
+{% else %}<b>Factura {{ i.letra }}</b><br><a href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">👁 vista previa</a>{% endif %}</td>
+<td class="fija" style="white-space:normal;min-width:200px">{{ i.desc }}{% if i.motivo %}<br><small style="color:#b45309">{{ i.motivo }}</small>{% endif %}
+<div style="margin-top:3px">{% if r.ok %}<small class="sutil">{{ i.fecha_serv|fecha }}{% if lo.tipo != 'semanal' and hasta != i.fecha_serv %} – {{ hasta|fecha }}{% endif %}</small>
+{% else %}<div style="display:flex;gap:4px"><input type="date" name="fecha_{{ i.id }}" value="{{ i.fecha_serv }}" style="border:1px solid #e2e8f0;border-radius:6px">{% if lo.tipo != 'semanal' %}<input type="date" name="hasta_{{ i.id }}" value="{{ hasta }}" style="border:1px solid #e2e8f0;border-radius:6px">{% endif %}</div>{% endif %}</div></td>
+<td class="fija" style="text-align:right">{% if r.ok %}{{ 'USD' if i.moneda == 'DOL' else '$' }}&nbsp;{{ '{:,.2f}'.format(i.importe).replace(',', 'X').replace('.', ',').replace('X', '.') }}
+{% else %}<input name="importe_{{ i.id }}" class="num importe" data-mon="{{ i.moneda }}" value="{{ '{:,.2f}'.format(i.importe).replace(',', 'X').replace('.', ',').replace('X', '.') }}" style="min-width:110px;border:1px solid #e2e8f0;border-radius:6px">{% endif %}
+<br><small class="sutil">{{ 'neto' if i.letra == 'A' else 'final' }}</small></td>
+<td class="fija" style="white-space:normal;max-width:190px">{% if r.ok %}<small>{{ cv|join(', ') }}</small>{% else %}<input type="hidden" name="cv_enviada_{{ i.id }}" value="1">
+<details class="cv"><summary>{{ cv|join(', ') }}</summary><div class="cv-op">{% for x in cond_venta %}<label><input type="checkbox" name="cv_{{ i.id }}" value="{{ x }}" {{ 'checked' if x in cv }}> {{ x }}</label>{% endfor %}</div></details>{% endif %}</td>
+</tr>{% endfor %}
 </tbody></table></div>
-<div class="resumen-lote"><span class="total" id="total">Total marcado: {% for m, v in tot.items() %}{{ 'USD ' ~ v if m == 'DOL' else v|pesos }} {% endfor %}</span>
+<div class="resumen-lote"><span class="total" id="total">{{ 'Total emitido' if lo.estado == 'emitido' else 'Total marcado' }}: {% for m, v in tot.items() %}{{ 'USD ' ~ v if m == 'DOL' else v|pesos }} {% endfor %}</span>
 {% if lo.estado not in ('anulado',) and lo['items']|selectattr('resultado', 'none')|list %}
 <button onclick="return confirm('¿Emitir las facturas marcadas por {{ lo.razon_social or lo.cuit }}{% if lo.tipo != 'monotributistas' %} (CUIT {{ lo.cuit }}){% endif %}? Se piden los CAE a ARCA y no se pueden borrar: para corregir hay que hacer nota de crédito.')">Confirmar y emitir</button>{% endif %}
 <small class="sutil">Destildá las que no van; podés cambiar la fecha o el importe antes de confirmar. En la A el importe es el neto sin IVA; en la B, el precio final.</small></div>
@@ -35,7 +38,8 @@
 {% if lo.estado not in ('anulado', 'emitido', 'emitiendo') %}<form method="post" style="margin-top:8px" onsubmit="return confirm('¿Anular este lote sin emitir nada?')"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="anular"><button class="gris">Anular el lote</button></form>{% endif %}
 <style>
 a.btn-env{font-size:12px;font-weight:600;text-decoration:none;padding:3px 9px;border-radius:99px;color:#fff;white-space:nowrap}
-a.btn-env.wa{background:#16a34a} a.btn-env.ml{background:#2563eb}
+a.btn-env.wa{background:#16a34a} a.btn-env.ml{background:#2563eb} a.btn-env.vr{background:#475569}
+table.planilla.lote{min-width:0;width:100%} table.planilla.lote td.fija{vertical-align:top;padding:8px}
 details.cv{position:relative} details.cv summary{cursor:pointer;list-style:none;padding:4px 8px;border:1px solid #d7dde5;border-radius:6px;
   background:#fff;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
 details.cv summary::after{content:" ▾";color:#64748b} details.cv[open] summary{border-color:#2563eb}
