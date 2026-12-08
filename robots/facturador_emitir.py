@@ -271,9 +271,12 @@ def pdf_desde_html(html: str, ruta: str) -> None:
 
 def mandar_por_mail(p: dict) -> str:
     from . import avisos
-    ruta = os.path.join(BASE, "pdf", p["cuit"], f"{p['nombre']}.pdf")
-    pdf_desde_html(p["html"], ruta)
-    avisos.encolar_mail(p["para"], p["asunto"] or p["nombre"].replace("_", " "), p["cuerpo"], adjuntos=[ruta],
+    rutas = []
+    for d in [{"html": p["html"], "nombre": p["nombre"]}] + list(p.get("extra") or []):   # 08/12/2026: varias por mail
+        ruta = os.path.join(BASE, "pdf", p["cuit"], f"{d['nombre']}.pdf")
+        pdf_desde_html(d["html"], ruta)
+        rutas.append(ruta)
+    avisos.encolar_mail(p["para"], p["asunto"] or p["nombre"].replace("_", " "), p["cuerpo"], adjuntos=rutas,
                         motivo=f"factura {p['nombre']} de {p['cuit']} (la mandó {p.get('por')})")
     avisos.enviar_cola()
     return f"OK factura enviada a {', '.join(p['para'])}"

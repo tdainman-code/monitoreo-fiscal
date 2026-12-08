@@ -519,5 +519,16 @@ chk(os.path.getsize(_pdf) > 5000 and open(_pdf, "rb").read(4) == b"%PDF", "el ro
 h = cl.get(f"/facturador/lote/{lw['id']}").get_data(as_text=True)
 chk("📱 WhatsApp" in h and "✉️ Mail" in h, "botones de envío en cada factura emitida")
 
+
+# 08/12/2026 (Gaby): varias facturas al mismo receptor -> un solo mensaje
+_lo = {"cuit": "20111111112", "razon_social": "EMISOR SA", "items": [
+    {"id": "a", "doc_nro": "30700000001", "desc": "Honorarios", "importe": 100.0, "letra": "B", "moneda": "PES", "resultado": {"ok": True, "numero": "0005-00000001", "total": 100.0}},
+    {"id": "b", "doc_nro": "30700000001", "desc": "Adicional", "importe": 50.0, "letra": "B", "moneda": "PES", "resultado": {"ok": True, "numero": "0005-00000002", "total": 50.0}},
+    {"id": "c", "doc_nro": "30700000002", "desc": "Honorarios", "importe": 70.0, "letra": "B", "moneda": "PES", "resultado": {"ok": True, "numero": "0005-00000003", "total": 70.0}}]}
+_g = fz.grupo_envio(_lo, _lo["items"][1])
+_t = fz.texto_envio_grupo(_lo, _g, ["L1", "L2"])
+chk([x["id"] for x in _g] == ["a", "b"] and "0005-00000001" in _t and "0005-00000002" in _t and "L2" in _t
+    and "0005-00000003" not in _t and [x["id"] for x in fz.grupo_envio(_lo, _lo["items"][2])] == ["c"],
+    "envío: las facturas al mismo receptor van juntas en un solo mensaje")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

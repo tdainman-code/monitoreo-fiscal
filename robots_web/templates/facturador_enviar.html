@@ -1,9 +1,9 @@
 {% extends "base.html" %}{% block titulo %}Enviar factura{% endblock %}
 {% block cuerpo %}
 <p><a href="{{ url_for('facturador_lote', lid=lo.id) }}">← Volver al lote</a></p>
-<h1>Enviar por mail la factura {{ it.resultado.numero }}</h1>
-<p class="sutil">A {{ it.receptor }} · va la factura en PDF adjunta (la misma que ves en «ver / imprimir»). Sale desde la casilla del sistema; nada se manda hasta que tocás Enviar.</p>
-<form method="post" class="caja" style="max-width:760px" onsubmit="return confirm('¿Enviar la factura a ' + this.para.value + '?')">
+<h1>Enviar por mail {% if grupo|length > 1 %}las {{ grupo|length }} facturas{% else %}la factura {{ it.resultado.numero }}{% endif %}</h1>
+<p class="sutil">A {{ it.receptor }} · {% if grupo|length > 1 %}van las {{ grupo|length }} facturas en PDF adjuntas ({{ grupo|map(attribute="resultado")|map(attribute="numero")|join(", ") }}){% else %}va la factura en PDF adjunta{% endif %} (la misma que ves en «ver / imprimir»). Sale desde la casilla del sistema; nada se manda hasta que tocás Enviar.</p>
+<form method="post" class="caja" style="max-width:760px" onsubmit="return confirm('¿Enviar {{ 'las facturas' if grupo|length > 1 else 'la factura' }} a ' + this.para.value + '?')">
 <input type="hidden" name="csrf" value="{{ csrf() }}">
 <label>Para (uno o varios mails, separados por coma)<br><input name="para" value="{{ para }}" style="width:100%" required></label>
 {% if not para %}<p class="sutil" style="color:#b45309">Este cliente no tiene mail en su ficha: escribilo acá (y cargalo en la planilla para la próxima).</p>{% endif %}

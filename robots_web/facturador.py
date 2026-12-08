@@ -988,6 +988,31 @@ def contacto(lo: dict, it: dict) -> dict:
     return {"telefono": (f or {}).get("telefono", ""), "email": (f or {}).get("email", "")}
 
 
+def grupo_envio(lo: dict, it: dict) -> list[dict]:
+    """Gaby 08/12/2026: las facturas emitidas del lote al mismo receptor (y mismo emisor) van en un solo mensaje."""
+    def clave(x):
+        return (x.get("emisor") or lo["cuit"], x.get("doc_nro") or x.get("ficha") or x.get("receptor") or x["id"])
+    return [x for x in lo.get("items") or [] if (x.get("resultado") or {}).get("ok") and clave(x) == clave(it)] or [it]
+
+
+def texto_envio_grupo(lo: dict, items: list[dict], links: list[str] | None = None) -> str:
+    if len(items) == 1:
+        return texto_envio(lo, items[0], (links or [""])[0])
+    from .factura import importes
+    lineas = []
+    for n, x in enumerate(items):
+        r = x.get("resultado") or {}
+        tot = importes(x, r.get("total"))["total"]
+        mon = "USD" if x.get("moneda") == "DOL" else "$"
+        num = f"{tot:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        ln = f"• Factura {r.get('numero', '')} por {x.get('desc', '')}: {mon} {num}"
+        if links and links[n]:
+            ln += f"\n  {links[n]}"
+        lineas.append(ln)
+    return (f"Hola, te envío las facturas de {lo.get('razon_social') or ''}:\n" + "\n".join(lineas)
+            + ("\nPodés verlas y descargarlas en cada link." if links else "") + "\nSaludos.")
+
+
 def texto_envio(lo: dict, it: dict, link: str = "") -> str:
     r = it.get("resultado") or {}
     from .factura import importes

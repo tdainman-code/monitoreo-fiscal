@@ -15,9 +15,9 @@
 {% if lo.tipo == 'monotributistas' %}<td class="fija">{{ i.monotributista }}</td>{% endif %}
 <td class="fija" style="white-space:normal;min-width:170px"><b>{{ i.receptor }}</b><br><small class="sutil">{{ i.doc_nro or 'sin documento' }} · {{ i.cond_iva }}</small></td>
 <td class="fija" style="min-width:190px">{% if r.ok %}<b>{{ r.numero }}</b><br><small class="sutil">CAE {{ r.cae }}</small>
-<div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap"><a class="btn-env vr" href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">🧾 Ver</a>
-<a class="btn-env wa" href="{{ url_for('facturador_enviar', lid=lo.id, iid=i.id, medio='whatsapp') }}" target="_blank">📱 WhatsApp</a>
-<a class="btn-env ml" href="{{ url_for('facturador_enviar', lid=lo.id, iid=i.id) }}">✉️ Mail</a></div>
+{% set g = grupos.get(i.id) or [i.id] %}<div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap"><a class="btn-env vr" href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">🧾 Ver</a>
+{% if g[0] == i.id %}<a class="btn-env wa" href="{{ url_for('facturador_enviar', lid=lo.id, iid=i.id, medio='whatsapp') }}" target="_blank">📱 WhatsApp{% if g|length > 1 %} ({{ g|length }}){% endif %}</a>
+<a class="btn-env ml" href="{{ url_for('facturador_enviar', lid=lo.id, iid=i.id) }}">✉️ Mail{% if g|length > 1 %} ({{ g|length }}){% endif %}</a>{% else %}<small class="sutil">↑ se envía junto con la de arriba</small>{% endif %}</div>
 {% elif r.error %}<b>{{ i.letra }}</b> · <small style="color:#b91c1c;white-space:normal">{{ r.error }}</small>
 {% else %}<b>Factura {{ i.letra }}</b><br><a href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">👁 vista previa</a>{% endif %}</td>
 <td class="fija" style="white-space:normal;min-width:200px">{{ i.desc }}{% if i.motivo %}<br><small style="color:#b45309">{{ i.motivo }}</small>{% endif %}

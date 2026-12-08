@@ -212,6 +212,10 @@ def _valido(p: dict) -> bool:
               and isinstance(p.get("html"), str) and len(p["html"]) <= 1_500_000
               and isinstance(p.get("asunto"), str) and isinstance(p.get("cuerpo"), str)
               and re.fullmatch(r"[\w.-]{1,80}", str(p.get("nombre", ""))) is not None)
+        ex = p.get("extra", [])                  # 08/12/2026: más facturas al mismo receptor, en el mismo mail
+        ok = ok and isinstance(ex, list) and len(ex) <= 10 and all(
+            isinstance(x, dict) and isinstance(x.get("html"), str) and len(x["html"]) <= 1_500_000
+            and re.fullmatch(r"[\w.-]{1,80}", str(x.get("nombre", ""))) is not None for x in ex)
     if ok and p["robot"] == "facturador_cert":
         ok = (p.get("accion") in ("csr", "certificado", "probar", "estado")
               and p.get("ambiente", "produccion") in ("produccion", "homologacion")

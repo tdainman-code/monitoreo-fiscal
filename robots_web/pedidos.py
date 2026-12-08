@@ -353,13 +353,15 @@ def encolar_facturador_cert(cuit: str, accion: str, por: str, razon_social: str 
 
 
 
-def encolar_facturador_mail(cuit: str, para: list[str], asunto: str, cuerpo: str, html: str, nombre: str, por: str) -> str:
+def encolar_facturador_mail(cuit: str, para: list[str], asunto: str, cuerpo: str, html: str, nombre: str, por: str,
+                            extra: list | None = None) -> str:
     """Factura por mail (08/12/2026): el robot imprime el PDF desde el HTML y lo manda adjunto. Lo aprueba quien toca
     Enviar en la web (nunca sale solo)."""
     if not listo():
         raise ErrorPedido("Los pedidos todavía no están habilitados en el servidor")
-    if len(html) > 1_500_000:
+    if len(html) > 1_500_000 or any(len(x["html"]) > 1_500_000 for x in extra or []):
         raise ErrorPedido("La factura es demasiado grande (¿el logo pesa mucho?)")
     return _escribir({"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": por[:60],
                       "cuit": cuit, "robot": "facturador_mail", "para": [x[:120] for x in para[:10]],
-                      "asunto": asunto[:200], "cuerpo": cuerpo[:5000], "html": html, "nombre": nombre[:80]})
+                      "asunto": asunto[:200], "cuerpo": cuerpo[:5000], "html": html, "nombre": nombre[:80],
+                      "extra": [{"html": x["html"], "nombre": x["nombre"][:80]} for x in (extra or [])[:10]]})
