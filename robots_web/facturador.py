@@ -991,11 +991,25 @@ def contacto(lo: dict, it: dict) -> dict:
     return {"telefono": (f or {}).get("telefono", ""), "email": (f or {}).get("email", "")}
 
 
-def grupo_envio(lo: dict, it: dict) -> list[dict]:
-    """Gaby 08/12/2026: las facturas emitidas del lote al mismo receptor (y mismo emisor) van en un solo mensaje."""
+def grupo_envio(lo: dict, it: dict, medio: str = "") -> list[dict]:
+    """Gaby 08/12/2026: las facturas emitidas del lote al mismo receptor (y mismo emisor) van en un solo mensaje.
+    Con medio 'whatsapp' / 'mail' también las de OTROS receptores con el mismo teléfono / mail en su ficha (New Concept
+    y NC Supplies: dos empresas, el mismo contacto)."""
     def clave(x):
         return (x.get("emisor") or lo["cuit"], x.get("doc_nro") or x.get("ficha") or x.get("receptor") or x["id"])
-    return [x for x in lo.get("items") or [] if (x.get("resultado") or {}).get("ok") and clave(x) == clave(it)] or [it]
+
+    def contacto_de(x):
+        c = contacto(lo, x)
+        if medio == "whatsapp":
+            return re.sub(r"\D", "", c.get("telefono") or "")[-10:]
+        if medio == "mail":
+            return (c.get("email") or "").strip().lower()
+        return ""
+    ok = [x for x in lo.get("items") or [] if (x.get("resultado") or {}).get("ok")]
+    mio = contacto_de(it) if medio else ""
+    sel = [x for x in ok if clave(x) == clave(it) or (mio and contacto_de(x) == mio)]
+    claves = {clave(x) for x in sel}                  # y todas las facturas de esos receptores
+    return [x for x in ok if clave(x) in claves] or [it]
 
 
 def texto_envio_grupo(lo: dict, items: list[dict], links: list[str] | None = None) -> str:
@@ -1008,7 +1022,9 @@ def texto_envio_grupo(lo: dict, items: list[dict], links: list[str] | None = Non
         tot = importes(x, r.get("total"))["total"]
         mon = "USD" if x.get("moneda") == "DOL" else "$"
         num = f"{tot:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-        ln = f"• Factura {r.get('numero', '')} por {x.get('desc', '')}: {mon} {num}"
+        otro = len({y.get("doc_nro") or y.get("receptor") for y in items}) > 1
+        ln = (f"• Factura {r.get('numero', '')}" + (f" a {x.get('receptor', '')}" if otro else "")
+              + f" por {x.get('desc', '')}: {mon} {num}")
         if links and links[n]:
             ln += f"\n  {links[n]}"
         lineas.append(ln)

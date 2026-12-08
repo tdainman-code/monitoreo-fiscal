@@ -531,5 +531,12 @@ chk([x["id"] for x in _g] == ["a", "b"] and "0005-00000001" in _t and "0005-0000
     and "0005-00000003" not in _t and [x["id"] for x in fz.grupo_envio(_lo, _lo["items"][2])] == ["c"],
     "envío: las facturas al mismo receptor van juntas en un solo mensaje")
 chk("Se factura afuera" in fz.ESTADOS_FICHA, "estado 'Se factura afuera' (no entra en el lote, no se vuelve a sugerir)")
+_orig = fz.contacto
+fz.contacto = lambda lo, x: {"telefono": "11 5555-1234" if x["id"] in ("a", "c") else "", "email": ""}
+_g = fz.grupo_envio(_lo, _lo["items"][2], "whatsapp")
+_t = fz.texto_envio_grupo(_lo, _g, ["L1", "L2", "L3"])
+fz.contacto = _orig
+chk(sorted(x["id"] for x in _g) == ["a", "b", "c"] and "0005-00000003" in _t and "0005-00000001" in _t,
+    "envío por WhatsApp: otro receptor con el mismo teléfono va en el mismo mensaje (con el nombre de cada receptor)")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

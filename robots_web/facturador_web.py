@@ -223,7 +223,7 @@ def registrar(app, A):
         it = next((x for x in lo["items"] if x["id"] == iid), None)
         if not it or not (it.get("resultado") or {}).get("ok"):
             abort(404)
-        grupo = fz.grupo_envio(lo, it)           # 08/12/2026: todas las del mismo receptor en un solo mensaje
+        grupo = fz.grupo_envio(lo, it, "whatsapp" if request.args.get("medio") == "whatsapp" else "mail")
         base = (fz.URL_WEB or request.host_url).rstrip("/")
         links = [base + url_for("facturador_compartida", tok=fz.link_compartido(lid, x["id"])) for x in grupo]
         cto = fz.contacto(lo, it)
@@ -310,8 +310,10 @@ def registrar(app, A):
                     t = tres.setdefault(i["moneda"], {"neto": 0.0, "iva": 0.0, "total": 0.0})
                     for k in t:
                         t[k] += am[i["id"]][k]
-        grupos = {i["id"]: [x["id"] for x in fz.grupo_envio(lo, i)] for i in lo["items"] if (i.get("resultado") or {}).get("ok")}
-        return render_template("facturador_lote.html", lo=lo, tot=tot, am=am, tres=tres, cond_venta=factura.COND_VENTA, grupos=grupos,
+        _ok = [i for i in lo["items"] if (i.get("resultado") or {}).get("ok")]
+        grupos = {i["id"]: [x["id"] for x in fz.grupo_envio(lo, i, "whatsapp")] for i in _ok}
+        grupos_ml = {i["id"]: [x["id"] for x in fz.grupo_envio(lo, i, "mail")] for i in _ok}
+        return render_template("facturador_lote.html", lo=lo, tot=tot, am=am, tres=tres, cond_venta=factura.COND_VENTA, grupos=grupos, grupos_ml=grupos_ml,
                                cv_defecto={x: factura.marca(fz.config(x))["cond_venta"]
                                            for x in {i.get("emisor") or lo["cuit"] for i in lo["items"]}})
 
