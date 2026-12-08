@@ -6,6 +6,29 @@
 {% if lo.estado == 'emitiendo' %}<span data-actualizar-solo hidden></span>{% endif %}<p>Estado: <b style="color:#fff;background:{{ colores.get(lo.estado, '#64748b') }};padding:2px 10px;border-radius:99px">{{ lo.estado }}</b>
 {% if lo.confirmado_por %} <span class="sutil">· confirmó {{ lo.confirmado_por }} ({{ lo.confirmado|fecha }})</span>{% endif %}</p>
 {% for a in lo.avisos %}<p class="sutil">Aviso {{ a.n }}: {{ a.fecha.replace('T', ' ') }} a {{ (a.para + a.cc)|join(', ') or '—' }} ({{ a.mail }}). {% if a.n == 1 %}2º aviso{% else %}Se emite solo{% endif %} el {{ a.limite|fecha }}.</p>{% endfor %}
+{% if grupos %}<div id="env-sel" class="caja" style="position:sticky;top:34px;z-index:20;display:none;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;margin:6px 0;background:#ecfdf5;border:1px solid #86efac">
+<b id="env-n"></b>
+<span>📱 WhatsApp a</span><input id="env-tel" list="env-tels" placeholder="número (vacío = elegís el chat en WhatsApp)" style="min-width:260px">
+<datalist id="env-tels">{% for t, quien in tels.items() %}<option value="{{ t }}">{{ quien|join(', ') }}</option>{% endfor %}</datalist>
+<a class="btn-env wa" id="env-wa" target="_blank" href="#">Enviar por WhatsApp</a>
+<a class="btn-env ml" id="env-ml" href="#">✉️ Enviar por mail</a>
+<button type="button" class="gris" id="env-limpiar" style="font-size:12px">quitar selección</button></div>
+<script>(() => {
+  const caja = document.getElementById('env-sel'), base = '{{ url_for('facturador_lote', lid=lo.id) }}'.replace(/\/$/, '') + '/enviar/';
+  const elegidas = () => [...document.querySelectorAll('.sel-env:checked')].map(x => x.value);
+  function pintar() {
+    const ids = elegidas();
+    caja.style.display = ids.length ? 'flex' : 'none';
+    document.getElementById('env-n').textContent = ids.length + ' factura(s) elegida(s):';
+    if (!ids.length) return;
+    const q = 'ids=' + encodeURIComponent(ids.join(','));
+    document.getElementById('env-wa').href = base + ids[0] + '?medio=whatsapp&' + q + '&tel=' + encodeURIComponent(document.getElementById('env-tel').value);
+    document.getElementById('env-ml').href = base + ids[0] + '?' + q;
+  }
+  document.addEventListener('change', e => { if (e.target.classList.contains('sel-env')) pintar(); });
+  document.getElementById('env-tel').addEventListener('input', pintar);
+  document.getElementById('env-limpiar').onclick = () => { document.querySelectorAll('.sel-env').forEach(x => x.checked = false); pintar(); };
+})();</script>{% endif %}
 <form method="post" id="f"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="confirmar">
 <div class="planilla-caja"><table class="planilla lote"><thead><tr><th style="width:44px">Emitir</th>{% if lo.tipo == 'monotributistas' %}<th>Emisor</th>{% endif %}
 <th>Receptor</th><th>Factura</th><th>Detalle y período facturado</th><th style="text-align:right">Importe</th><th>Condición de venta</th></tr></thead><tbody>
@@ -15,7 +38,7 @@
 {% if lo.tipo == 'monotributistas' %}<td class="fija">{{ i.monotributista }}</td>{% endif %}
 <td class="fija" style="white-space:normal;min-width:170px"><b>{{ i.receptor }}</b><br><small class="sutil">{{ i.doc_nro or 'sin documento' }} · {{ i.cond_iva }}</small></td>
 <td class="fija" style="min-width:190px">{% if r.ok %}<b>{{ r.numero }}</b><br><small class="sutil">CAE {{ r.cae }}</small>
-{% set g = grupos.get(i.id) or [i.id] %}<div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap"><a class="btn-env vr" href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">🧾 Ver</a>
+<label class="sutil" style="font-size:11px;display:block;margin-top:3px"><input type="checkbox" class="sel-env" value="{{ i.id }}"> elegir para enviar juntas</label>{% set g = grupos.get(i.id) or [i.id] %}<div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap"><a class="btn-env vr" href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">🧾 Ver</a>
 {% set gm = grupos_ml.get(i.id) or [i.id] %}{% if g[0] == i.id %}<a class="btn-env wa" href="{{ url_for('facturador_enviar', lid=lo.id, iid=i.id, medio='whatsapp') }}" target="_blank">📱 WhatsApp{% if g|length > 1 %} ({{ g|length }}){% endif %}</a>{% endif %}
 {% if gm[0] == i.id %}<a class="btn-env ml" href="{{ url_for('facturador_enviar', lid=lo.id, iid=i.id) }}">✉️ Mail{% if gm|length > 1 %} ({{ gm|length }}){% endif %}</a>{% endif %}
 {% if g[0] != i.id or gm[0] != i.id %}<small class="sutil">↑ {{ 'WhatsApp' if g[0] != i.id }}{{ ' y ' if g[0] != i.id and gm[0] != i.id }}{{ 'mail' if gm[0] != i.id }} junto con la de arriba (mismo contacto)</small>{% endif %}</div>

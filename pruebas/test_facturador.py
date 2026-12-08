@@ -538,5 +538,12 @@ _t = fz.texto_envio_grupo(_lo, _g, ["L1", "L2", "L3"])
 fz.contacto = _orig
 chk(sorted(x["id"] for x in _g) == ["a", "b", "c"] and "0005-00000003" in _t and "0005-00000001" in _t,
     "envío por WhatsApp: otro receptor con el mismo teléfono va en el mismo mensaje (con el nombre de cada receptor)")
+# 08/12/2026: elegir facturas a mano y mandarlas a un número que se escribe (o sin número: se elige el chat)
+_r = cl.get(f"/facturador/lote/{lw['id']}/enviar/{iw['id']}?medio=whatsapp&ids={iw['id']}&tel=11 4444-5555")
+_r2 = cl.get(f"/facturador/lote/{lw['id']}/enviar/{iw['id']}?medio=whatsapp&ids={iw['id']}&tel=")
+_h = cl.get(f"/facturador/lote/{lw['id']}").get_data(as_text=True)
+chk(_r.headers.get("Location", "").startswith("https://wa.me/5491144445555?text=")
+    and _r2.headers.get("Location", "").startswith("https://wa.me/?text=") and "sel-env" in _h,
+    "envío elegido a mano: a otro número, o sin número (se elige el chat), y la casilla 'elegir para enviar juntas'")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

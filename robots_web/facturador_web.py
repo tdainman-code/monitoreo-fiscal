@@ -224,12 +224,17 @@ def registrar(app, A):
         if not it or not (it.get("resultado") or {}).get("ok"):
             abort(404)
         grupo = fz.grupo_envio(lo, it, "whatsapp" if request.args.get("medio") == "whatsapp" else "mail")
+        # 08/12/2026 (Gaby): elegir las facturas a mano (misma administración para varios contribuyentes) -> ?ids=a,b
+        ids = [x for x in (request.args.get("ids") or "").split(",") if x]
+        if ids:
+            sel = [x for x in lo["items"] if x["id"] in ids and (x.get("resultado") or {}).get("ok")]
+            grupo = sel or [it]
         base = (fz.URL_WEB or request.host_url).rstrip("/")
         links = [base + url_for("facturador_compartida", tok=fz.link_compartido(lid, x["id"])) for x in grupo]
         cto = fz.contacto(lo, it)
         if request.args.get("medio") == "whatsapp":
             import urllib.parse
-            tel = re.sub(r"\D", "", cto["telefono"] or "")
+            tel = re.sub(r"\D", "", request.args.get("tel") if request.args.get("tel") is not None else (cto["telefono"] or ""))
             if tel and not tel.startswith("54") and len(tel) <= 11:
                 tel = "549" + tel.lstrip("0")
             A.usuarios.registrar(session["usuario"], "facturador: envío por WhatsApp", lo["cuit"], A._ip())
@@ -313,7 +318,15 @@ def registrar(app, A):
         _ok = [i for i in lo["items"] if (i.get("resultado") or {}).get("ok")]
         grupos = {i["id"]: [x["id"] for x in fz.grupo_envio(lo, i, "whatsapp")] for i in _ok}
         grupos_ml = {i["id"]: [x["id"] for x in fz.grupo_envio(lo, i, "mail")] for i in _ok}
-        return render_template("facturador_lote.html", lo=lo, tot=tot, am=am, tres=tres, cond_venta=factura.COND_VENTA, grupos=grupos, grupos_ml=grupos_ml,
+        tels = {}
+        for i in _ok:
+            try:
+                t_ = (fz.contacto(lo, i).get("telefono") or "").strip()
+            except Exception:
+                t_ = ""
+            if t_:
+                tels.setdefault(t_, []).append(i.get("receptor") or "")
+        return render_template("facturador_lote.html", lo=lo, tot=tot, am=am, tres=tres, cond_venta=factura.COND_VENTA, grupos=grupos, grupos_ml=grupos_ml, tels=tels,
                                cv_defecto={x: factura.marca(fz.config(x))["cond_venta"]
                                            for x in {i.get("emisor") or lo["cuit"] for i in lo["items"]}})
 
