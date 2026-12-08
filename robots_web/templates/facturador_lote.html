@@ -24,13 +24,14 @@
 <div style="margin-top:3px">{% if r.ok %}<small class="sutil">{{ i.fecha_serv|fecha }}{% if lo.tipo != 'semanal' and hasta != i.fecha_serv %} – {{ hasta|fecha }}{% endif %}</small>
 {% else %}<div style="display:flex;gap:4px"><input type="date" name="fecha_{{ i.id }}" value="{{ i.fecha_serv }}" style="border:1px solid #e2e8f0;border-radius:6px">{% if lo.tipo != 'semanal' %}<input type="date" name="hasta_{{ i.id }}" value="{{ hasta }}" style="border:1px solid #e2e8f0;border-radius:6px">{% endif %}</div>{% endif %}</div></td>
 <td class="fija" style="text-align:right">{% if r.ok %}{{ 'USD' if i.moneda == 'DOL' else '$' }}&nbsp;{{ '{:,.2f}'.format(i.importe).replace(',', 'X').replace('.', ',').replace('X', '.') }}
-{% else %}<input name="importe_{{ i.id }}" class="num importe" data-mon="{{ i.moneda }}" value="{{ '{:,.2f}'.format(i.importe).replace(',', 'X').replace('.', ',').replace('X', '.') }}" style="min-width:110px;border:1px solid #e2e8f0;border-radius:6px">{% endif %}
-<br><small class="sutil">{{ 'neto' if i.letra == 'A' else 'final' }}</small></td>
+{% else %}<input name="importe_{{ i.id }}" class="num importe" data-mon="{{ i.moneda }}" data-letra="{{ i.letra }}" data-alic="{{ (am[i.id] or {}).alic or 0 }}" value="{{ '{:,.2f}'.format(i.importe).replace(',', 'X').replace('.', ',').replace('X', '.') }}" style="min-width:110px;border:1px solid #e2e8f0;border-radius:6px">{% endif %}
+<br><small class="sutil">{{ 'neto' if i.letra == 'A' else 'final' }}</small>
+{% set a = am[i.id] %}{% if a and i.letra != 'C' and a.alic > 0 %}<div class="sutil desglose" style="font-size:11px;white-space:nowrap">{% if i.letra != 'A' %}neto {{ a.neto|pesos }}<br>{% endif %}IVA {{ a.alic|int if a.alic == a.alic|int else a.alic }}%: <span class="d-iva">{{ a.iva|pesos }}</span><br><b>Total: <span class="d-tot">{{ a.total|pesos }}</span></b></div>{% endif %}</td>
 <td class="fija" style="white-space:normal;max-width:190px">{% if r.ok %}<small>{{ cv|join(', ') }}</small>{% else %}<input type="hidden" name="cv_enviada_{{ i.id }}" value="1">
 <details class="cv"><summary>{{ cv|join(', ') }}</summary><div class="cv-op">{% for x in cond_venta %}<label><input type="checkbox" name="cv_{{ i.id }}" value="{{ x }}" {{ 'checked' if x in cv }}> {{ x }}</label>{% endfor %}</div></details>{% endif %}</td>
 </tr>{% endfor %}
 </tbody></table></div>
-<div class="resumen-lote"><span class="total" id="total">{{ 'Total emitido' if lo.estado == 'emitido' else 'Total marcado' }}: {% for m, v in tot.items() %}{{ 'USD ' ~ v if m == 'DOL' else v|pesos }} {% endfor %}</span>
+<div class="resumen-lote"><span class="total" id="total">{{ 'Total emitido' if lo.estado == 'emitido' else 'Total marcado' }}: {% for m, t in tres.items() %}{% set p = 'USD ' if m == 'DOL' else '$ ' %}neto {{ p }}{{ '{:,.2f}'.format(t.neto).replace(',', 'X').replace('.', ',').replace('X', '.') }} · IVA {{ p }}{{ '{:,.2f}'.format(t.iva).replace(',', 'X').replace('.', ',').replace('X', '.') }} · total {{ p }}{{ '{:,.2f}'.format(t.total).replace(',', 'X').replace('.', ',').replace('X', '.') }} {% endfor %}</span>
 {% if lo.estado not in ('anulado',) and lo['items']|selectattr('resultado', 'none')|list %}
 <button onclick="return confirm('¿Emitir las facturas marcadas por {{ lo.razon_social or lo.cuit }}{% if lo.tipo != 'monotributistas' %} (CUIT {{ lo.cuit }}){% endif %}? Se piden los CAE a ARCA y no se pueden borrar: para corregir hay que hacer nota de crédito.')">Confirmar y emitir</button>{% endif %}
 <small class="sutil">Destildá las que no van; podés cambiar la fecha o el importe antes de confirmar. En la A el importe es el neto sin IVA; en la B, el precio final.</small></div>
@@ -63,9 +64,15 @@ details.cv .cv-op label{display:block;padding:3px 0;white-space:nowrap} details.
     const tot = {};
     document.querySelectorAll('#f tbody tr').forEach(tr => {
       const ch = tr.querySelector('.incluir'), imp = tr.querySelector('.importe');
-      if (ch && ch.checked && imp) tot[imp.dataset.mon] = (tot[imp.dataset.mon] || 0) + num(imp.value);
+      if (!imp) return;
+      const a = parseFloat(imp.dataset.alic) || 0, v = num(imp.value), A = imp.dataset.letra === 'A';
+      const neto = A ? v : (a > 0 ? v / (1 + a / 100) : v), iva = a > 0 ? (A ? v * a / 100 : v - neto) : 0, total = neto + iva;
+      const d = tr.querySelector('.desglose');
+      if (d) { d.querySelector('.d-iva').textContent = '$ ' + fmt(iva); d.querySelector('.d-tot').textContent = '$ ' + fmt(total); }
+      if (ch && ch.checked) { const t = tot[imp.dataset.mon] = tot[imp.dataset.mon] || {n: 0, i: 0, t: 0}; t.n += neto; t.i += iva; t.t += total; }
     });
-    const partes = Object.entries(tot).map(([m, v]) => (m === 'DOL' ? 'USD ' : '$ ') + fmt(v));
+    const partes = Object.entries(tot).map(([m, t]) => { const p = m === 'DOL' ? 'USD ' : '$ ';
+      return 'neto ' + p + fmt(t.n) + ' · IVA ' + p + fmt(t.i) + ' · total ' + p + fmt(t.t); });
     document.getElementById('total').textContent = 'Total marcado: ' + (partes.join(' + ') || '$ 0,00');
   }
   document.querySelectorAll('#f .incluir, #f .importe').forEach(x => x.addEventListener('input', recalcular));

@@ -297,12 +297,21 @@ def registrar(app, A):
             except Exception as e:                    # incluye ErrorPedido (bandeja no habilitada)
                 flash(str(e), "error")
             return redirect(url_for("facturador_lote", lid=lid))
-        tot = {}
+        tot, am, tres = {}, {}, {}
         for i in lo["items"]:
-            if i["incluir"]:
+            r_ = i.get("resultado") or {}
+            try:                                   # 08/12/2026 (Gaby): neto, IVA y total de cada factura y del lote
+                am[i["id"]] = factura.importes(i, r_.get("total") if r_.get("ok") else None)
+            except Exception:
+                am[i["id"]] = None
+            if i["incluir"] or r_.get("ok"):
                 tot[i["moneda"]] = tot.get(i["moneda"], 0) + i["importe"]
+                if am[i["id"]]:
+                    t = tres.setdefault(i["moneda"], {"neto": 0.0, "iva": 0.0, "total": 0.0})
+                    for k in t:
+                        t[k] += am[i["id"]][k]
         grupos = {i["id"]: [x["id"] for x in fz.grupo_envio(lo, i)] for i in lo["items"] if (i.get("resultado") or {}).get("ok")}
-        return render_template("facturador_lote.html", lo=lo, tot=tot, cond_venta=factura.COND_VENTA, grupos=grupos,
+        return render_template("facturador_lote.html", lo=lo, tot=tot, am=am, tres=tres, cond_venta=factura.COND_VENTA, grupos=grupos,
                                cv_defecto={x: factura.marca(fz.config(x))["cond_venta"]
                                            for x in {i.get("emisor") or lo["cuit"] for i in lo["items"]}})
 
