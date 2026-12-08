@@ -159,8 +159,11 @@ def _estado_guardar(lista: list[dict]) -> None:
 
 
 def _anotar(p: dict, estado: str, detalle: str = "") -> None:
+    viejo = next((x for x in _estado_leer() if x.get("id") == p["id"]), {})
+    ahora = dt.datetime.now().isoformat(timespec="seconds")
+    inicio = ahora if estado == "corriendo" else viejo.get("inicio")     # 08/12/2026: para estimar duraciones
     lista = [x for x in _estado_leer() if x.get("id") != p["id"]]
-    lista.insert(0, {"id": p["id"], "fecha": p.get("fecha"), "por": p.get("por"), "cuit": p["cuit"],
+    lista.insert(0, {"inicio": inicio,"id": p["id"], "fecha": p.get("fecha"), "por": p.get("por"), "cuit": p["cuit"],
                      "robot": p["robot"], "estado": estado, "detalle": detalle[:400],
                      "medio": p.get("medio"), "n_conceptos": len(p.get("conceptos") or []) or None,
                      "actualizado": dt.datetime.now().isoformat(timespec="seconds")})
@@ -505,10 +508,18 @@ def _carril_rapido(lista) -> int:
     return _correr_lista(rapidos, rapido=True) if rapidos else 0
 
 
+TANDA_MIN = 15      # 08/12/2026: 500 reintentos tuvieron tomado el servidor toda la tarde (no se instalaban versiones
+                    # y la diaria de las 20:00 no arrancaba): la corrida de pedidos suelta el candado cada 15 minutos;
+                    # lo que queda sigue en la bandeja y lo toma la próxima pasada (cada minuto)
+
+
 def _correr_lista(lista, rapido: bool = False) -> int:
     from .correr import _publicar, candado_cliente, correr_uno
     hechos = 0
+    t0 = dt.datetime.now()
     for ruta, p in lista:
+        if not rapido and (dt.datetime.now() - t0).total_seconds() > TANDA_MIN * 60:
+            break
         try:
             os.remove(ruta)                                  # se saca de la bandeja ANTES de correr (no repetir)
         except FileNotFoundError:

@@ -295,12 +295,14 @@ def conciliar(cuit: str) -> dict:
             return "SÍ - EMISOR OBSERVADO/APÓCRIFO"
         return "no" if apoc is not None else "sin verificar"
     # índice del Libro IVA: clave completa y clave sin tipo (por si el tipo se cargó distinto)
-    tomado, tomado_sin_tipo = {}, {}
+    tomado, tomado_sin_tipo, liva_c, mc_c = {}, {}, {}, {}
     for per, comps in liva.items():
         for c in comps:
             k = _clave(c["cuit"], c["tipo"], c["punto_venta"], c["numero"])
             tomado.setdefault(k, per)
             tomado_sin_tipo.setdefault(k[:1] + k[2:], per)
+            liva_c.setdefault(k, c)
+            liva_c.setdefault(k[:1] + k[2:], c)
     no_tomadas, otro_mes, vistos_mc = [], [], set()
     bc_fuera, bc_fuera_det = {}, []
     resumen = []
@@ -313,6 +315,8 @@ def conciliar(cuit: str) -> dict:
         n_nt = imp_nt = n_om = n = 0
         for c in mc:
             k = _clave(c["cuit"], c["tipo"], c["punto_venta"], c["numero"])
+            mc_c.setdefault(k, c)
+            mc_c.setdefault(k[:1] + k[2:], c)
             vistos_mc.add(k)
             vistos_mc.add(k[:1] + k[2:])
             if c["tipo"] in TIPOS_B_C:
@@ -427,11 +431,27 @@ def conciliar(cuit: str) -> dict:
                       else "ALTO: computado sin su anulación" if not o["nc"] else "Revisar: NC computada sin la factura")
         else:
             riesgo = "ALTO: crédito fiscal observado — evaluar rectificar"
+        # 08/12/2026 (Gaby): el crédito fiscal que importa es el DECLARADO (Libro IVA del Portal IVA); si no se computó,
+        # el que informa ARCA en la grilla y, si no, el de Mis Comprobantes
+        cl, cm = liva_c.get(k) or liva_c.get(k[:1] + k[2:]), mc_c.get(k) or mc_c.get(k[:1] + k[2:])
+        if donde and cl:
+            cf, cf_fuente = float(cl.get("iva") or 0), "Libro IVA"
+        elif o.get("iva"):
+            cf, cf_fuente = float(o["iva"]), "ARCA (observados)"
+        elif cm:
+            cf, cf_fuente = float(cm.get("iva") or 0), "Mis Comprobantes"
+        else:
+            cf, cf_fuente = 0.0, ""
+        if not o.get("total") and (cl or cm):
+            o = dict(o, total=float((cl or cm).get("total") or 0))
+        if not o.get("iva") and cf:
+            o = dict(o, iva=cf)
         obs_filas.append({"Fecha": o.get("fecha"), "Comprobante": o.get("tipo_txt"), "Pto. venta": o["punto_venta"],
                           "Número": o["numero"], "CUIT emisor": o["cuit"], "Emisor": o["nombre"],
                           "IVA": o["iva"] * (-1 if o["nc"] else 1), "Total": o["total"] * (-1 if o["nc"] else 1),
                           "Anulación": anul, "En Libro IVA": comp, "Riesgo": riesgo,
-                          "Historia en las DDJJ": hist(k, per_cbte, donde)})
+                          "Historia en las DDJJ": hist(k, per_cbte, donde),
+                          "Crédito fiscal": round(cf * (-1 if o["nc"] else 1), 2), "Fuente del crédito": cf_fuente})
     apoc_alertas = [f for f in no_tomadas + otro_mes if f["APOC"].startswith("SÍ")] + \
                    [f for f in obs_filas if f["Riesgo"].startswith("ALTO")]
     return {"no_tomadas": no_tomadas, "otro_mes": otro_mes, "solo_libro_iva": solo_liva, "resumen": resumen,
