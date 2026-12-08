@@ -261,5 +261,35 @@ chk(fa["valor"] == 130000 and fa["valor_fecha"] == dt.date.today().isoformat(),
     "el importe confirmado a mano queda como próxima sugerencia")
 chk(cl.get(f"/facturador/{EST}?sugerir=1").status_code == 200, "pantalla de sugeridos")
 
+# ---------- factura suelta (Gaby 08/12/2026): un adicional de un recurrente o algo nuevo
+fa = next(f for f in fz.config(EST)["fichas"] if f["doc_nro"] == CLI_A)
+ls = fz.factura_suelta(EST, {"ficha": fa["id"], "concepto": "Adicional: certificación contable", "importe": "45.000,00",
+                             "moneda": "PES", "iva": "21", "tipo_concepto": "2", "fecha_serv": "2026-12-07"}, "gaby")
+it = ls["items"][0]
+chk(ls["tipo"] == "suelta" and it["receptor"] == fa["receptor"] and it["doc_nro"] == CLI_A and it["letra"] == "A"
+    and it["importe"] == 45000 and it["iva"] == "21" and it["incluir"], "factura suelta a un recurrente: datos de su ficha, A, 21 %")
+ln = fz.factura_suelta(EST, {"receptor": "Cliente nuevo de prueba", "doc_nro": "20-90008889-3", "cond_iva": "Monotributo",
+                             "concepto": "Asesoramiento", "importe": "10000", "iva": "21"}, "gaby")
+chk(ln["items"][0]["letra"] == "A" and ln["items"][0]["doc_nro"] == "20900088893", "factura suelta a uno nuevo (RI a monotributista: A)")
+for malo, msg in (({"concepto": "x", "importe": "0", "iva": "21"}, "sin importe"),
+                  ({"receptor": "X", "doc_nro": "123", "cond_iva": "Responsable Inscripto", "concepto": "x", "importe": "5", "iva": "21"}, "CUIT inválido"),
+                  ({"importe": "5", "iva": "21"}, "sin concepto")):
+    try:
+        fz.factura_suelta(EST, malo, "gaby")
+        chk(False, f"rechaza factura suelta {msg}")
+    except fz.ErrorFacturador:
+        chk(True, f"rechaza factura suelta {msg}")
+reg = fz.ciclo(dt.datetime(2026, 12, 9, 10, 0))
+chk(not any(ls["id"] in r or ln["id"] in r for r in reg) and fz.lote(ls["id"])["estado"] == "borrador",
+    "la factura suelta no manda avisos ni se emite sola")
+fz.confirmar(ls["id"], "gaby", {f"incluir_{it['id']}": "1"})
+pe = [json.load(open(x)) for x in glob.glob(f"{R}/bandeja/pedidos/*.json")]
+pe = [x for x in pe if x["robot"] == "facturador_emitir" and x["lote"] == ls["id"]]
+chk(len(pe) == 1 and pe[0]["serv_hasta"] == "2026-12-07" and pe[0]["items"][0]["concepto"] == 2,
+    "confirmada: pedido de emisión con el período del servicio")
+chk(cl.get(f"/facturador/{EST}").status_code == 200 and "Factura suelta" in cl.get(f"/facturador/{EST}").get_data(as_text=True),
+    "pantalla con el formulario de factura suelta")
+chk(cl.get(f"/facturador/lote/{ls['id']}").status_code == 200, "pantalla de la factura suelta")
+
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

@@ -549,6 +549,49 @@ def armar_planilla(cuit_empresa: str, periodo: str, razon_social: str, por: str)
     return lo
 
 
+def factura_suelta(cuit: str, d: dict, por: str) -> dict:
+    """Una factura de una sola vez (Gaby 08/12/2026: "un adicional o algo nuevo" de cualquier cliente, también de los
+    recurrentes). Queda como lote de un renglón para revisar y confirmar; no manda avisos ni se emite sola."""
+    c = config(cuit)
+    f = next((x for x in c["fichas"] if x["id"] == d.get("ficha")), None) if d.get("ficha") else None
+    receptor = (d.get("receptor") or (f or {}).get("receptor") or "").strip().upper()[:120]
+    doc = _cuit(d.get("doc_nro") or (f or {}).get("doc_nro") or "")
+    cond = d.get("cond_iva") or (f or {}).get("cond_iva") or "Consumidor Final"
+    importe = _num(d.get("importe"))
+    desc = (d.get("concepto") or "").strip()
+    moneda = d.get("moneda") if d.get("moneda") in ("PES", "DOL") else "PES"
+    iva = d.get("iva") if c["condicion"] == "RI" else "C"
+    try:
+        fecha = dt.date.fromisoformat(d.get("fecha_serv") or dt.date.today().isoformat())
+    except ValueError:
+        raise ErrorFacturador("Fecha del servicio inválida")
+    tipo_c = int(d.get("tipo_concepto") or 2)
+    if cond not in COND_RECEPTOR:
+        raise ErrorFacturador("Condición de IVA del receptor inválida")
+    if c["condicion"] == "RI" and iva not in IVAS:
+        raise ErrorFacturador("Elegí el IVA de la factura")
+    if not receptor and cond != "Consumidor Final":
+        raise ErrorFacturador("Falta el receptor")
+    if cond != "Consumidor Final" and not cuit_valido(doc):
+        raise ErrorFacturador("El receptor necesita un CUIT válido")
+    if importe <= 0:
+        raise ErrorFacturador("Falta el importe")
+    if not desc:
+        raise ErrorFacturador("Falta el concepto (lo que dice la factura)")
+    if tipo_c not in (1, 2, 3):
+        raise ErrorFacturador("Concepto de ARCA inválido")
+    lid = f"{cuit}-U{dt.datetime.now():%Y%m%d%H%M%S}-{uuid.uuid4().hex[:4]}"
+    it = _item(c, 1, lid, f, emisor=cuit, emisor_cond=c["condicion"], pv=c["pv"], ambiente=c["ambiente"],
+               receptor=receptor or "Consumidor final", doc_nro=doc, cond_iva=cond, desc=desc, importe=importe,
+               moneda=moneda, iva=iva, fecha_serv=fecha.isoformat(), auto=True, motivo="Factura suelta",
+               concepto=tipo_c)
+    lo = {"id": lid, "cuit": cuit, "razon_social": c["razon_social"], "tipo": "suelta", "periodo": f"{fecha:%m/%Y}",
+          "creado": dt.datetime.now().isoformat(timespec="seconds"), "creado_por": por, "estado": "borrador",
+          "avisos": [], "items": [it], "confirmado_por": "", "serv_hasta": fecha.isoformat()}
+    guardar_lote(lo)
+    return lo
+
+
 # ---------------------------------------------------------------- confirmar y emitir
 def aplicar_cambios(lo: dict, form: dict) -> None:
     """Cambios de la pantalla: incluir sí/no, importe, fecha de sesión. Renglón extra: 'extra_*'."""
@@ -706,8 +749,8 @@ def ciclo(ahora: dt.datetime | None = None) -> list[str]:
             except ErrorFacturador:
                 pass
     for lo in lotes(abiertos=True):
-        if lo["tipo"] == "monotributistas":
-            continue                            # lo confirma quien cargó lo informado; no se emite solo
+        if lo["tipo"] in ("monotributistas", "suelta"):
+            continue                            # lo confirma quien lo cargó; no manda avisos ni se emite solo
         if lo["estado"] == "borrador":
             _avisar(lo, 1, siguiente_habil(hoy), ahora)
             guardar_lote(lo)

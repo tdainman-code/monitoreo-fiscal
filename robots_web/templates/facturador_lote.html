@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block titulo %}Facturas {{ lo.periodo }}{% endblock %}
 {% block cuerpo %}
 <p><a href="{{ url_for('facturador_cliente', cuit=lo.cuit) if lo.tipo != 'monotributistas' else url_for('monotributistas_cliente', cuit=lo.cuit) }}">← {{ lo.razon_social or lo.cuit }}</a></p>
-<h1>Facturas {{ lo.tipo }} · {{ lo.periodo }}</h1>
+<h1>{{ 'Factura suelta' if lo.tipo == 'suelta' else 'Facturas ' ~ lo.tipo }} · {{ lo.periodo }}</h1>
 <p>Estado: <b>{{ lo.estado }}</b>{% if lo.confirmado_por %} · confirmó {{ lo.confirmado_por }} ({{ lo.confirmado|fecha }}){% endif %}</p>
 {% for a in lo.avisos %}<p class="sutil">Aviso {{ a.n }}: {{ a.fecha.replace('T', ' ') }} a {{ (a.para + a.cc)|join(', ') or '—' }} ({{ a.mail }}). {% if a.n == 1 %}2º aviso{% else %}Se emite solo{% endif %} el {{ a.limite|fecha }}.</p>{% endfor %}
 <form method="post" id="f"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="confirmar">

@@ -33,6 +33,24 @@ Subir el .crt de ARCA: <input type="file" name="crt" accept=".crt,.pem,.cer"> <b
 <small class="sutil">Muestra el último número de factura B del punto de venta: tiene que coincidir con el de ARCA.</small></li>
 </ol></div>{% endif %}
 
+<h2>Factura suelta</h2>
+<div class="caja"><form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="suelta">
+<p class="sutil">Una factura de una sola vez: un adicional de un cliente recurrente o algo nuevo. Se arma, la revisás y la confirmás (no se emite sola).</p>
+<label>Cliente <select name="ficha" onchange="var n=this.form.querySelector('.nuevo'); n.style.display=this.value?'none':'';">
+<option value="">— otro / nuevo —</option>
+{% for f in c.fichas if f.estado != 'Baja' %}<option value="{{ f.id }}">{{ f.receptor }}{% if f.doc_nro %} ({{ f.doc_nro }}){% endif %}</option>{% endfor %}
+</select></label>
+<span class="nuevo"><label>Receptor <input name="receptor" size="28"></label>
+<label>CUIT / DNI <input name="doc_nro" size="13"></label>
+<label>Condición IVA <select name="cond_iva">{% for k in cond_receptor %}<option>{{ k }}</option>{% endfor %}</select></label></span>
+<br><label>Concepto (lo que dice la factura) <input name="concepto" size="60" required></label>
+<br><label>Importe {% if c.condicion == 'RI' %}<small class="sutil">(en la A, neto sin IVA; en la B, precio final)</small>{% endif %} <input name="importe" size="12" required></label>
+<label>Moneda <select name="moneda"><option value="PES">Pesos</option><option value="DOL">Dólares</option></select></label>
+{% if c.condicion == 'RI' %}<label>IVA <select name="iva">{% for i in ivas %}<option value="{{ i }}" {{ 'selected' if i == '21' }}>{{ 'Exento' if i == 'exento' else i ~ ' %' }}</option>{% endfor %}</select></label>{% endif %}
+<label>Tipo <select name="tipo_concepto"><option value="2">Servicios</option><option value="1">Productos</option><option value="3">Productos y servicios</option></select></label>
+<label>Fecha del servicio <input type="date" name="fecha_serv" value="{{ hoy }}"></label>
+<br><button>Armar la factura para revisar</button></form></div>
+
 <h2>Fichas</h2>
 <p><a href="{{ url_for('facturador_cliente', cuit=c.cuit, sugerir=1) }}#sugeridos">🔎 Sugerir recurrentes desde lo facturado (Mis Comprobantes, últimos 6 meses)</a></p>
 {% if sugeridos is not none %}<div class="caja" id="sugeridos">

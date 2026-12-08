@@ -91,6 +91,10 @@ def registrar(app, A):
                     hoy = dt.date.today()
                     lo = fz.armar_semana(cuit, hoy + dt.timedelta(days=4 - hoy.weekday()), session["usuario"])
                     return redirect(url_for("facturador_lote", lid=lo["id"]))
+                elif acc == "suelta":
+                    lo = fz.factura_suelta(cuit, f, session["usuario"])
+                    A.usuarios.registrar(session["usuario"], "facturador: factura suelta", cuit, A._ip())
+                    return redirect(url_for("facturador_lote", lid=lo["id"]))
                 elif acc == "mes":
                     hoy = dt.date.today()
                     lo = fz.armar_mes(cuit, hoy.year, hoy.month, session["usuario"])
@@ -107,7 +111,7 @@ def registrar(app, A):
         sugeridos = fz.sugerir_recurrentes(cuit) if request.args.get("sugerir") else None
         return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), sugeridos=sugeridos, lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
                                condiciones=fz.CONDICIONES, cond_receptor=fz.COND_RECEPTOR, ivas=fz.IVAS,
-                               estados=fz.ESTADOS_FICHA, editar=editar)
+                               estados=fz.ESTADOS_FICHA, editar=editar, hoy=dt.date.today().isoformat())
 
     @app.route("/facturador/<cuit>/csr")
     @A.requiere_login
