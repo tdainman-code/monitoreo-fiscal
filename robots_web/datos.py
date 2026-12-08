@@ -603,7 +603,17 @@ def regimen_detectado(cuit: str) -> dict | None:
     jurisdicciones de la última CM03); solo DJ de ARBA = local Buenos Aires. None si no se puede saber."""
     sif = sorted(glob.glob(os.path.join(DATOS, cuit, "sifere", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")))
     if sif:
-        jur = (_leer(sif[-1]) or {}).get("jurisdicciones") or {}
+        # 08/12/2026 (Excel de Para corregir: 129 "Convenio Multilateral" sin jurisdicciones pidiendo Clave Ciudad): la
+        # última DDJJ bajada puede venir sin la tabla de jurisdicciones (mes sin presentar, error): se usa la última
+        # que la tenga, y si ninguna, el Padrón Web
+        jur = {}
+        for r_ in reversed(sif):
+            jur = (_leer(r_) or {}).get("jurisdicciones") or {}
+            if jur:
+                break
+        if not jur:
+            pad = jurisdicciones_padron(cuit) or {}
+            return {"regimen_iibb": "Convenio Multilateral", "jurisdicciones_iibb": pad.get("jurisdicciones_iibb", "")}
         return {"regimen_iibb": "Convenio Multilateral", "jurisdicciones_iibb": ", ".join(JUR_CM.get(j, j) for j in sorted(jur))}
     if glob.glob(os.path.join(DATOS, cuit, "arba", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")):
         return {"regimen_iibb": "Local", "jurisdicciones_iibb": "Buenos Aires"}
@@ -793,7 +803,9 @@ def completar_regimen(cuit: str) -> bool:
         # Clave Ciudad a todos): si el régimen cargado coincide con el detectado y faltan las jurisdicciones, se completan.
         if (d.get("jurisdicciones_iibb") or "").strip():
             return False
-        det = regimen_detectado(cuit) or jurisdicciones_padron(cuit)
+        det = regimen_detectado(cuit)
+        if not (det or {}).get("jurisdicciones_iibb"):          # 08/12/2026: el detectado podía venir sin jurisdicciones
+            det = jurisdicciones_padron(cuit) or det
         if not det or not det.get("jurisdicciones_iibb") or ("convenio" in reg.lower()) != ("convenio" in det["regimen_iibb"].lower()):
             return False
         nuevo = {k: v for k, v in d.items() if not k.startswith("_")}
