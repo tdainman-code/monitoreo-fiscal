@@ -1232,7 +1232,10 @@ PARTE_BOTON = {"cuentas_tributarias": "deuda", "sct": "deuda", "mis_facilidades"
                "sct_historico": "historica", "ddjj_presentadas": "ddjj", "dfe": "notificaciones", "arba_dfe": "notificaciones",
                "sifere": "iibb", "arba": "iibb", "f931": "relacion", "libro_iva": "iva", "observados": "compras",
                "fiscalizaciones": "fiscalizaciones", "mis_comprobantes": "relacion", "mis_retenciones": "relacion",
-               "agip": "agip", "informes": "informes", "clave": "claves", "todo": "claves"}
+               "agip": "agip", "informes": "informes", "clave": "claves", "todo": "claves",
+               # 08/12/2026 (Gaby: el error del Sistema Registral salía en "Informes Excel"): cada parte en su cuadro
+               "sistema_registral": "iibb", "padron_cm": "iibb", "saldos_compensables": "deuda", "pagos_sct": "deuda",
+               "iva_ddjj": "iva", "pyme_iva": "iva", "planes_todos": "planes"}
 NOMBRE_PARTE = {"cuentas_tributarias": "Cuentas Tributarias", "mis_facilidades": "Mis Facilidades", "ccma": "CCMA",
                 "sct_historico": "Deuda histórica", "ddjj_presentadas": "DDJJ presentadas", "dfe": "Ventanilla ARCA",
                 "arba_dfe": "ARBA DFE", "sifere": "SIFERE", "arba": "ARBA", "f931": "F.931", "libro_iva": "Libro IVA",
