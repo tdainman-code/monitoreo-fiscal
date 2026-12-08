@@ -13,7 +13,8 @@
 <td><small>{{ i.desc }}</small>{% if i.motivo %}<br><small style="color:#b00">{{ i.motivo }}</small>{% endif %}</td>
 <td>{% if r.ok %}{{ i.fecha_serv|fecha }}{% else %}<input type="date" name="fecha_{{ i.id }}" value="{{ i.fecha_serv }}">{% endif %}</td>
 <td>{{ 'USD' if i.moneda == 'DOL' else '$' }} {% if r.ok %}{{ i.importe }}{% else %}<input name="importe_{{ i.id }}" value="{{ i.importe }}" size="9">{% endif %}</td>
-<td>{% if r.ok %}{{ r.numero }}<br><small>CAE {{ r.cae }}</small>{% elif r.error %}<small style="color:#b00">{{ r.error }}</small>{% endif %}</td></tr>{% endfor %}</table>
+<td>{% if r.ok %}{{ r.numero }}<br><small>CAE {{ r.cae }}</small><br><a href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank">🧾 ver / imprimir factura</a>
+{% elif r.error %}<small style="color:#b00">{{ r.error }}</small>{% else %}<a href="{{ url_for('facturador_factura', lid=lo.id, iid=i.id) }}" target="_blank"><small>vista previa</small></a>{% endif %}</td></tr>{% endfor %}</table>
 <p>Total marcado: {% for m, v in tot.items() %}{{ 'USD' if m == 'DOL' else '$' }} {{ v|pesos if m != 'DOL' else v }} {% endfor %}</p>
 {% if lo.estado not in ('anulado',) %}
 <button onclick="return confirm('¿Emitir las facturas marcadas por {{ lo.razon_social or lo.cuit }}{% if lo.tipo != 'monotributistas' %} (CUIT {{ lo.cuit }}){% endif %}? Se piden los CAE a ARCA y no se pueden borrar: para corregir hay que hacer nota de crédito.')">Confirmar y emitir</button>{% endif %}

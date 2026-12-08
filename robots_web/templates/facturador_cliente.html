@@ -22,7 +22,22 @@
 <button class="gris">Traer las actividades de la inscripción (Sistema Registral / Padrón Web)</button>
 <small class="sutil">Reemplaza la lista de arriba por las actividades de este CUIT en ARCA.</small></form>{% endif %}
 
-{% if es_admin %}<h2>Certificado de ARCA (una vez por contribuyente)</h2>
+{% if es_admin %}<h2>Diseño de la factura</h2>
+<form method="post" enctype="multipart/form-data" class="caja" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 18px;align-items:end">
+<input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="marca">
+<label>Nombre de fantasía (grande, arriba)<br><input name="nombre_fantasia" value="{{ marca.nombre_fantasia }}" style="width:100%"></label>
+<label>Color<br><input type="color" name="color" value="{{ marca.color }}" style="width:60px;height:32px;padding:0;border:0"> <small class="sutil">bandas, títulos y total</small></label>
+<label>Letra<br><select name="fuente" style="width:100%">{% for k, v in fuentes.items() %}<option {{ 'selected' if marca.fuente == k }} style="font-family:{{ v[0] }}">{{ k }}</option>{% endfor %}</select></label>
+<label>Logo (PNG o JPG, hasta 400 KB)<br><input type="file" name="logo" accept="image/png,image/jpeg">
+{% if marca.logo %}<br><img src="{{ marca.logo }}" style="max-height:40px;margin-top:4px"> <label><input type="checkbox" name="quitar_logo" value="1"> quitar</label>{% endif %}</label>
+<label>Domicilio comercial<br><input name="domicilio" value="{{ marca.domicilio }}" style="width:100%"></label>
+<label>Ingresos Brutos<br><input name="iibb" value="{{ marca.iibb }}" placeholder="CM 901-123456-7 / Exento" style="width:100%"></label>
+<label>Inicio de actividades<br><input name="inicio_actividades" value="{{ marca.inicio_actividades }}" placeholder="01/03/1998" style="width:100%"></label>
+<label>Texto al pie (opcional)<br><input name="pie" value="{{ marca.pie }}" placeholder="CBU, alias, forma de pago…" style="width:100%"></label>
+<div><button>Guardar el diseño</button> <a href="{{ url_for('facturador_vista_previa', cuit=c.cuit) }}" target="_blank">👁 Ver cómo queda</a></div>
+</form>
+
+<h2>Certificado de ARCA (una vez por contribuyente)</h2>
 <div class="caja">
 {% set e = cert.estado or {} %}
 <p>Llave en la bóveda: <b>{{ 'sí' if e.llave else 'no' }}</b> · Certificado de {{ c.ambiente }}: <b>{{ 'sí' if e.get(c.ambiente) else 'no' }}</b>

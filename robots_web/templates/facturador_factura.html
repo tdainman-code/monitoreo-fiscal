@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>{{ 'Vista previa' if f.vista_previa else 'Factura ' ~ f.letra ~ ' ' ~ f.pv ~ '-' ~ f.nro }} · {{ f.emisor }}</title>
+{% if f.fuente_google %}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family={{ f.fuente_google }}&display=swap" rel="stylesheet">{% endif %}
+<style>
+  :root { --c: {{ f.m.color }}; }
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef1f5; font-family: {{ f.fuente_css|safe }}; color: #1d2433; font-size: 12.5px; }
+  .hoja { width: 210mm; min-height: 297mm; margin: 18px auto; background: #fff; padding: 14mm 14mm 12mm;
+          box-shadow: 0 2px 18px rgba(20,30,50,.12); position: relative; }
+  .banda { position: absolute; left: 0; right: 0; top: 0; height: 8px; background: var(--c); }
+  .cab { display: grid; grid-template-columns: 1fr 74px 1fr; gap: 0; border: 1px solid #d5dbe3; border-radius: 10px; overflow: hidden; }
+  .cab > div { padding: 14px 16px; }
+  .emisor .logo { max-height: 64px; max-width: 220px; display: block; margin-bottom: 8px; }
+  .emisor .fantasia { font-size: 22px; font-weight: 700; color: var(--c); line-height: 1.1; }
+  .emisor .razon { font-weight: 600; margin-top: 4px; }
+  .emisor .linea { color: #4a5568; margin-top: 2px; }
+  .letra { border-left: 1px solid #d5dbe3; border-right: 1px solid #d5dbe3; text-align: center; padding: 10px 0 !important;
+           background: linear-gradient(var(--c), var(--c)) top/100% 0 no-repeat; }
+  .letra .l { font-size: 40px; font-weight: 700; line-height: 1; border: 2px solid var(--c); color: var(--c);
+              width: 54px; height: 54px; margin: 0 auto; display: flex; align-items: center; justify-content: center; border-radius: 8px; }
+  .letra .cod { font-size: 10px; color: #4a5568; margin-top: 6px; letter-spacing: .04em; }
+  .comp h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: .06em; color: var(--c); }
+  .comp .orig { display: inline-block; font-size: 10px; letter-spacing: .12em; border: 1px solid var(--c); color: var(--c);
+                border-radius: 99px; padding: 1px 8px; margin-left: 6px; vertical-align: middle; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+  .kv b { font-weight: 600; color: #4a5568; white-space: nowrap; }
+  .periodo { margin-top: 10px; display: flex; gap: 22px; padding: 8px 16px; background: #f5f7fa; border-radius: 8px; color: #334; }
+  .periodo b { font-weight: 600; color: #4a5568; }
+  .receptor { margin-top: 10px; border: 1px solid #d5dbe3; border-radius: 10px; padding: 12px 16px;
+              display: grid; grid-template-columns: 1.3fr 1fr; gap: 4px 24px; }
+  .receptor .t { grid-column: 1 / -1; font-size: 10px; letter-spacing: .12em; color: var(--c); font-weight: 700; margin-bottom: 2px; }
+  table.items { width: 100%; border-collapse: collapse; margin-top: 14px; }
+  table.items th { background: var(--c); color: #fff; font-weight: 600; text-align: left; padding: 8px 10px; font-size: 11.5px; }
+  table.items th:first-child { border-radius: 8px 0 0 0; } table.items th:last-child { border-radius: 0 8px 0 0; }
+  table.items td { padding: 10px; border-bottom: 1px solid #e6eaf0; vertical-align: top; }
+  .num { text-align: right; white-space: nowrap; }
+  .totales { margin: 14px 0 0 auto; width: 290px; }
+  .totales div { display: flex; justify-content: space-between; padding: 4px 2px; color: #4a5568; }
+  .totales .total { margin-top: 6px; padding: 10px 12px; background: var(--c); color: #fff; border-radius: 8px; font-size: 16px; font-weight: 700; }
+  .pie { position: absolute; left: 14mm; right: 14mm; bottom: 12mm; display: grid; grid-template-columns: auto 1fr auto; gap: 16px;
+         align-items: center; border-top: 1px solid #d5dbe3; padding-top: 10px; }
+  .pie svg { width: 32mm; height: 32mm; display: block; }
+  .pie .arca { font-weight: 700; font-size: 15px; color: #1d2433; } .pie .arca small { display: block; font-weight: 400; color: #4a5568; font-size: 10.5px; }
+  .pie .cae { text-align: right; } .pie .cae b { font-weight: 600; color: #4a5568; }
+  .nota { margin-top: 10px; color: #4a5568; font-size: 11px; }
+  .previa { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+            font-size: 64px; font-weight: 700; color: rgba(200,30,30,.13); transform: rotate(-24deg); letter-spacing: .08em; }
+  .barra { width: 210mm; margin: 14px auto 0; display: flex; gap: 8px; justify-content: flex-end; }
+  .barra button, .barra a { font: 600 13px Arial, sans-serif; padding: 9px 14px; border-radius: 8px; border: 0; cursor: pointer;
+                            background: #2563eb; color: #fff; text-decoration: none; }
+  .barra a { background: #64748b; }
+  @media print { body { background: #fff; } .hoja { margin: 0; box-shadow: none; width: auto; min-height: 270mm; padding: 0; }
+                 .banda { top: -12mm; } .barra { display: none; } .pie { left: 0; right: 0; bottom: 0; } }
+</style></head>
+<body>
+<div class="barra"><a href="javascript:history.back()">← Volver</a><button onclick="window.print()">Imprimir / Guardar como PDF</button></div>
+<div class="hoja">
+  <div class="banda"></div>
+  {% if f.vista_previa %}<div class="previa">VISTA PREVIA</div>{% endif %}
+  <div class="cab">
+    <div class="emisor">
+      {% if f.m.logo %}<img class="logo" src="{{ f.m.logo }}" alt="">{% endif %}
+      {% if f.m.nombre_fantasia %}<div class="fantasia">{{ f.m.nombre_fantasia }}</div>{% endif %}
+      <div class="razon">{{ f.emisor }}</div>
+      {% if f.m.domicilio %}<div class="linea">{{ f.m.domicilio }}</div>{% endif %}
+      <div class="linea">{{ f.condicion }}</div>
+    </div>
+    <div class="letra"><div class="l">{{ f.letra }}</div><div class="cod">COD. {{ f.codigo }}</div></div>
+    <div class="comp">
+      <h1>FACTURA <span class="orig">ORIGINAL</span></h1>
+      <div class="kv">
+        <b>Punto de venta</b><span>{{ f.pv }}</span>
+        <b>Comprobante Nº</b><span>{{ f.nro }}</span>
+        <b>Fecha de emisión</b><span>{{ f.fecha }}</span>
+        <b>CUIT</b><span>{{ f.cuit }}</span>
+        {% if f.m.iibb %}<b>Ingresos Brutos</b><span>{{ f.m.iibb }}</span>{% endif %}
+        {% if f.m.inicio_actividades %}<b>Inicio de actividades</b><span>{{ f.m.inicio_actividades }}</span>{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="periodo"><span><b>Período facturado</b> {{ f.serv_desde }} al {{ f.serv_hasta }}</span><span><b>Vto. para el pago</b> {{ f.vto_pago }}</span></div>
+  <div class="receptor">
+    <div class="t">FACTURADO A</div>
+    <div><b>{{ f.receptor }}</b></div>
+    <div>{% if f.tipo_doc %}{{ f.tipo_doc }}: {{ f.doc }}{% endif %}</div>
+    <div>{{ f.cond_receptor }}</div>
+    <div>Condición de venta: Contado</div>
+  </div>
+  <table class="items">
+    <tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio unitario</th>{% if f.letra == 'A' %}<th class="num">IVA</th>{% endif %}<th class="num">Subtotal</th></tr>
+    {% set unit = f.imp.neto if f.letra == 'A' else f.imp.total %}
+    <tr><td>{{ f.desc }}</td><td class="num">1</td>
+      <td class="num">{{ f.moneda }} {{ '{:,.2f}'.format(unit).replace(',', 'X').replace('.', ',').replace('X', '.') }}</td>
+      {% if f.letra == 'A' %}<td class="num">{{ 'Exento' if f.imp.alic == -1 else (f.imp.alic|string).replace('.0', '').replace('.', ',') ~ ' %' }}</td>{% endif %}
+      <td class="num">{{ f.moneda }} {{ '{:,.2f}'.format(unit).replace(',', 'X').replace('.', ',').replace('X', '.') }}</td></tr>
+  </table>
+  <div class="totales">
+    {% if f.letra == 'A' %}
+      {% if f.imp.alic == -1 %}<div><span>Importe exento</span><span>{{ f.moneda }} {{ '{:,.2f}'.format(f.imp.exento).replace(',', 'X').replace('.', ',').replace('X', '.') }}</span></div>
+      {% else %}<div><span>Importe neto gravado</span><span>{{ f.moneda }} {{ '{:,.2f}'.format(f.imp.neto).replace(',', 'X').replace('.', ',').replace('X', '.') }}</span></div>
+      <div><span>IVA {{ (f.imp.alic|string).replace('.0', '').replace('.', ',') }} %</span><span>{{ f.moneda }} {{ '{:,.2f}'.format(f.imp.iva).replace(',', 'X').replace('.', ',').replace('X', '.') }}</span></div>{% endif %}
+    {% endif %}
+    <div class="total"><span>Total</span><span>{{ f.moneda }} {{ '{:,.2f}'.format(f.imp.total).replace(',', 'X').replace('.', ',').replace('X', '.') }}</span></div>
+    {% if f.letra == 'B' and f.imp.iva %}<div style="font-size:11px">IVA contenido (Ley 27.743): {{ f.moneda }} {{ '{:,.2f}'.format(f.imp.iva).replace(',', 'X').replace('.', ',').replace('X', '.') }}</div>{% endif %}
+    {% if f.moneda == 'USD' %}<div style="font-size:11px">Tipo de cambio: {{ f.cotiz }}</div>{% endif %}
+  </div>
+  {% if f.m.pie %}<div class="nota">{{ f.m.pie }}</div>{% endif %}
+  <div class="pie">
+    <div>{% if f.qr %}{{ f.qr|safe }}{% endif %}</div>
+    <div class="arca">ARCA<small>Comprobante autorizado. Esta agencia no se responsabiliza por los datos ingresados en el detalle de la operación.</small></div>
+    <div class="cae"><div><b>CAE Nº</b> {{ f.cae }}</div><div><b>Vto. del CAE</b> {{ f.vto_cae }}</div></div>
+  </div>
+</div>
+</body></html>

@@ -6,7 +6,7 @@ import re
 
 from flask import Response, abort, flash, redirect, render_template, request, session, url_for
 
-from . import facturador as fz
+from . import factura, facturador as fz
 
 
 def registrar(app, A):
@@ -48,7 +48,7 @@ def registrar(app, A):
             A._controlar_csrf()
             acc, f = request.form.get("accion"), request.form
             try:
-                if acc in ("config", "cert_csr", "cert_subir", "cert_probar") and not puede_admin():
+                if acc in ("config", "marca", "cert_csr", "cert_subir", "cert_probar") and not puede_admin():
                     abort(403)          # 07/12/2026: configuración, emisión automática y certificado: admin/supervisor
                 if acc == "cert_csr":
                     A.pedidos.encolar_facturador_cert(cuit, "csr", session["usuario"],
@@ -94,6 +94,16 @@ def registrar(app, A):
                                     x["actividad"] = next(iter(nuevas))
                     fz.guardar_config(c)
                     flash("Configuración guardada", "ok")
+                elif acc == "marca":
+                    c = fz.config(cuit)
+                    lg = request.files.get("logo")
+                    err = factura.guardar_marca(c, f.to_dict(), lg.read(400_001) if lg and lg.filename else None,
+                                                lg.mimetype if lg and lg.filename else "")
+                    if err:
+                        flash(err, "error")
+                    else:
+                        fz.guardar_config(c)
+                        flash("Diseño de la factura guardado", "ok")
                 elif acc == "planilla":
                     filas = []
                     for i in sorted({int(k.split("-")[1]) for k in f if k.startswith("f-") and k.split("-")[1].isdigit()}):
@@ -146,7 +156,7 @@ def registrar(app, A):
             cert["pedido"] = None
         sugeridos = fz.sugerir_recurrentes(cuit) if request.args.get("sugerir") else None
         conocidos = fz.receptores_conocidos(cuit)
-        return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), sugeridos=sugeridos, conocidos=conocidos, lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
+        return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), sugeridos=sugeridos, conocidos=conocidos, marca=factura.marca(c), fuentes=factura.FUENTES, lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
                                condiciones=fz.CONDICIONES, cond_receptor=fz.COND_RECEPTOR, ivas=fz.IVAS,
                                estados=fz.ESTADOS_FICHA, editar=editar, hoy=dt.date.today().isoformat())
 
@@ -160,6 +170,37 @@ def registrar(app, A):
             abort(404)
         return Response(pem, mimetype="application/pkcs10",
                         headers={"Content-Disposition": f"attachment; filename=facturador_{cuit}.csr"})
+
+    @app.route("/facturador/lote/<lid>/factura/<iid>")
+    @A.requiere_login
+    def facturador_factura(lid, iid):
+        """La factura para ver / imprimir / guardar en PDF (antes de emitir: vista previa sin validez)."""
+        try:
+            lo = fz.lote(lid)
+        except fz.ErrorFacturador:
+            abort(404)
+        if not lo or not A._puede(lo["cuit"]):
+            abort(404)
+        it = next((x for x in lo["items"] if x["id"] == iid), None)
+        if not it:
+            abort(404)
+        c = fz.config(it.get("emisor") or lo["cuit"])
+        return render_template("facturador_factura.html",
+                               f=factura.datos(c, lo, it, vista_previa=not (it.get("resultado") or {}).get("ok")))
+
+    @app.route("/facturador/<cuit>/vista-previa")
+    @A.requiere_login
+    def facturador_vista_previa(cuit):
+        if not A.datos.CUIT_RE.match(cuit) or not A._puede(cuit):
+            abort(404)
+        c = fz.config(cuit)
+        letra = "A" if c["condicion"] == "RI" else "C"
+        act = next(iter(c["actividades"].values()))
+        it = {"id": "x", "letra": letra, "pv": c["pv"] or 1, "receptor": "CLIENTE DE EJEMPLO S A", "doc_nro": "30900066674",
+              "cond_iva": "Responsable Inscripto", "desc": act.get("desc") or "Servicios profesionales.", "importe": 100000.0,
+              "iva": act.get("iva", "21") if letra == "A" else "C", "moneda": "PES", "fecha_serv": dt.date.today().replace(day=1).isoformat()}
+        lo = {"serv_hasta": dt.date.today().isoformat()}
+        return render_template("facturador_factura.html", f=factura.datos(c, lo, it, vista_previa=True))
 
     @app.route("/facturador/lote/<lid>", methods=["GET", "POST"])
     @A.requiere_login

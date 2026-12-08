@@ -577,7 +577,7 @@ def armar_mes(cuit: str, anio: int, mes: int, por: str = "sistema") -> dict:
                 valor = u["importe"]
                 motivo = (motivo + "; " if motivo else "") + f"Valor sugerido: el de la última factura ({u['fecha']})"
         act = c["actividades"].get(f["actividad"]) or next(iter(c["actividades"].values()))
-        desc = f["concepto"] or (f"Alquiler {ini:%m/%Y}" if f["tipo"] == "alquiler" else f"Honorarios {ini:%m/%Y}")
+        desc = con_mes(f["concepto"], ini) or (f"Alquiler {ini:%m/%Y}" if f["tipo"] == "alquiler" else f"Honorarios {ini:%m/%Y}")
         n += 1
         items.append(_item(c, n, lid, f, emisor=cuit, emisor_cond=c["condicion"], pv=c["pv"], ambiente=c["ambiente"],
                            receptor=f["receptor"], doc_nro=f["doc_nro"], cond_iva=f["cond_iva"], desc=desc,
@@ -620,6 +620,15 @@ def armar_planilla(cuit_empresa: str, periodo: str, razon_social: str, por: str)
     return lo
 
 
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+         "noviembre", "diciembre"]
+
+
+def con_mes(texto: str, fecha: dt.date) -> str:
+    """08/12/2026: «Honorarios {mes}» → «Honorarios diciembre 2026»; {mm/aaaa} → 12/2026."""
+    return (texto or "").replace("{mes}", f"{MESES[fecha.month - 1]} {fecha.year}").replace("{mm/aaaa}", f"{fecha:%m/%Y}")
+
+
 def factura_suelta(cuit: str, d: dict, por: str) -> dict:
     """Una factura de una sola vez (Gaby 08/12/2026: "un adicional o algo nuevo" de cualquier cliente, también de los
     recurrentes). Queda como lote de un renglón para revisar y confirmar; no manda avisos ni se emite sola."""
@@ -651,6 +660,7 @@ def factura_suelta(cuit: str, d: dict, por: str) -> dict:
         raise ErrorFacturador("Falta el concepto (lo que dice la factura)")
     if tipo_c not in (1, 2, 3):
         raise ErrorFacturador("Concepto de ARCA inválido")
+    desc = con_mes(desc, fecha)
     lid = f"{cuit}-U{dt.datetime.now():%Y%m%d%H%M%S}-{uuid.uuid4().hex[:4]}"
     it = _item(c, 1, lid, f, emisor=cuit, emisor_cond=c["condicion"], pv=c["pv"], ambiente=c["ambiente"],
                receptor=receptor or "Consumidor final", doc_nro=doc, cond_iva=cond, desc=desc, importe=importe,

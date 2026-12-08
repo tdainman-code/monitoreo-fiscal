@@ -1,7 +1,7 @@
 """Facturador (07/12/2026): agenda → lote semanal → aviso 1 (viernes) → aviso 2 (lunes) → emite solo (martes) →
 robot con WSFE simulado → CAE en la web. También: certificado en la bóveda, importes A/B/C, USD, monotributistas.
 Corre sin internet: ARCA simulado."""
-import datetime as dt, glob, json, os, sys, tempfile
+import datetime as dt, glob, io, json, os, sys, tempfile
 from io import BytesIO
 R = tempfile.mkdtemp()
 for k, sub in (("ROBOTS_WEB_DATOS", "web"), ("ROBOTS_PUBLICO", "publico"), ("ROBOTS_BANDEJA", "bandeja"),
@@ -356,6 +356,33 @@ chk(list(cf["actividades"])[0] == "Honorarios contables" and "Alquileres" in cf[
     and all(x["actividad"] in cf["actividades"] for x in cf["fichas"])
     and any(x["actividad"] == "Honorarios contables" for x in cf["fichas"] if x["estado"] != "Baja"),
     f"actividades: renombrar (las fichas la siguen), quitar y agregar ({list(cf['actividades'])})")
+
+# ---------- factura para ver / imprimir con diseño propio y QR de ARCA (Gaby 08/12/2026)
+import base64 as _b64  # noqa: E402
+from robots_web import factura as _fa, qr as _qr  # noqa: E402
+r = cl.post(f"/facturador/{EST}", data={"csrf": tok, "accion": "marca", "nombre_fantasia": "Prueba Servicios", "color": "#105e8c",
+            "fuente": "Montserrat (geométrica)", "domicilio": "Calle 1", "iibb": "CM 1", "inicio_actividades": "01/03/1998",
+            "logo": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"0" * 50), "logo.png")}, content_type="multipart/form-data")
+m = _fa.marca(fz.config(EST))
+chk(m["nombre_fantasia"] == "Prueba Servicios" and m["color"] == "#105e8c" and m["logo"].startswith("data:image/png;base64,"),
+    "diseño de la factura: nombre, color, letra y logo guardados")
+chk(cl.get(f"/facturador/{EST}/vista-previa").status_code == 200 and "VISTA PREVIA" in cl.get(f"/facturador/{EST}/vista-previa").get_data(as_text=True),
+    "vista previa del diseño")
+lm2 = fz.factura_suelta(EST, {"receptor": "CLIENTE QR", "doc_nro": "30-90006667-4", "cond_iva": "Responsable Inscripto",
+                              "concepto": "Honorarios {mes}", "importe": "820000", "iva": "21", "fecha_serv": "2026-12-01"}, "gaby")
+it = lm2["items"][0]
+chk(it["desc"] == "Honorarios diciembre 2026", f"el concepto reemplaza {{mes}} ({it['desc']})")
+it["resultado"] = {"ok": True, "nro": 1, "numero": "A 00007-00000001", "cae": "76123456789012", "vto": "20261218",
+                   "fecha": "2026-12-08", "total": 992200.0, "cotiz": 1}
+fz.guardar_lote(lm2)
+h = cl.get(f"/facturador/lote/{lm2['id']}/factura/{it['id']}").get_data(as_text=True)
+chk("76123456789012" in h and "Prueba Servicios" in h and "992.200,00" in h and "172.200,00" in h and "<svg" in h
+    and "VISTA PREVIA" not in h, "factura emitida: CAE, diseño, neto + IVA = total y QR")
+u = _fa.url_qr(fz.config(EST), it, it["resultado"])
+j = json.loads(_b64.b64decode(u.split("p=")[1]))
+chk(j["cuit"] == int(EST) and j["tipoCmp"] == 1 and j["ptoVta"] == 7 and j["nroCmp"] == 1 and j["importe"] == 992200.0
+    and j["tipoDocRec"] == 80 and j["codAut"] == 76123456789012 and j["tipoCodAut"] == "E", "QR con el formato de ARCA (RG 4892)")
+chk(len(_qr.matriz(u)) >= 21, "el QR se genera sin librerías externas")
 
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
