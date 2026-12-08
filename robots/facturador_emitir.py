@@ -146,7 +146,7 @@ def armar(it: dict, hoy: dt.date, cotiz: float, serv_hasta: str = "") -> dict:
     total = arca_fe.r2(tot["neto"] + tot["iva"] + tot["exento"] + tot["no_gravado"])
     doc_tipo, doc_nro = arca_fe.documento(it.get("doc_nro") or "")
     fs = (it.get("fecha_serv") or hoy.isoformat()).replace("-", "")
-    fh = (serv_hasta or it.get("fecha_serv") or hoy.isoformat()).replace("-", "")
+    fh = (it.get("serv_hasta") or serv_hasta or it.get("fecha_serv") or hoy.isoformat()).replace("-", "")  # 08/12: por renglón
     return {"pv": int(it["pv"]), "tipo": TIPO[letra], "concepto": int(it.get("concepto") or 2), "doc_tipo": doc_tipo,
             "doc_nro": doc_nro, "fecha": hoy.strftime("%Y%m%d"), "total": total, "neto": tot["neto"],
             "iva": tot["iva"], "exento": tot["exento"], "no_gravado": tot["no_gravado"], "tributos": 0.0,

@@ -326,7 +326,7 @@ def encolar_facturador_aviso(cuit: str, para: list[str], cc: list[str], asunto: 
 
 
 CAMPOS_ITEM = ("id", "emisor", "emisor_cond", "pv", "ambiente", "letra", "receptor", "doc_nro", "cond_iva", "concepto",
-               "desc", "importe", "moneda", "iva", "fecha_serv")
+               "desc", "importe", "moneda", "iva", "fecha_serv", "serv_hasta")
 
 
 def encolar_facturador_emitir(lote: dict, items: list[dict], por: str) -> str:
@@ -336,7 +336,7 @@ def encolar_facturador_emitir(lote: dict, items: list[dict], por: str) -> str:
     return _escribir({"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": por[:60],
                       "cuit": lote["cuit"], "robot": "facturador_emitir", "lote": lote["id"],
                       "serv_hasta": lote.get("serv_hasta") or "",
-                      "items": [{k: it[k] for k in CAMPOS_ITEM} for it in items[:500]]})
+                      "items": [{k: it.get(k, "") for k in CAMPOS_ITEM} for it in items[:500]]})
 
 
 def encolar_facturador_cert(cuit: str, accion: str, por: str, razon_social: str = "", crt: str = "",

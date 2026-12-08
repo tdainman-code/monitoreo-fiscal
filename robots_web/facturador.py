@@ -246,7 +246,7 @@ def guardar_ficha(cuit: str, datos: dict) -> str:
                   rescindido=str(datos.get("rescindido") or "")[:10], dia_factura=min(28, max(1, int(_num(datos.get("dia_factura")) or 1))),
                   proximo_ajuste=str(datos.get("proximo_ajuste") or "")[:10], ajuste_nota=str(datos.get("ajuste_nota") or "")[:200],
                   concepto=str(datos.get("concepto") or "")[:200], obs=str(datos.get("obs") or "")[:300],
-                  mes_ref=datos.get("mes_ref") if datos.get("mes_ref") in MES_REF else "actual")
+                  mes_ref=datos.get("mes_ref") if datos.get("mes_ref") in MES_REF else mes_ref_defecto(tipo))
     if not campos["receptor"]:
         return "Falta el nombre del receptor"
     fid = datos.get("id")
@@ -592,13 +592,17 @@ def armar_mes(cuit: str, anio: int, mes: int, por: str = "sistema") -> dict:
                 valor = u["importe"]
                 motivo = (motivo + "; " if motivo else "") + f"Valor sugerido: el de la última factura ({u['fecha']})"
         act = c["actividades"].get(f["actividad"]) or next(iter(c["actividades"].values()))
-        desc = (concepto_con_mes(f["concepto"], f.get("mes_ref", "actual"), ini) if f["concepto"] else "") \
-            or (f"Alquiler {ini:%m/%Y}" if f["tipo"] == "alquiler" else concepto_con_mes("Honorarios", f.get("mes_ref", "actual"), ini))
+        mref = f.get("mes_ref", mes_ref_defecto(f["tipo"]))
+        desc = (concepto_con_mes(f["concepto"], mref, ini) if f["concepto"] else "") \
+            or (f"Alquiler {ini:%m/%Y}" if f["tipo"] == "alquiler" else concepto_con_mes("Honorarios", mref, ini))
+        p_desde, p_hasta = mes_facturado(mref, ini)          # 08/12/2026: período facturado = el mes de la columna Mes
         n += 1
-        items.append(_item(c, n, lid, f, emisor=cuit, emisor_cond=c["condicion"], pv=c["pv"], ambiente=c["ambiente"],
-                           receptor=f["receptor"], doc_nro=f["doc_nro"], cond_iva=f["cond_iva"], desc=desc,
-                           importe=valor, moneda=f["moneda"], iva=act["iva"] if c["condicion"] == "RI" else "C",
-                           fecha_serv=ini.isoformat(), auto=auto, motivo=motivo))
+        it = _item(c, n, lid, f, emisor=cuit, emisor_cond=c["condicion"], pv=c["pv"], ambiente=c["ambiente"],
+                   receptor=f["receptor"], doc_nro=f["doc_nro"], cond_iva=f["cond_iva"], desc=desc,
+                   importe=valor, moneda=f["moneda"], iva=act["iva"] if c["condicion"] == "RI" else "C",
+                   fecha_serv=p_desde.isoformat(), auto=auto, motivo=motivo)
+        it["serv_hasta"] = p_hasta.isoformat()
+        items.append(it)
     lo = {"id": lid, "cuit": cuit, "razon_social": c["razon_social"], "tipo": "mensual", "periodo": f"{ini:%m/%Y}",
           "creado": dt.datetime.now().isoformat(timespec="seconds"), "creado_por": por, "estado": "borrador",
           "avisos": [], "items": items, "confirmado_por": "", "serv_hasta": fin.isoformat()}
@@ -642,6 +646,20 @@ MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto
 
 # 08/12/2026 (Gaby): columna «Mes» al lado del concepto: «Honorarios» + mes en curso → «Honorarios diciembre 2026»
 MES_REF = {"actual": "mes en curso", "anterior": "mes anterior", "siguiente": "mes siguiente", "": "sin mes"}
+
+
+def mes_ref_defecto(tipo: str) -> str:
+    """Gaby 08/12/2026: los honorarios se cobran por mes vencido; los alquileres, por mes adelantado (el en curso)."""
+    return "anterior" if tipo == "recurrente" else "actual"
+
+
+def mes_facturado(mes_ref: str, ini: dt.date) -> tuple[dt.date, dt.date]:
+    """(desde, hasta) del mes que se factura, según la columna Mes; «sin mes» = el mes del lote."""
+    d = {"anterior": -1, "siguiente": 1}.get(mes_ref or "", 0)
+    m0 = ini.year * 12 + ini.month - 1 + d
+    desde = dt.date(m0 // 12, m0 % 12 + 1, 1)
+    hasta = (desde.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
+    return desde, hasta
 
 
 def concepto_con_mes(concepto: str, mes_ref: str, ini: dt.date) -> str:
@@ -743,8 +761,12 @@ def aplicar_cambios(lo: dict, form: dict) -> None:
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fs) and fs != it["fecha_serv"]:
             it["fecha_serv"] = fs
             d = dt.date.fromisoformat(fs)
-            it["desc"] = re.sub(r"F sesion: [\d-]+$", f"F sesion: {_f_sesion(d)}", it["desc"]) \
-                if "F sesion:" in it["desc"] else it["desc"] + f" F sesion: {_f_sesion(d)}"
+            if lo.get("tipo") == "semanal" or "F sesion:" in it["desc"]:
+                it["desc"] = re.sub(r"F sesion: [\d-]+$", f"F sesion: {_f_sesion(d)}", it["desc"]) \
+                    if "F sesion:" in it["desc"] else it["desc"] + f" F sesion: {_f_sesion(d)}"
+        fh = form.get(f"hasta_{k}") or ""
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fh):
+            it["serv_hasta"] = max(fh, it["fecha_serv"])          # período facturado editable (08/12/2026)
         if it["incluir"] and not it["fecha_serv"]:
             it["incluir"] = False
             it["motivo"] = "Falta la fecha de la sesión"

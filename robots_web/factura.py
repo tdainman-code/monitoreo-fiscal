@@ -173,7 +173,7 @@ def datos(c: dict, lo: dict, it: dict, vista_previa: bool = False) -> dict:
             m[k] = auto.get(k, "")
     imp = importes(it, r.get("total"))
     nro = int(r.get("nro") or 0)
-    hasta = lo.get("serv_hasta") or it.get("fecha_serv") or ""
+    hasta = it.get("serv_hasta") or lo.get("serv_hasta") or it.get("fecha_serv") or ""
     return {
         "m": m, "fuente_css": FUENTES[m["fuente"]][0], "fuente_google": FUENTES[m["fuente"]][1],
         "letra": it["letra"], "codigo": f"{TIPO[it['letra']]:02d}", "pv": f"{int(it['pv'] or 0):05d}",

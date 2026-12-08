@@ -425,7 +425,29 @@ chk(fz.concepto_con_mes("Honorarios", "actual", dt.date(2026, 12, 1)) == "Honora
     and fz.concepto_con_mes("Abono {mes}", "anterior", dt.date(2026, 12, 1)) == "Abono diciembre 2026",
     "concepto + mes (en curso / anterior / siguiente / sin mes)")
 h = cl.get(f"/facturador/{EST}").get_data(as_text=True)
-chk("<th>Mes</th>" in h and "Días (sesiones)" not in h, "planilla con la columna Mes y sin Días si no hay sesiones")
+chk("<th>Mes facturado</th>" in h and "Días (sesiones)" not in h, "planilla con la columna Mes y sin Días si no hay sesiones")
+
+# ---------- mes vencido: el lote de diciembre factura noviembre (Gaby 08/12/2026: "hoy facturo honorarios noviembre")
+MV = "30900099998"
+cmv = fz.config(MV); cmv["fichas"] = []; fz.guardar_config(cmv)
+fz.guardar_ficha(MV, {"tipo": "recurrente", "receptor": "CLIENTE VENCIDO", "doc_nro": "30900066674", "cond_iva": "Responsable Inscripto",
+                      "valor": 100000, "concepto": "Honorarios"})
+fz.guardar_ficha(MV, {"tipo": "alquiler", "receptor": "INQUILINO", "doc_nro": "20900088893", "cond_iva": "Monotributo",
+                      "valor": 300000, "concepto": "Alquiler", "desde": "2026-01-01", "hasta": "2027-12-31"})
+lmv = fz.armar_mes(MV, 2026, 12)
+hv = next(i for i in lmv["items"] if i["receptor"] == "CLIENTE VENCIDO")
+al = next(i for i in lmv["items"] if i["receptor"] == "INQUILINO")
+chk(hv["desc"] == "Honorarios noviembre 2026" and hv["fecha_serv"] == "2026-11-01" and hv["serv_hasta"] == "2026-11-30",
+    f"recurrente por mes vencido: noviembre del 1 al 30 ({hv['desc']}, {hv['fecha_serv']} – {hv['serv_hasta']})")
+chk(al["desc"] == "Alquiler diciembre 2026" and al["fecha_serv"] == "2026-12-01" and al["serv_hasta"] == "2026-12-31",
+    "alquiler por mes adelantado: diciembre")
+fz.confirmar(lmv["id"], "gaby", {f"incluir_{hv['id']}": "1", f"fecha_{hv['id']}": "2026-11-01", f"hasta_{hv['id']}": "2026-11-15"})
+pe = [json.load(open(x)) for x in glob.glob(f"{R}/bandeja/pedidos/*.json")]
+pe = [x for x in pe if x["robot"] == "facturador_emitir" and x["lote"] == lmv["id"]]
+chk(pe and pe[0]["items"][0]["serv_hasta"] == "2026-11-15" and "F sesion" not in pe[0]["items"][0]["desc"],
+    "el período editado en el lote va al robot (y no se le agrega «F sesion»)")
+ca = fe.armar(pe[0]["items"][0], dt.date(2026, 12, 8), 1.0, pe[0]["serv_hasta"])
+chk(ca["serv_desde"] == "20261101" and ca["serv_hasta"] == "20261115", "el robot informa a ARCA el período de cada renglón")
 
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
