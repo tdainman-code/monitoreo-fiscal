@@ -13,6 +13,9 @@
 <td><select name="iva_{{ k }}">{% for i in ivas %}<option value="{{ i }}" {{ 'selected' if a.iva == i }}>{{ 'Exento' if i == 'exento' else i ~ ' %' }}</option>{% endfor %}</select></td>
 <td><input name="desc_{{ k }}" value="{{ a.desc }}" size="80"></td></tr>{% endfor %}</table>{% endif %}
 <button>Guardar</button></form>
+{% if es_admin and c.condicion == 'RI' %}<form method="post" style="margin:-.5rem 0 1rem"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="act_inscripcion">
+<button class="gris">Traer las actividades de la inscripción (Sistema Registral / Padrón Web)</button>
+<small class="sutil">Reemplaza la lista de arriba por las actividades de este CUIT en ARCA.</small></form>{% endif %}
 
 {% if es_admin %}<h2>Certificado de ARCA (una vez por contribuyente)</h2>
 <div class="caja">

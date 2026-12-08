@@ -301,5 +301,19 @@ chk(r.status_code == 302 and fz.config(NOCLI)["razon_social"] == "PROPIA DE PRUE
     f"alta con CUIT a mano (no cliente) ({r.status_code})")
 chk(cl.get(f"/facturador/{NOCLI}").status_code == 200, "su pantalla abre")
 
+# ---------- actividades de la inscripción (Gaby 08/12/2026: Tallpir mostraba las de la psicóloga)
+os.makedirs(os.path.join(_datos.DATOS, NOCLI, "sistema_registral"), exist_ok=True)
+json.dump({"actividades": [{"codigo": "410011", "descripcion": "CONSTRUCCIÓN, REFORMA Y REPARACIÓN DE EDIFICIOS", "orden": "2"},
+                           {"codigo": "682091", "descripcion": "SERVICIOS INMOBILIARIOS", "orden": "1"}]},
+          open(os.path.join(_datos.DATOS, NOCLI, "sistema_registral", "2026-12-01.json"), "w"))
+chk(fz.traer_actividades(NOCLI) == 2 and list(fz.config(NOCLI)["actividades"])[0].startswith("682091")
+    and fz.config(NOCLI)["actividades"][list(fz.config(NOCLI)["actividades"])[0]]["iva"] == "21",
+    "trae las actividades de la inscripción, en el orden de ARCA, al 21 %")
+NUEVO2 = "20900099993"
+chk(list(fz.config(NUEVO2)["actividades"]) == list(fz.ACTIVIDADES_DEFECTO), "sin inscripción bajada: las de siempre")
+r = cl.get(f"/facturador/{NOCLI}")
+chk("Traer las actividades de la inscripción" in r.get_data(as_text=True) and "682091" in r.get_data(as_text=True),
+    "pantalla con el botón y las actividades")
+
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

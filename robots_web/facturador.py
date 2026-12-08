@@ -119,9 +119,48 @@ def config(cuit: str) -> dict:
     # 07/12/2026 (Gaby): emitir solo si nadie confirma después del 2º aviso. Por contribuyente: la psicóloga sí
     # (si algo sale mal se anula con nota de crédito); los demás, apagado salvo que se active en su ficha.
     c.setdefault("emision_automatica", False)
-    c.setdefault("actividades", json.loads(json.dumps(ACTIVIDADES_DEFECTO)))
+    if "actividades" not in c:
+        c["actividades"] = actividades_inscripcion(cuit) or json.loads(json.dumps(ACTIVIDADES_DEFECTO))
     c.setdefault("fichas", [])
     return c
+
+
+def actividades_inscripcion(cuit: str) -> dict:
+    """08/12/2026 (Gaby: "para Tallpir me trae las actividades de otra empresa"): las actividades de la inscripción
+    que ya bajó el robot (Sistema Registral; si no, Padrón Web de COMARB), en el orden de ARCA. IVA 21 % y como
+    descripción de la factura la de la actividad; se ajustan en la ficha. {} si el robot todavía no las bajó."""
+    try:
+        from . import datos
+        acts = sorted(datos.registral(cuit).get("actividades") or [],
+                      key=lambda a: int(re.sub(r"\D", "", str(a.get("orden") or "")) or 99))
+        if not acts:
+            cm = datos._leer(datos._ultimo(os.path.join(datos.DATOS, cuit, "padron_cm", "*.json"))) or {}
+            acts = [a for a in cm.get("actividades") or [] if not a.get("baja")]
+    except Exception:
+        return {}
+    out = {}
+    for a in acts:
+        cod, desc = str(a.get("codigo") or "").strip(), re.sub(r"\s+", " ", str(a.get("descripcion") or "")).strip()
+        if not (cod or desc):
+            continue
+        nombre = re.sub(r"[^\w ]", "", f"{cod} {desc}".strip(), flags=re.U)[:60].strip()
+        out.setdefault(nombre, {"desc": (desc.capitalize() or "Servicios profesionales") + ".", "iva": "21"})
+    return out
+
+
+def traer_actividades(cuit: str) -> int:
+    """Reemplaza las actividades por las de la inscripción; las fichas que usaban otra pasan a la primera."""
+    nuevas = actividades_inscripcion(cuit)
+    if not nuevas:
+        raise ErrorFacturador("Todavía no hay actividades bajadas de ARCA para este CUIT (Sistema Registral / Padrón "
+                              "Web): pedí la corrida del cliente y volvé a intentar")
+    c = config(cuit)
+    c["actividades"] = nuevas
+    for f in c["fichas"]:
+        if f.get("actividad") not in nuevas:
+            f["actividad"] = next(iter(nuevas))
+    guardar_config(c)
+    return len(nuevas)
 
 
 def estado_certificado(cuit: str) -> dict:

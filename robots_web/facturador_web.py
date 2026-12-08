@@ -98,6 +98,10 @@ def registrar(app, A):
                     hoy = dt.date.today()
                     lo = fz.armar_semana(cuit, hoy + dt.timedelta(days=4 - hoy.weekday()), session["usuario"])
                     return redirect(url_for("facturador_lote", lid=lo["id"]))
+                elif acc == "act_inscripcion":
+                    if not puede_admin():
+                        abort(403)
+                    flash(f"{fz.traer_actividades(cuit)} actividad(es) traídas de la inscripción en ARCA", "ok")
                 elif acc == "suelta":
                     lo = fz.factura_suelta(cuit, f, session["usuario"])
                     A.usuarios.registrar(session["usuario"], "facturador: factura suelta", cuit, A._ip())
