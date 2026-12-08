@@ -119,7 +119,7 @@ Environment=ROBOTS_RAIZ=/var/lib/robots
 Environment=ROBOTS_WEB_DATOS=/var/lib/robots-web
 Environment=ROBOTS_BANDEJA=/var/lib/robots-bandeja
 WorkingDirectory=/opt/robots-web
-ExecStart=/opt/robots-web/venv/bin/gunicorn -w 3 -b 127.0.0.1:8000 --forwarded-allow-ips=127.0.0.1 --access-logfile - robots_web.app:app
+ExecStart=/opt/robots-web/venv/bin/gunicorn -w 3 -k gthread --threads 4 --timeout 120 -b 127.0.0.1:8000 --forwarded-allow-ips=127.0.0.1 --access-logfile - robots_web.app:app
 Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict

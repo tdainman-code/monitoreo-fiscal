@@ -38,5 +38,39 @@
 {% with m = get_flashed_messages(with_categories=true) %}{% for cat, t in m %}<div class="aviso {{ cat }}">{{ t }}</div>{% endfor %}{% endwith %}
 {% block cuerpo %}{% endblock %}
 </main>
+<div id="cargando" aria-hidden="true"><div class="barra-c"></div><span>Cargando…</span></div>
+<style>
+#cargando{display:none;position:fixed;inset:0 0 auto 0;z-index:9999;pointer-events:none}
+#cargando .barra-c{height:3px;background:#2563eb;animation:carga 1.4s ease-in-out infinite;transform-origin:left}
+#cargando span{position:fixed;top:10px;right:14px;background:#1e293b;color:#fff;font:600 12px Arial,sans-serif;
+  padding:6px 12px;border-radius:99px;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+@keyframes carga{0%{transform:scaleX(0)}60%{transform:scaleX(.8)}100%{transform:scaleX(1);opacity:.3}}
+body.navegando{cursor:progress}
+</style>
+<script>
+/* 08/12/2026 (Gaby: "tengo que tocar muchas veces para que vaya"): al tocar un enlace o un botón se ve al instante que
+   está cargando y los clics repetidos se ignoran (cada clic de más le hacía preparar otra página al servidor). */
+(function(){
+  let yendo = false;
+  const mostrar = () => { yendo = true; document.getElementById('cargando').style.display = 'block'; document.body.classList.add('navegando'); };
+  window.addEventListener('pageshow', () => { yendo = false; document.getElementById('cargando').style.display = 'none'; document.body.classList.remove('navegando'); });
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || a.target === '_blank' || a.hasAttribute('download')) return;
+    const h = a.getAttribute('href') || '';
+    if (h.startsWith('#') || h.startsWith('javascript:') || h.startsWith('mailto:') || a.origin !== location.origin) return;
+    if (/\.(xlsx|pdf|zip|csv|csr|crt|tgz)(\?|$)/i.test(h)) return;
+    if (yendo) { e.preventDefault(); return; }
+    mostrar();
+  }, true);
+  document.addEventListener('submit', e => {
+    if (e.defaultPrevented) return;
+    if (yendo) { e.preventDefault(); return; }
+    const f = e.target;
+    if (f.target === '_blank' || f.hasAttribute('data-sin-carga')) return;
+    setTimeout(() => { if (!e.defaultPrevented) mostrar(); }, 0);
+  });
+})();
+</script>
 </body>
 </html>
