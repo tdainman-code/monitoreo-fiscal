@@ -345,8 +345,11 @@ def historial(carpeta: str, comps: list[dict], hoy: str) -> dict:
     except (OSError, ValueError):
         h = {"comprobantes": {}}
     vistos = h.setdefault("comprobantes", {})
+    # 08/12/2026: lecturas malas de la grilla (número 0) no son comprobantes: se sacan del historial
+    for k in [k for k, v in vistos.items() if not int(v.get("numero") or 0)]:
+        vistos.pop(k)
     actuales = set()
-    for c in comps:
+    for c in [c for c in comps if int(c.get("numero") or 0)]:
         k = _clave(c)
         actuales.add(k)
         previo = vistos.get(k) or {}

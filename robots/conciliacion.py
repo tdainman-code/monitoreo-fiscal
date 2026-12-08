@@ -434,12 +434,12 @@ def conciliar(cuit: str) -> dict:
         # 08/12/2026 (Gaby): el crédito fiscal que importa es el DECLARADO (Libro IVA del Portal IVA); si no se computó,
         # el que informa ARCA en la grilla y, si no, el de Mis Comprobantes
         cl, cm = liva_c.get(k) or liva_c.get(k[:1] + k[2:]), mc_c.get(k) or mc_c.get(k[:1] + k[2:])
-        if donde and cl:
-            cf, cf_fuente = float(cl.get("iva") or 0), "Libro IVA"
+        if donde and cl:                         # en valor absoluto: el signo lo pone la NC más abajo
+            cf, cf_fuente = abs(float(cl.get("iva") or 0)), "Libro IVA"
         elif o.get("iva"):
-            cf, cf_fuente = float(o["iva"]), "ARCA (observados)"
+            cf, cf_fuente = abs(float(o["iva"])), "ARCA (observados)"
         elif cm:
-            cf, cf_fuente = float(cm.get("iva") or 0), "Mis Comprobantes"
+            cf, cf_fuente = abs(float(cm.get("iva") or 0)), "Mis Comprobantes"
         else:
             cf, cf_fuente = 0.0, ""
         if not o.get("total") and (cl or cm):

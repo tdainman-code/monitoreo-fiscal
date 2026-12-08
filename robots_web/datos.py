@@ -650,8 +650,8 @@ def apoc_salieron(cuit: str) -> dict:
     h = _leer(os.path.join(DATOS, cuit, "observados", "observados_historial.json")) or {}
     out = []
     for c in (h.get("comprobantes") or {}).values():
-        if not c.get("dejo_de_figurar") or c.get("nc"):
-            continue
+        if not c.get("dejo_de_figurar") or c.get("nc") or not int(c.get("numero") or 0):
+            continue                                    # número 0 = lectura mala de la grilla (08/12/2026)
         per = str(c.get("fecha") or "")[:7]
         liva = _leer(os.path.join(DATOS, cuit, "libro_iva", f"{per}.json")) if per else None
         en_dj = None
@@ -1628,7 +1628,8 @@ def resumen_riesgo_apoc(comps: list[dict]) -> str:
             m = m or str(o["riesgo"])
             if m not in motivos:
                 motivos.append(m)
-        cf = sum(float(o.get("cf") if o.get("cf") is not None else (o.get("iva") or 0)) for o in lista)
+        cf = sum(float(o["cf"]) if o.get("cf") is not None else
+                 abs(float(o.get("iva") or 0)) * (-1 if o.get("nc") else 1) for o in lista)   # la NC resta
         cf_txt = f"{abs(cf):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
         out.append(f"{n}: {len(lista)} · {'; '.join(motivos)} · crédito fiscal $ {cf_txt}")
     return out
