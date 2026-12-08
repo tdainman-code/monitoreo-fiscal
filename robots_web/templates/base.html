@@ -15,6 +15,15 @@
 <title>{% block titulo %}Estudio{% endblock %} · Monitoreo fiscal</title>
 </head>
 <body class="{{ 'con-menu' if session.usuario }}">
+<div id="cargando" aria-hidden="true" style="display:block"><div class="barra-c"></div><span>Cargando…</span></div>
+<style>
+#cargando{display:none;position:fixed;inset:0 0 auto 0;z-index:9999;pointer-events:none}
+#cargando .barra-c{height:3px;background:#2563eb;animation:carga 1.4s ease-in-out infinite;transform-origin:left}
+#cargando span{position:fixed;top:10px;right:14px;background:#1e293b;color:#fff;font:600 12px Arial,sans-serif;
+  padding:6px 12px;border-radius:99px;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+@keyframes carga{0%{transform:scaleX(0)}60%{transform:scaleX(.8)}100%{transform:scaleX(1);opacity:.3}}
+body.navegando{cursor:progress}
+</style>
 {% if session.usuario %}
 <aside class="lateral">
   <a class="marca" href="{{ url_for('inicio') }}"><span class="logo">MF</span><span>Monitoreo<br><small>fiscal</small></span></a>
@@ -38,21 +47,14 @@
 {% with m = get_flashed_messages(with_categories=true) %}{% for cat, t in m %}<div class="aviso {{ cat }}">{{ t }}</div>{% endfor %}{% endwith %}
 {% block cuerpo %}{% endblock %}
 </main>
-<div id="cargando" aria-hidden="true"><div class="barra-c"></div><span>Cargando…</span></div>
-<style>
-#cargando{display:none;position:fixed;inset:0 0 auto 0;z-index:9999;pointer-events:none}
-#cargando .barra-c{height:3px;background:#2563eb;animation:carga 1.4s ease-in-out infinite;transform-origin:left}
-#cargando span{position:fixed;top:10px;right:14px;background:#1e293b;color:#fff;font:600 12px Arial,sans-serif;
-  padding:6px 12px;border-radius:99px;box-shadow:0 4px 12px rgba(0,0,0,.2)}
-@keyframes carga{0%{transform:scaleX(0)}60%{transform:scaleX(.8)}100%{transform:scaleX(1);opacity:.3}}
-body.navegando{cursor:progress}
-</style>
 <script>
 /* 08/12/2026 (Gaby: "tengo que tocar muchas veces para que vaya"): al tocar un enlace o un botón se ve al instante que
    está cargando y los clics repetidos se ignoran (cada clic de más le hacía preparar otra página al servidor). */
 (function(){
   let yendo = false;
   const mostrar = () => { yendo = true; document.getElementById('cargando').style.display = 'block'; document.body.classList.add('navegando'); };
+  const listo = () => { if (!yendo) { document.getElementById('cargando').style.display = 'none'; document.body.classList.remove('navegando'); } };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', listo); else listo();
   window.addEventListener('pageshow', () => { yendo = false; document.getElementById('cargando').style.display = 'none'; document.body.classList.remove('navegando'); });
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href]');
