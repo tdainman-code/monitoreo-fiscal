@@ -8,10 +8,15 @@
 <label>Ambiente <select name="ambiente"><option value="produccion">producción</option><option value="homologacion" {{ 'selected' if c.ambiente == 'homologacion' }}>homologación</option></select></label>
 <label><input type="checkbox" name="activo" value="1" {{ 'checked' if c.activo }}> Activo (arma y avisa solo)</label>
 <label title="Si nadie confirma el lote al día hábil siguiente del 2º aviso, se emiten solos los renglones automáticos. Si algo sale mal, se anula con nota de crédito."><input type="checkbox" name="emision_automatica" value="1" {{ 'checked' if c.emision_automatica }}> Emitir solo si nadie confirma después del 2º aviso</label>
-{% if c.condicion == 'RI' %}<table class="tabla"><tr><th>Actividad</th><th>IVA</th><th>Descripción en la factura</th></tr>
-{% for n, a in c.actividades.items() %}{% set k = n.replace(' ', '_') %}<tr><td>{{ n }}</td>
-<td><select name="iva_{{ k }}">{% for i in ivas %}<option value="{{ i }}" {{ 'selected' if a.iva == i }}>{{ 'Exento' if i == 'exento' else i ~ ' %' }}</option>{% endfor %}</select></td>
-<td><input name="desc_{{ k }}" value="{{ a.desc }}" size="80"></td></tr>{% endfor %}</table>{% endif %}
+{% if c.condicion == 'RI' %}<div class="planilla-caja" style="margin:8px 0"><table class="planilla"><thead><tr><th>Actividad</th><th>IVA</th><th>Descripción en la factura</th><th>Quitar</th></tr></thead><tbody>
+{% for n, a in c.actividades.items() %}<tr><td><input type="hidden" name="act-{{ loop.index0 }}-orig" value="{{ loop.index0 }}"><input name="act-{{ loop.index0 }}-nombre" value="{{ n }}" style="min-width:220px"></td>
+<td><select name="act-{{ loop.index0 }}-iva" style="min-width:90px">{% for i in ivas %}<option value="{{ i }}" {{ 'selected' if a.iva == i }}>{{ 'Exento' if i == 'exento' else i ~ ' %' }}</option>{% endfor %}</select></td>
+<td><input name="act-{{ loop.index0 }}-desc" value="{{ a.desc }}" style="min-width:420px"></td>
+<td>{% if c.actividades|length > 1 %}<label><input type="checkbox" name="act-{{ loop.index0 }}-quitar" value="1"> ✕</label>{% endif %}</td></tr>{% endfor %}
+{% for k in range(2) %}{% set i = c.actividades|length + k %}<tr class="nueva"><td><input name="act-{{ i }}-nombre" placeholder="nueva actividad…" style="min-width:220px"></td>
+<td><select name="act-{{ i }}-iva" style="min-width:90px">{% for x in ivas %}<option value="{{ x }}" {{ 'selected' if x == '21' }}>{{ 'Exento' if x == 'exento' else x ~ ' %' }}</option>{% endfor %}</select></td>
+<td><input name="act-{{ i }}-desc" placeholder="lo que dice la factura" style="min-width:420px"></td><td></td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
 <button>Guardar</button></form>
 {% if es_admin and c.condicion == 'RI' %}<form method="post" style="margin:-.5rem 0 1rem"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="act_inscripcion">
 <button class="gris">Traer las actividades de la inscripción (Sistema Registral / Padrón Web)</button>

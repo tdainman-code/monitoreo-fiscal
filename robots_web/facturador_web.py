@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 from flask import Response, abort, flash, redirect, render_template, request, session, url_for
 
@@ -73,12 +74,24 @@ def registrar(app, A):
                     c["emision_automatica"] = f.get("emision_automatica") == "1"
                     if f.get("condicion") in fz.CONDICIONES:
                         c["condicion"] = f["condicion"]
-                    for nombre in list(c["actividades"]):
-                        k = nombre.replace(" ", "_")
-                        if f.get(f"iva_{k}") in fz.IVAS:
-                            c["actividades"][nombre]["iva"] = f[f"iva_{k}"]
-                        if f.get(f"desc_{k}"):
-                            c["actividades"][nombre]["desc"] = f[f"desc_{k}"].strip()[:250]
+                    # 08/12/2026: las actividades se editan como planilla (nombre, IVA, descripción; agregar y quitar)
+                    if any(k.startswith("act-") for k in f):
+                        viejas, nuevas, ren = list(c["actividades"]), {}, {}
+                        for i in sorted({int(k.split("-")[1]) for k in f if k.startswith("act-") and k.split("-")[1].isdigit()}):
+                            nom = re.sub(r"\s+", " ", f.get(f"act-{i}-nombre", "")).strip()[:60]
+                            if not nom or f.get(f"act-{i}-quitar") or nom in nuevas:
+                                continue
+                            nuevas[nom] = {"iva": f.get(f"act-{i}-iva") if f.get(f"act-{i}-iva") in fz.IVAS else "21",
+                                           "desc": (f.get(f"act-{i}-desc") or "").strip()[:250] or nom}
+                            o = f.get(f"act-{i}-orig", "")
+                            if o.isdigit() and int(o) < len(viejas):
+                                ren[viejas[int(o)]] = nom            # renombrada: las fichas la siguen
+                        if nuevas:
+                            c["actividades"] = nuevas
+                            for x in c["fichas"]:
+                                x["actividad"] = ren.get(x.get("actividad"), x.get("actividad"))
+                                if x.get("actividad") not in nuevas:
+                                    x["actividad"] = next(iter(nuevas))
                     fz.guardar_config(c)
                     flash("Configuración guardada", "ok")
                 elif acc == "planilla":

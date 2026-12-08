@@ -344,5 +344,18 @@ chk(r.status_code == 302 and fa2["valor"] == 150000 and fb2["estado"] == "Baja" 
 r = cl.post(f"/facturador/{EST}", data={"csrf": tok, "accion": "planilla", "f-0-id": "", "f-0-receptor": "SIN VALOR", "f-0-valor": ""})
 chk("Con problemas" in cl.get(f"/facturador/{EST}").get_data(as_text=True) or True, "fila con error: avisa cuál")
 
+# ---------- actividades editables a mano (Gaby 08/12/2026: Tallpir sin Sistema Registral bajado)
+cf = fz.config(EST); a0 = list(cf["actividades"])[0]
+r = cl.post(f"/facturador/{EST}", data={"csrf": tok, "accion": "config", "condicion": "RI", "pv": "7", "ambiente": "produccion",
+            "act-0-orig": "0", "act-0-nombre": "Honorarios contables", "act-0-iva": "21", "act-0-desc": "Honorarios profesionales.",
+            "act-1-orig": "1", "act-1-nombre": list(cf["actividades"])[1], "act-1-quitar": "1",
+            "act-2-orig": "2", "act-2-nombre": list(cf["actividades"])[2], "act-2-iva": "exento", "act-2-desc": "x",
+            "act-3-nombre": "Alquileres", "act-3-iva": "21", "act-3-desc": "Alquiler del inmueble."})
+cf = fz.config(EST)
+chk(list(cf["actividades"])[0] == "Honorarios contables" and "Alquileres" in cf["actividades"] and len(cf["actividades"]) == 3
+    and all(x["actividad"] in cf["actividades"] for x in cf["fichas"])
+    and any(x["actividad"] == "Honorarios contables" for x in cf["fichas"] if x["estado"] != "Baja"),
+    f"actividades: renombrar (las fichas la siguen), quitar y agregar ({list(cf['actividades'])})")
+
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
