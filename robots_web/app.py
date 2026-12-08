@@ -2501,6 +2501,23 @@ def robots_en_curso_json():
     return e
 
 
+@app.route("/robots/bandeja", methods=["POST"])
+@requiere_login
+def robots_bandeja():
+    """Pausar / reanudar los pedidos de corrida en espera (08/12/2026). Solo administradores y supervisores."""
+    _controlar_csrf()
+    if not _ve_todos():
+        abort(403)
+    if request.form.get("accion") == "pausar":
+        n = pedidos.pausar_bandeja()
+        flash(f"Pausados {n} pedido(s): quedan apartados (no se pierden). El que está corriendo termina y después se libera el servidor.", "ok")
+    elif request.form.get("accion") == "reanudar":
+        n = pedidos.reanudar_bandeja()
+        flash(f"Reanudados {n} pedido(s): vuelven a la bandeja en el mismo orden.", "ok")
+    usuarios.registrar(session["usuario"], f"bandeja: {request.form.get('accion')}", "", _ip())
+    return redirect(url_for("robots") + "#pedidos")
+
+
 @app.route("/robots/reintentar", methods=["POST"])
 @requiere_login
 def reintentar_causa():
@@ -2534,7 +2551,7 @@ def robots():
                            pend=[x for x in pedidos.pendientes() if ok_(x)],
                            estado=[x for x in pedidos.estado() if ok_(x)], nombres=pedidos.ROBOTS,
                            en_curso=_en_curso_visible(), fallas=fallas, causas=datos.causas_fallas(fallas),
-                           robot_de_parte=pedidos.ROBOT_DE_PARTE, ve_todos=_ve_todos(),
+                           robot_de_parte=pedidos.ROBOT_DE_PARTE, ve_todos=_ve_todos(), pausados=pedidos.pausados(),
                            sin_jur=len({f["cuit"] for f in fallas if f["grupo"] == "sin_clave"
                                         and not str((usuarios.datos_cliente(f["cuit"]) or {}).get("jurisdicciones_iibb") or "").strip()}),
                            programadas=datos.corridas_programadas() if session.get("rol") == "admin" else None)

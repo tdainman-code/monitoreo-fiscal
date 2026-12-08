@@ -55,7 +55,11 @@
     document.getElementById('nc-n').textContent = n; barra.hidden = !n; }));
 })();
 </script>{% else %}<p class="sutil">Nada para corregir en las últimas corridas.</p>{% endif %}
-<h1>Pedidos desde la web</h1>
+<h1 id="pedidos">Pedidos desde la web</h1>
+{% if ve_todos %}{% set npaus = pausados %}<form method="post" action="{{ url_for('robots_bandeja') }}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+<input type="hidden" name="csrf" value="{{ csrf() }}"><span class="sutil">{{ pend|length }} en espera{% if npaus %} · <b>{{ npaus }} pausados</b>{% endif %}</span>
+{% if pend %}<button class="boton chico gris" name="accion" value="pausar" onclick="return confirm('¿Pausar los pedidos en espera? Quedan apartados y se reanudan con un botón.')">⏸ Pausar los pedidos en espera</button>{% endif %}
+{% if npaus %}<button class="boton chico" name="accion" value="reanudar">▶ Reanudar los {{ npaus }} pausados</button>{% endif %}</form>{% endif %}
 <table class="tabla"><thead><tr><th>Pedido</th><th>Cliente</th><th>Robot</th><th>Por</th><th>Estado</th><th>Detalle</th></tr></thead><tbody>
 {% for p in pend %}<tr><td>{{ p.fecha[:16]|replace('T', ' ') }}</td><td data-l="Cliente"><a href="{{ url_for('cliente', cuit=p.cuit) }}">{{ cuit_fmt(p.cuit) }}</a></td>
 <td data-l="Robot">{{ nombres.get(p.robot, p.robot) }}</td><td data-l="Por">{{ p.por }}</td><td data-l="Estado">⏳ en la bandeja</td><td></td></tr>{% endfor %}

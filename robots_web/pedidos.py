@@ -310,6 +310,53 @@ ROBOT_DE_PARTE["cuentas_tributarias"] = "todo_rapida"
 MAX_REINTENTO = 300
 
 
+def pausar_bandeja() -> int:
+    """08/12/2026: 500 reintentos en la bandeja tenían el candado general toda la tarde (no se instalaban versiones y
+    la diaria de las 20:00 no arrancaba). Se apartan los pedidos de corrida a bandeja/pedidos/pausados (el robot los
+    saltea al no encontrarlos) y se devuelven con reanudar_bandeja(), con el mismo nombre (mismo orden)."""
+    d = os.path.join(PEDIDOS, "pausados")
+    os.makedirs(d, exist_ok=True)
+    n = 0
+    for nombre in sorted(os.listdir(PEDIDOS)):
+        if not nombre.endswith(".json"):
+            continue
+        r = os.path.join(PEDIDOS, nombre)
+        try:
+            with open(r, encoding="utf-8") as f:
+                p = json.load(f)
+            if p.get("robot") in CARRIL_RAPIDO_PED or p.get("robot") in AVISOS:
+                continue
+            os.replace(r, os.path.join(d, nombre))
+            n += 1
+        except (OSError, ValueError):
+            continue
+    return n
+
+
+def pausados() -> int:
+    d = os.path.join(PEDIDOS, "pausados")
+    try:
+        return sum(1 for n in os.listdir(d) if n.endswith(".json"))
+    except OSError:
+        return 0
+
+
+def reanudar_bandeja(primero_cuit: str = "") -> int:
+    d = os.path.join(PEDIDOS, "pausados")
+    n = 0
+    try:
+        nombres = sorted(x for x in os.listdir(d) if x.endswith(".json"))
+    except OSError:
+        return 0
+    for nombre in nombres:
+        try:
+            os.replace(os.path.join(d, nombre), os.path.join(PEDIDOS, nombre))
+            n += 1
+        except OSError:
+            continue
+    return n
+
+
 def reintentar(pares: list[tuple[str, str]], por: str) -> tuple[int, int]:
     """Encola un pedido por (cuit, parte). Devuelve (encolados, salteados). No usa el tope de 30 de los botones sueltos."""
     if not listo():
