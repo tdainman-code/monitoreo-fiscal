@@ -33,10 +33,13 @@ def registrar(app, A):
                 A.usuarios.registrar(session["usuario"], "facturador: alta contribuyente", cu, A._ip())
                 return redirect(url_for("facturador_cliente", cuit=fz._cuit(cu)))
         filas = [c for c in fz.contribuyentes() if A._puede(c["cuit"])]
-        _rs = {c["cuit"]: c.get("razon_social", "") for c in A.datos.lista_clientes()}
+        _rs = {c["cuit"]: c.get("razon_social", "") for c in A.datos.lista_clientes()}  # noqa
         for c in filas:                      # 08/12/2026: los dados de alta desde la lista quedaban sin nombre
             c["razon_social"] = c.get("razon_social") or _rs.get(c["cuit"], "")
         abiertos = [lo for lo in fz.lotes(abiertos=True) if A._puede(lo["cuit"])]
+        for lo in abiertos:                  # 08/12/2026: lotes armados cuando el contribuyente no tenía razón social
+            lo["razon_social"] = lo.get("razon_social") or _rs.get(lo["cuit"], "") or next(
+                (c["razon_social"] for c in filas if c["cuit"] == lo["cuit"]), "")
         return render_template("facturador_lista.html", filas=filas, abiertos=abiertos, condiciones=fz.CONDICIONES,
                                es_admin=puede_admin(), clientes=[(c["cuit"], c.get("razon_social", "")) for c in A.datos.lista_clientes()])
 

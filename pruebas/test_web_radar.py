@@ -470,7 +470,9 @@ cl.post(f"/cliente/{C2}/datos", data={"csrf": token(r.text), "condicion_iva": "R
 r = cl.get(f"/cliente/{C2}")
 ok("Responsable inscripto" in r.text and "Tomás" in r.text, "datos del cliente guardados")
 cl.post(f"/cliente/{C2}/datos", data={"csrf": token(r.text), "condicion_iva": "<script>"})
-ok("<script>" not in cl.get(f"/cliente/{C2}").text, "datos del cliente: opción inválida descartada")
+from robots_web import usuarios as _us  # noqa: E402
+ok((_us.datos_cliente(C2) or {}).get("condicion_iva") != "<script>" and "&lt;script&gt;" not in cl.get(f"/cliente/{C2}").text,
+   "datos del cliente: opción inválida descartada")  # 08/12/2026: la página base ya tiene su propio <script>
 r = cl.get(f"/cliente/{C2}")
 r = cl.post(f"/cliente/{C2}/pedir", data={"csrf": token(r.text), "robot": "agip"}, follow_redirects=True)
 ok("Pedido enviado" in r.text and len([n for n in os.listdir(os.path.join(BANDEJA, "pedidos")) if n.endswith(".json")]) == 1, "pedido de corrida en la bandeja")
