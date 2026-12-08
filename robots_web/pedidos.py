@@ -369,7 +369,7 @@ def reintentar(pares: list[tuple[str, str]], por: str) -> tuple[int, int]:
             salteados += 1
             continue
         p = {"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": por, "cuit": cuit,
-             "robot": robot}
+             "robot": robot, "reintento": True}
         _escribir(p)
         ya.add((cuit, robot))
         hechos += 1
@@ -386,7 +386,8 @@ def encolar(cuit: str, robot: str, por: str, fecha_cierre: str = "", periodo: st
     ya = pendientes()
     if any(p.get("cuit") == cuit and p.get("robot") == robot for p in ya):
         raise ErrorPedido("Ya hay un pedido igual esperando")
-    if len(ya) >= MAX_PENDIENTES:
+    # 08/12/2026: el tope es para los pedidos sueltos; los reintentos masivos (marcados) no cuentan
+    if sum(1 for x in ya if not x.get("reintento")) >= MAX_PENDIENTES + MAX_REINTENTO:
         raise ErrorPedido("Hay demasiados pedidos en espera; probá más tarde")
     p = {"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": por,
          "cuit": cuit, "robot": robot}
@@ -399,7 +400,9 @@ def encolar(cuit: str, robot: str, por: str, fecha_cierre: str = "", periodo: st
                 or not 1 <= int(meses) <= MAX_MESES_RANGO:
             raise ErrorPedido("Rango especial inválido")
         p["periodo"], p["meses"] = periodo, int(meses)
-    ruta = os.path.join(PEDIDOS, f"{p['fecha'].replace(':', '')}_{p['id'][:8]}.json")
+    # 08/12/2026 (Gaby: "hay demasiados pedidos en espera"): lo pedido a mano pasa ADELANTE de los reintentos masivos
+    # (el robot toma la bandeja por orden de nombre y "0prio_" va primero)
+    ruta = os.path.join(PEDIDOS, f"0prio_{p['fecha'].replace(':', '')}_{p['id'][:8]}.json")
     tmp = ruta + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o660)
     with os.fdopen(fd, "w", encoding="utf-8") as f:

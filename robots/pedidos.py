@@ -517,9 +517,17 @@ def _correr_lista(lista, rapido: bool = False) -> int:
     from .correr import _publicar, candado_cliente, correr_uno
     hechos = 0
     t0 = dt.datetime.now()
+    mias = {os.path.basename(r) for r, _ in lista}
     for ruta, p in lista:
         if not rapido and (dt.datetime.now() - t0).total_seconds() > TANDA_MIN * 60:
             break
+        # 08/12/2026: un pedido hecho a mano (0prio_) que llegó después corta la tanda para entrar enseguida
+        if not rapido and not os.path.basename(ruta).startswith("0prio_") and hechos:
+            try:
+                if any(n.startswith("0prio_") and n.endswith(".json") and n not in mias for n in os.listdir(os.path.dirname(ruta))):
+                    break
+            except OSError:
+                pass
         try:
             os.remove(ruta)                                  # se saca de la bandeja ANTES de correr (no repetir)
         except FileNotFoundError:
