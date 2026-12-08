@@ -115,6 +115,11 @@ def registrar(app, A):
             c["razon_social"] = info.get("razon_social", "")
         editar = next((x for x in c["fichas"] if x["id"] == request.args.get("editar")), None)
         cert = fz.estado_certificado(cuit)
+        try:                                 # 08/12/2026: el último pedido de certificado (en cola / error / terminado)
+            cert["pedido"] = next((x for x in A.pedidos.estado() if x.get("cuit") == cuit
+                                   and x.get("robot") == "facturador_cert"), None)
+        except Exception:
+            cert["pedido"] = None
         sugeridos = fz.sugerir_recurrentes(cuit) if request.args.get("sugerir") else None
         return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), sugeridos=sugeridos, lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
                                condiciones=fz.CONDICIONES, cond_receptor=fz.COND_RECEPTOR, ivas=fz.IVAS,

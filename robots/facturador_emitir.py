@@ -56,6 +56,11 @@ def _leer(ruta, defecto):
 
 def _guardar(ruta, d) -> None:
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    if os.path.dirname(ruta).startswith(PUBLICO):
+        try:                         # 08/12/2026: la web (grupo robotsweb) tiene que poder entrar a publico/facturador
+            os.chmod(os.path.dirname(ruta), 0o2750)
+        except OSError:
+            pass
     with open(ruta + ".tmp", "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=1)
     os.chmod(ruta + ".tmp", 0o640)
@@ -237,7 +242,7 @@ def tramite(p: dict) -> str:
             msg = "OK conexión: " + "; ".join(str(x) for x in partes)
         else:
             msg = "OK estado"
-    except (boveda.ErrorAlmacen, arca_fe.ErrorArca, ValueError, OSError) as e:
+    except Exception as e:                # 08/12/2026: siempre queda anotado en la pantalla, sea cual sea el error
         msg = f"error: {type(e).__name__}: {e}"
     pub.update({"estado": _estado_cert(cuit), "ultimo": msg[:400], "fecha": dt.datetime.now().isoformat(timespec="seconds")})
     _guardar(ruta, pub)

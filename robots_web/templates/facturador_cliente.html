@@ -18,6 +18,7 @@
 <div class="caja">
 {% set e = cert.estado or {} %}
 <p>Llave en la bóveda: <b>{{ 'sí' if e.llave else 'no' }}</b> · Certificado de {{ c.ambiente }}: <b>{{ 'sí' if e.get(c.ambiente) else 'no' }}</b>
+{% if cert.pedido %}<br><small class="sutil">Último pedido ({{ (cert.pedido.fecha or '')[:16].replace('T', ' ') }}): <b>{{ cert.pedido.estado }}</b>{% if cert.pedido.detalle %} — {{ cert.pedido.detalle }}{% endif %}</small>{% endif %}
 {% if cert.ultimo %}<br><small class="sutil">Último resultado ({{ (cert.fecha or '')[:16].replace('T', ' ') }}): {{ cert.ultimo }}</small>{% endif %}</p>
 <ol>
 <li>{% if not e.llave %}<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="cert_csr"><button class="gris">Generar el pedido de certificado (.csr)</button></form>
