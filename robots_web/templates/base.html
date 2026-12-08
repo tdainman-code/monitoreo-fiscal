@@ -81,7 +81,12 @@ body.navegando{cursor:progress}
    está cargando y los clics repetidos se ignoran (cada clic de más le hacía preparar otra página al servidor). */
 (function(){
   let yendo = false;
-  const mostrar = () => { yendo = true; document.getElementById('cargando').style.display = 'block'; document.body.classList.add('navegando'); };
+  // 08/12/2026 (Gaby: "bajar el .csr" dejó la barra prendida y Subir no andaba): si a los 12 s seguimos en la misma
+  // página (era una descarga, o el servidor no contestó), la barra se apaga y los botones vuelven a andar
+  let reloj = null;
+  const apagar = () => { yendo = false; document.getElementById('cargando').style.display = 'none'; document.body.classList.remove('navegando'); };
+  const mostrar = () => { yendo = true; document.getElementById('cargando').style.display = 'block'; document.body.classList.add('navegando');
+    clearTimeout(reloj); reloj = setTimeout(apagar, 12000); };
   const listo = () => { if (!yendo) { document.getElementById('cargando').style.display = 'none'; document.body.classList.remove('navegando'); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', listo); else listo();
   window.addEventListener('pageshow', () => { yendo = false; document.getElementById('cargando').style.display = 'none'; document.body.classList.remove('navegando'); });
@@ -90,7 +95,7 @@ body.navegando{cursor:progress}
     if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || a.target === '_blank' || a.hasAttribute('download')) return;
     const h = a.getAttribute('href') || '';
     if (h.startsWith('#') || h.startsWith('javascript:') || h.startsWith('mailto:') || a.origin !== location.origin) return;
-    if (/\.(xlsx|pdf|zip|csv|csr|crt|tgz)(\?|$)/i.test(h)) return;
+    if (/\.(xlsx|pdf|zip|csv|csr|crt|tgz)(\?|$)/i.test(h) || /\/(csr|descargar|bajar|excel|xlsx|pdf)(\/|\?|$)/i.test(h)) return;
     if (yendo) { e.preventDefault(); return; }
     mostrar();
   }, true);
