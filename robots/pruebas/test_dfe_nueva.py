@@ -52,5 +52,10 @@ with sync_playwright() as p:
     chk(pg.evaluate(d.JS_ELEGIDO, ["30716747332", "5 ESES SRL"]), "ficha con el nombre corto (5ESES) y el CUIT en el buscador: elegido")
     chk(pg.evaluate(d.JS_ELEGIDO, ["30716747332", ""]), "sin nombre: alcanza con el CUIT en el buscador y una sola ficha")
     chk(not pg.evaluate(d.JS_ELEGIDO, ["30999999993", "OTRA EMPRESA SRL"]), "otro CUIT y otro nombre: no elegido")
+    # 08/12/2026 (captura de 5 ESES, 174 clientes): la solapa repetida en <li class=nav-item> y <a class=nav-link>
+    pg.set_content('<input placeholder="Buscar" value="30716747332"><ul class="nav nav-tabs"><li class="nav-item">'
+                   '<a class="nav-link" role="tab">Mis Comunicaciones (0)</a></li><li class="nav-item"><a class="nav-link" '
+                   'role="tab">Comunicaciones de <span class="badge">5ESES (5) x</span></a></li></ul>')
+    chk(pg.evaluate(d.JS_ELEGIDO, ["30716747332", ""]), "solapa repetida en <li> y <a>, sin nombre y CUIT en el buscador: elegido")
     b.close()
 print("TODO OK" if ok else "FALLAS"); sys.exit(0 if ok else 1)

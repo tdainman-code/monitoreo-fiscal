@@ -1491,8 +1491,8 @@ def fallas(cuit: str) -> list[dict]:
     # los CUIT del apoderado" = el cliente no le delegó Declaración en línea al estudio. Si el Sistema Registral dice que
     # NO es empleador (impuesto 301 sin ACTIVO), el F.931 no corresponde y no es falla; si es empleador, falta delegarlo.
     v = estado.get("f931")
-    if v and re.search(r"Declaraci[oó]n en l[ií]nea", v[1], re.I) and \
-            re.search(r"SinRepresentado|no est[aá] entre los CUIT|delegaci[oó]n|no figura", v[1], re.I):
+    if v and not re.search(r"CLAVE INV[AÁ]LIDA|ClaveInvalida", v[1], re.I):
+        # 08/12/2026 (Gaby): sin inscripción de empleador el F.931 no corresponde, falle como falle
         # 08/12/2026 (Gaby): también "la clave entra como / la sesión quedó en": era la última empresa usada en
         # Declaración en línea, no el usuario. Sin 301 activo en el Sistema Registral, el F.931 no corresponde.
         imp = registral(cuit).get("impuestos") or []

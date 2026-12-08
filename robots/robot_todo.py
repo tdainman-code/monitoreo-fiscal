@@ -59,6 +59,20 @@ def libros_iva_faltantes(cuit: str, hoy) -> list[str]:
                   and not os.path.exists(os.path.join(DATOS, cuit, "libro_iva", f"{p}.json")))
 
 
+def es_empleador(cuit: str) -> bool:
+    """False solo si el último Sistema Registral leído trae impuestos y ninguno es el 301 activo (si no se sabe: True)."""
+    import glob
+    import json
+    try:
+        ult = sorted(glob.glob(os.path.join(DATOS, cuit, "sistema_registral", "*.json")))
+        imp = (json.load(open(ult[-1], encoding="utf-8")).get("impuestos") or []) if ult else []
+    except Exception:
+        return True
+    if not imp:
+        return True
+    return any(str(i.get("codigo")) == "301" and re.match(r"ACTIVO", str(i.get("estado") or ""), re.I) for i in imp)
+
+
 def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses: int = 12,
            forzar: bool = False, informes: bool = True, arba: tuple | None = None, agip: tuple | None = None,
            modo: str = "completo", historico: bool = False, **_):
@@ -101,6 +115,11 @@ def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses
              ("observados", robot_observados.paso(cuit, est["obs"])),
              ("fiscalizaciones", robot_fiscalizaciones.paso(cuit, est["fisc"])),
              ("mis_comprobantes", robot_mis_comprobantes.paso_periodos(cuit, periodos_cruce, est["mc"], forzar))]
+    # 08/12/2026 (Gaby): "si no está inscripto como empleador, el F.931 no corresponde" (la inscripción sale del
+    # Sistema Registral o del Registro Único Tributario): con el último leído sin 301 activo, no se baja el F.931.
+    if not es_empleador(cuit):
+        pasos = [x for x in pasos if x[0] != "f931"]
+        est["f931"]["resultado"] = "no corresponde: no está inscripto como empleador (Sistema Registral, sin 301)"
     if modo == "completo":
         # saldos a favor por impuesto y período, sin lo prescripto (Gaby 28/11/2026): corrida completa del fin de semana
         pasos.append(("saldos_compensables", robot_saldos_compensables.paso(cuit, est.setdefault("scomp", {}))))

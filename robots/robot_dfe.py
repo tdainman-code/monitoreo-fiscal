@@ -129,7 +129,9 @@ JS_ELEGIDO = """([cuit, nombre]) => {
   // y el buscador quedó con el CUIT del cliente, con su ficha abierta en la solapa
   const busc = [...document.querySelectorAll("input[placeholder*='uscar' i], input[type=search]")]
     .some(i => (i.value || '').replace(/\D/g, '') === cuit);
-  if (busc && fichas.length === 1) return 'buscador';
+  // 08/12/2026 (captura de 5 ESES, 174 clientes): la solapa, el <li> y el enlace repiten el mismo texto: se cuentan
+  // las fichas DISTINTAS (antes "fichas.length === 1" nunca se cumplía y quedaba "se eligió … y quedó nada")
+  if (busc && new Set(fichas).size === 1) return 'buscador';
   return '';
 }"""
 
@@ -165,6 +167,12 @@ def _elegir_representado(page, cuit: str):
         # directamente en el <select> (con su evento change); si la página no lo toma, abrir la lista, escribir el
         # CUIT en el buscador y tocar el renglón "NOMBRE - CUIT".
         valor = next((v for v in vals[1:] if re.sub(r"\D", "", v) == cuit), "")
+        try:                                  # 08/12/2026: el nombre de la opción, para controlar la ficha después
+            _NOMBRE_ELEGIDO["n"] = re.split(r"\s+-\s+|\s*\(|\s*\[", page.evaluate(
+                """(v) => { const o = [...document.querySelectorAll('#select-representados option')].find(o => o.value === v);
+                            return o ? o.text : ''; }""", valor).strip())[0] if valor else ""
+        except Exception:
+            pass
         try:
             page.select_option("#select-representados", value=valor, timeout=5000)
             page.evaluate("""() => { const s = document.querySelector('#select-representados');
