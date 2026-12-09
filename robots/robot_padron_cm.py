@@ -64,7 +64,7 @@ def leer_constancia(texto: str) -> dict:
                 jur[-1][k] = fecha
     r["jurisdicciones"] = jur
     acts = []
-    for m in re.finditer(r"^\s*([PS])\s+(\d{3})\s+(\d{6})\s+(.+?)\s{2,}(\d{2}/\d{2}/\d{4})(?:\s+(\d{2}/\d{2}/\d{4}))?\s*$", t, re.M):
+    for m in re.finditer(r"^\s*([PS])\s+(\d{3})\s+(\d{5,6})\s+(.+?)\s{2,}(\d{2}/\d{2}/\d{4})(?:\s+(\d{2}/\d{2}/\d{4}))?\s*$", t, re.M):
         acts.append({"tipo": "Principal" if m[1] == "P" else "Secundaria", "articulo": m[2], "codigo": m[3],
                      "descripcion": m[4].strip(), "alta": m[5], "baja": m[6] or ""})
     r["actividades"] = acts

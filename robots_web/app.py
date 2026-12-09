@@ -2421,6 +2421,27 @@ def agenda():
     return render_template("agenda.html", filas=datos.agenda(dias, _solo()), dias=dias)
 
 
+@app.route("/robots/completar_jurisdicciones", methods=["POST"])
+@requiere_login
+def completar_jurisdicciones():
+    """Gaby 09/12/2026: a los que piden clave de AGIP o ARBA y no tienen jurisdicciones en la ficha, bajarles ahora el
+    Padrón Web de COMARB (constancia: jurisdicciones) y el Sistema Registral (constancia de ARCA: domicilio, régimen)."""
+    _controlar_csrf()
+    if not _ve_todos():
+        abort(403)
+    cuits = sorted({f["cuit"] for f in datos.fallas_todos(_solo()) if datos.grupo_falla(f) == "sin_clave"
+                    and not ((usuarios.datos_cliente(f["cuit"]) or {}).get("jurisdicciones_iibb") or "").strip()})
+    pares = [(c, p) for c in cuits for p in ("padron_cm", "sistema_registral")]
+    try:
+        n, s = pedidos.reintentar(pares, session["usuario"])
+        usuarios.registrar(session["usuario"], f"completar jurisdicciones: {n} pedidos", "", _ip())
+        flash(f"Se bajan el Padrón Web y la constancia de {len(cuits)} cliente(s) sin jurisdicciones ({n} pedidos). "
+              "A medida que terminan, los que no tributan en CABA o en Buenos Aires salen solos de la lista.", "ok")
+    except pedidos.ErrorPedido as e:
+        flash(str(e), "error")
+    return redirect(url_for("robots") + "#corregir")
+
+
 @app.route("/robots/faltan_claves.xlsx")
 @requiere_login
 def excel_faltan_claves():
