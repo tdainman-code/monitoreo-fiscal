@@ -2,7 +2,7 @@
 {% block cuerpo %}
 <p><a href="{{ url_for('facturador_lista') }}">← Facturador</a></p>
 <h1>{{ c.razon_social or c.cuit }} <small class="sutil">{{ c.cuit }}</small></h1>
-<p><a class="boton" href="#facturas-sueltas">🧾 Hacer una factura suelta</a> <a class="boton gris" href="#fichas">Fichas y factura del mes</a></p>
+<p><a class="boton" href="#facturas-sueltas">➕ Nueva factura (suelta)</a> <a class="boton gris" href="#fichas">Fichas y factura del mes</a></p>
 <form method="post" class="caja"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="config">
 <label>Condición <select name="condicion">{% for k, v in condiciones.items() %}<option value="{{ k }}" {{ 'selected' if c.condicion == k }}>{{ v }}</option>{% endfor %}</select></label>
 <label>Punto de venta WS <input name="pv" size="4" value="{{ c.pv or '' }}"></label>
@@ -60,7 +60,7 @@ Subir el .crt de ARCA: <input type="file" name="crt" accept=".crt,.pem,.cer"> <b
 <small class="sutil">Muestra el último número de factura {{ 'B' if c.condicion == 'RI' else 'C' }} del punto de venta: tiene que coincidir con el de ARCA.</small></li>
 </ol></div>{% endif %}
 
-<h2 id="facturas-sueltas">Facturas sueltas</h2>
+<h2 id="facturas-sueltas">➕ Nueva factura (facturas sueltas)</h2>
 <p class="sutil" style="margin-top:-4px">De una sola vez: un adicional de un cliente recurrente o algo nuevo. Cargás una o varias, se arman juntas, las revisás y las confirmás (nunca se emiten solas).</p>
 {% macro fila_s(i) %}<tr class="nueva">
 <td><input name="s-{{ i }}-receptor" list="clientes-s" class="s-rec" placeholder="cliente…" style="min-width:230px"></td>
@@ -78,7 +78,7 @@ Subir el .crt de ARCA: <input type="file" name="crt" accept=".crt,.pem,.cer"> <b
 <div class="planilla-caja"><table class="planilla"><thead><tr><th>Cliente</th><th>CUIT / DNI</th><th>Condición IVA</th><th>Concepto (lo que dice la factura)</th>
 <th>Importe</th><th>Mon.</th>{% if c.condicion == 'RI' %}<th>IVA</th>{% endif %}<th>Tipo</th><th>Fecha del servicio</th></tr></thead>
 <tbody id="filas-s">{% for k in range(3) %}{{ fila_s(k) }}{% endfor %}</tbody></table></div>
-<p style="margin:8px 0"><button type="button" class="gris" id="mas-s">+ agregar fila</button> <button>🧾 Armar la(s) factura(s) suelta(s) para revisar</button>
+<p style="margin:8px 0"><button type="button" class="gris" id="mas-s">+ agregar fila</button> <button>➕ Armar la nueva factura para revisar</button>
 <small class="sutil">{% if c.condicion == 'RI' %}En la A el importe es el neto sin IVA; en la B, el precio final. {% endif %}{mes} se reemplaza por el mes de la fecha del servicio.</small></p>
 </form>
 <script>
