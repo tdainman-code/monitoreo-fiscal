@@ -2502,6 +2502,24 @@ def excel_faltan_claves():
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = "A2"
     ws.auto_filter.ref = ws.dimensions
+    # 09/12/2026 (Gaby: "hay más que CABA y Provincia"): todas las jurisdicciones de IIBB de todos los clientes, para
+    # decidir qué provincia enseñarle primero al robot (cuántos clientes tributan en cada una)
+    porj = {}
+    for cuit in {c["cuit"] for c in datos.lista_clientes(_solo())}:
+        d = usuarios.datos_cliente(cuit) or {}
+        for j in [x.strip() for x in str(d.get("jurisdicciones_iibb") or "").split(",") if x.strip()]:
+            porj.setdefault(j, []).append(cuit)
+    wj = wb.create_sheet("Jurisdicciones IIBB")
+    wj.append(["Jurisdicción", "Clientes", "Clave que maneja el sistema", "Clientes (CUIT)"])
+    for c in wj[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1F4E78")
+    for j, cs in sorted(porj.items(), key=lambda kv: -len(kv[1])):
+        wj.append([j, len(cs), "Sí (AGIP)" if j == "CABA" else "Sí (ARBA)" if j == "Buenos Aires" else "No (a enseñar)",
+                   ", ".join(datos.cuit_fmt(c) for c in sorted(cs))])
+    for i, w in enumerate((26, 10, 22, 120), 1):
+        wj.column_dimensions[get_column_letter(i)].width = w
+    wj.freeze_panes = "A2"
     b = BytesIO()
     wb.save(b)
     b.seek(0)
