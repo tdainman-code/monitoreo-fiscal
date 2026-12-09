@@ -89,21 +89,39 @@ def leer(ctx, portal, cuit: str, hoy: date) -> dict:
     try:
         page.wait_for_load_state("domcontentloaded")
         rsf._elegir_cuit_sct(page, cuit, None)
-        fr = rsf._frame_sct(page)
-        rsf._controlar_cuit(page.inner_text("body") + fr.locator("body").inner_text(), cuit, "Cuentas Tributarias")
-        try:
-            _clic_texto(page, r"^\s*COMPENSACI[OÓ]N\s*$", espera_s=10)
-        except arca.ErrorRobot:
-            _clic_texto(page, r"^\s*TRANSACCIONES\s*$")
-            _clic_texto(page, r"^\s*COMPENSACI[OÓ]N\s*$")
-        fr = _marco_con(page, r"Tu saldo disponible es", espera_s=60)
-        t0 = fr.locator("body").inner_text()
-        m = re.search(r"Tu saldo disponible es:?\s*\$\s*([\d.]+,\d{2})", t0, re.I)
-        disponible = _num(m[1]) if m else None
-        fr.get_by_text(re.compile(r"^\s*CONTINUAR\s*$", re.I)).locator("visible=true").first.click()
+        rsf._sct_listo(page, cuit)
+        ya = rsf._texto_paginas(page)
+        disponible = None
+        # 09/12/2026 (capturas de Gaby, 5ESES): ARCA puede abrir ya en Compensaciones ("Detalle de saldos" o "Selección")
+        if not re.search(r"Seleccion[aá] el origen", ya, re.I):
+            if not re.search(r"Tu saldo disponible es", ya, re.I):
+                try:
+                    _clic_texto(page, r"^\s*COMPENSACI[OÓ]N\s*$", espera_s=10)
+                except arca.ErrorRobot:
+                    try:
+                        _clic_texto(page, r"^\s*TRANSACCIONES\s*$", espera_s=15)
+                    except arca.ErrorRobot:
+                        rsf._abrir_menu_sct(page)
+                        from .robot_pagos_sct import _filtrar_menu
+                        _filtrar_menu(page, "compens")
+                        try:
+                            _clic_texto(page, r"^\s*TRANSACCIONES\s*$", espera_s=10)
+                        except arca.ErrorRobot:
+                            pass
+                    _clic_texto(page, r"^\s*COMPENSACI[OÓ]N(ES)?\s*$")
+            fr = _marco_con(page, r"Tu saldo disponible es", espera_s=60)
+            t0 = fr.locator("body").inner_text()
+            m = re.search(r"Tu saldo disponible es:?\s*\$\s*([\d.]+,\d{2})", t0, re.I)
+            disponible = _num(m[1]) if m else None
+            fr.get_by_text(re.compile(r"^\s*CONTINUAR\s*$", re.I)).locator("visible=true").first.click()
         fr = _marco_con(page, r"Seleccion[aá] el origen|No se han localizado|No hay saldos disponibles", espera_s=60)
         page.wait_for_timeout(1500)
-        cab = fr.get_by_text(re.compile(r"Saldo a Favor de Libre Disponibilidad", re.I)).locator("visible=true")
+        if disponible is None:
+            m = re.search(r"SALDO A FAVOR\s*\$?\s*([\d.]+,\d{2})", fr.locator("body").inner_text(), re.I)
+            disponible = _num(m[1]) if m else None
+        # cada impuesto se despliega tocando su renglón (debajo dice "Saldo a Favor de Libre Disponibilidad..." u otro
+        # texto, p. ej. "Saldo Contrib. Ant. Canc. Créd. Déb."): se toca la línea del "Total: $"
+        cab = fr.get_by_text(re.compile(r"Saldo a Favor de Libre Disponibilidad|^\s*Total:\s*\$", re.I)).locator("visible=true")
         for i in range(cab.count()):                   # despliega cada impuesto (solo mirar)
             try:
                 cab.nth(i).click()

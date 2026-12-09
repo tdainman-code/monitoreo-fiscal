@@ -205,6 +205,48 @@ def _frame_sct(page: Page, espera_s: int = 60) -> Frame:
     raise arca.ErrorRobot("Cuentas Tributarias no mostró las solapas (Vencimientos/Deudas/DDJJ)")
 
 
+def _texto_paginas(page: Page) -> str:
+    t = []
+    for f in page.frames:
+        try:
+            t.append(f.locator("body").inner_text(timeout=3000))
+        except Exception:
+            pass
+    return "\n".join(t)
+
+
+def _sct_listo(page: Page, cuit: str, espera_s: int = 45) -> Frame | None:
+    """09/12/2026 (capturas de Gaby, 80 clientes de pagos_sct / saldos_compensables): ARCA puede abrir Cuentas
+    Tributarias directo en otra pantalla (Compensaciones, etc.) y las solapas del inicio no aparecen. Pagos y
+    Compensaciones no las necesitan: se sigue por el menú. Devuelve el marco de las solapas, o None si no aparecieron
+    (con el CUIT controlado igual, en el recuadro de arriba)."""
+    try:
+        fr = _frame_sct(page, espera_s)
+        _controlar_cuit(page.inner_text("body") + fr.locator("body").inner_text(), cuit, "Cuentas Tributarias")
+        return fr
+    except arca.ErrorRobot as e:
+        if "solapas" not in str(e):
+            raise
+    _controlar_cuit(_texto_paginas(page), cuit, "Cuentas Tributarias")
+    return None
+
+
+def _abrir_menu_sct(page: Page) -> bool:
+    """El botón ☰ de arriba a la izquierda (menú de Cuentas Tributarias)."""
+    sel = ("button[aria-label*='men' i], [aria-label*='menú' i], [class*=hamburg], [class*=menu-toggle], "
+           "[class*=navbar-toggler], [class*=btn-menu]")
+    for f in page.frames:
+        try:
+            b = f.locator(sel).locator("visible=true")
+            if b.count():
+                b.first.click(timeout=4000)
+                page.wait_for_timeout(1200)
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def _solapa(fr: Frame, nombre: str):
     """Busca la solapa por su texto visible. No se usa el 'nombre accesible' porque en ARCA
     incluye el ícono (carácter especial de la fuente) delante del texto: ' Vencimientos'."""

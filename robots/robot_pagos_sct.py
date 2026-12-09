@@ -84,11 +84,12 @@ def leer(ctx, portal, cuit: str, desde: date, hasta: date) -> list[dict]:
     try:
         page.wait_for_load_state("domcontentloaded")
         rsf._elegir_cuit_sct(page, cuit, None)
-        fr = rsf._frame_sct(page)
-        rsf._controlar_cuit(page.inner_text("body") + fr.locator("body").inner_text(), cuit, "Cuentas Tributarias")
+        rsf._sct_listo(page, cuit)            # 09/12/2026: sin las solapas del inicio se sigue por el menú
         fr = None
         for vuelta in range(3):                      # 28/11/2026: si no aparece "Consultar Pagos", de nuevo por el menú
             try:
+                if vuelta >= 1:
+                    rsf._abrir_menu_sct(page)            # 09/12/2026: el menú ☰ de arriba a la izquierda
                 if vuelta == 2:
                     _filtrar_menu(page, "pagos")         # 07/12/2026: quedaba en Compensaciones (7 clientes)
                 _clic_texto(page, r"^\s*PAGOS\s*$", espera_s=10)
