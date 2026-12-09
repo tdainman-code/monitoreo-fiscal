@@ -553,6 +553,9 @@ def main(argv=None):
                     help="cruce_historico: solo los clientes que todavía no tienen el cruce inicial de 5 años (tandas nocturnas)")
     ap.add_argument("--apoc-pendientes", action="store_true",
                     help="cruce_apoc: solo los responsables inscriptos que todavía no tienen el cruce APOC de 5 años")
+    ap.add_argument("--constancia-pendientes", action="store_true",
+                    help="sistema_registral: solo los que no tienen constancia de inscripción del último mes "
+                         "(primero aquellos a los que no les anda el Sistema Registral); se renueva sola cada mes")
     ap.add_argument("--urgentes-primero", action="store_true",
                     help="primero los que tenían deuda vencida o DDJJ sin presentar, después los de datos más viejos")
     ap.add_argument("--grupos", type=int, default=5, help="en cuántos días se reparten los clientes (5 = lunes a viernes)")
@@ -598,6 +601,9 @@ def main(argv=None):
         # 03/12/2026 (Gaby): corrida de la Proyección de IVA: solo responsables inscriptos
         cuits = [c for c in cuits if robot_iva_ddjj.es_inscripto(c)]
         print(f"Proyección de IVA: {len(cuits)} responsable(s) inscripto(s)")
+    if a.todos and a.robot == "sistema_registral" and a.constancia_pendientes:
+        cuits = robot_sistema_registral.pendientes_constancia(cuits)
+        print(f"Constancia de inscripción: {len(cuits)} cliente(s) sin constancia del último mes")
     if a.urgentes_primero:
         cuits = urgentes_primero(cuits)
     if a.todos and a.solo_fallidos:
@@ -777,7 +783,7 @@ def _recorrer(a, cuits, partes, inicio, seguidos):
             print(f"TIEMPO CUMPLIDO ({a.horas} h): quedan {len(pend)} clientes pendientes por tiempo: {' '.join(pend)}")
             registrar({"robot": a.robot, "modo": a.modo, "estado": "Pendientes por tiempo", "cuits": pend})
             break
-        if a.robot in ("cruce_historico", "cruce_apoc") and _programada_por_empezar():
+        if (a.robot in ("cruce_historico", "cruce_apoc") or getattr(a, "constancia_pendientes", False)) and _programada_por_empezar():
             print("Hay una corrida programada por empezar: el cruce histórico le deja el lugar (sigue otra noche)")
             break
         print(f"[{i}/{len(cuits)}] {cuit} ... ", end="", flush=True)

@@ -194,5 +194,24 @@ Vigencia de la presente constancia: 09-12-2026 a 08-01-2027"""
 _f2 = _rsr.resumen_ficha(_rsr.leer_constancia(_t2))
 ok(_f2.get("empleador") == "Sí" and _f2.get("jurisdicciones_iibb") == "CABA, Río Negro" and _f2.get("condicion_iva") == "Responsable inscripto",
    f"constancia de S.R.L.: 'REG. SEG. SOCIAL EMPLEADOR' = empleador; jurisdicciones con el nombre del Padrón ({_f2})")
+
+# 09/12/2026: constancia guardada en la Biblioteca: se renueva cada mes y sirve si el Sistema Registral no anda
+import tempfile as _tf  # noqa: E402
+from datetime import date as _d, timedelta as _td  # noqa: E402
+_tmp = _tf.mkdtemp()
+_rsr.DATOS = _tmp
+_c1, _c2, _c3 = "20111111112", "20222222223", "20333333334"
+for _c, _dias in ((_c1, 5), (_c2, 35)):
+    _dir = os.path.join(_tmp, _c, "biblioteca", "constancia_arca")
+    os.makedirs(_dir)
+    with open(os.path.join(_dir, (_d.today() - _td(days=_dias)).isoformat() + ".txt"), "w", encoding="utf-8") as _fh:
+        _fh.write(_t2)
+os.makedirs(os.path.join(_tmp, _c3, "sistema_registral"))
+open(os.path.join(_tmp, _c3, "sistema_registral", _d.today().isoformat() + ".json"), "w").write("{}")
+ok(_rsr.pendientes_constancia([_c3, _c1, _c2]) == [_c2, _c3],
+   "constancias: pendientes los que no tienen una del último mes, primero a los que no les anda el Sistema Registral")
+_r = _rsr._desde_constancia_guardada(_c2, Exception("Error inesperado"))
+ok(_r and _r["impuestos"] and "guardada el" in _r["aviso"] and _rsr._desde_constancia_guardada(_c3, Exception("x")) is None,
+   "si el Sistema Registral no anda, se lee la constancia guardada (hasta 40 días); sin constancia, queda el error")
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)

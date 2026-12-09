@@ -660,10 +660,72 @@ def _leer_consulta(ctx, pag, cuit: str) -> dict:
         return r
 
 
+# 09/12/2026 (Gaby): la constancia de inscripción queda en la Biblioteca y se renueva una vez por mes; si un día el
+# Sistema Registral no anda, se lee la última constancia guardada (de hasta 40 días) en vez de dejar el error.
+DIAS_RENOVAR = 30
+DIAS_VALE = 40
+
+
+def constancia_guardada(cuit: str, dias: int = DIAS_VALE) -> tuple[str, str] | None:
+    """(fecha, texto) de la última constancia guardada en la Biblioteca, si tiene a lo sumo `dias` días."""
+    import glob
+    rutas = sorted(glob.glob(os.path.join(DATOS, cuit, "biblioteca", "constancia_arca", "????-??-??.txt")))
+    if not rutas:
+        return None
+    f = os.path.basename(rutas[-1])[:10]
+    try:
+        if (date.today() - date.fromisoformat(f)).days > dias:
+            return None
+        with open(rutas[-1], encoding="utf-8") as fh:
+            return f, fh.read()
+    except (OSError, ValueError):
+        return None
+
+
+def constancia_pendiente(cuit: str) -> bool:
+    """True si no hay constancia guardada del último mes (la corrida especial la va a buscar)."""
+    return constancia_guardada(cuit, DIAS_RENOVAR) is None
+
+
+def pendientes_constancia(cuits: list[str]) -> list[str]:
+    """Los que no tienen constancia del último mes; primero aquellos a los que no les anda el Sistema Registral
+    (sin datos registrales leídos en el último mes)."""
+    import glob
+
+    def sin_datos(c):
+        ult = sorted(glob.glob(os.path.join(DATOS, c, "sistema_registral", "????-??-??.json")))
+        try:
+            return not ult or (date.today() - date.fromisoformat(os.path.basename(ult[-1])[:10])).days > DIAS_RENOVAR
+        except ValueError:
+            return True
+    pend = [c for c in cuits if constancia_pendiente(c)]
+    return sorted(pend, key=lambda c: not sin_datos(c))
+
+
+def _desde_constancia_guardada(cuit: str, error: Exception) -> dict | None:
+    g = constancia_guardada(cuit)
+    if not g:
+        return None
+    r = leer_constancia(g[1])
+    if not r["impuestos"] and not r["actividades"]:
+        return None
+    r["constancia"] = os.path.join(DATOS, cuit, "biblioteca", "constancia_arca", g[0])
+    r["aviso"] = (f"El Sistema Registral no anduvo hoy ({str(error).splitlines()[0][:120]}): "
+                  f"leído de la constancia de inscripción guardada el {g[0]}")
+    return r
+
+
 def paso(cuit: str, estado: dict):
     def fn(ctx, portal):
         hoy = date.today()
-        r = leer(ctx, portal, cuit)
+        try:
+            r = leer(ctx, portal, cuit)
+        except (arca.ClaveInvalida, arca.SinRepresentado, arca.SesionPerdida, arca.RequiereIntervencion):
+            raise
+        except Exception as e:
+            r = _desde_constancia_guardada(cuit, e)
+            if r is None:
+                raise
         r.update(cuit=cuit, fecha=hoy.isoformat())
         r["ficha"] = resumen_ficha(r)
         d = os.path.join(DATOS, cuit, "sistema_registral")
