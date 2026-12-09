@@ -78,7 +78,7 @@ Subir el .crt de ARCA: <input type="file" name="crt" accept=".crt,.pem,.cer"> <b
 <div class="planilla-caja"><table class="planilla"><thead><tr><th>Cliente</th><th>CUIT / DNI</th><th>Condición IVA</th><th>Concepto (lo que dice la factura)</th>
 <th>Importe</th><th>Mon.</th>{% if c.condicion == 'RI' %}<th>IVA</th>{% endif %}<th>Tipo</th><th>Fecha del servicio</th></tr></thead>
 <tbody id="filas-s">{% for k in range(3) %}{{ fila_s(k) }}{% endfor %}</tbody></table></div>
-<p style="margin:8px 0"><button type="button" class="gris" id="mas-s">+ agregar fila</button> <button>Armar las facturas para revisar</button>
+<p style="margin:8px 0"><button type="button" class="gris" id="mas-s">+ agregar fila</button> <button>🧾 Armar la(s) factura(s) suelta(s) para revisar</button>
 <small class="sutil">{% if c.condicion == 'RI' %}En la A el importe es el neto sin IVA; en la B, el precio final. {% endif %}{mes} se reemplaza por el mes de la fecha del servicio.</small></p>
 </form>
 <script>
