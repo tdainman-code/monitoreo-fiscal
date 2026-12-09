@@ -483,8 +483,10 @@ def _leer_por_constancia(ctx, pag, cuit: str) -> dict:
         dest.wait_for_load_state("domcontentloaded")
         fr = _marco_con(dest, r"CONSTANCIA DE INSCRIPCI[OÓ]N", 30)
         texto = fr.inner_text("body")
-        if cuit not in re.sub(r"\D", "", texto[:4000]):
-            raise arca.CuitEquivocado(f"Constancia de inscripción: no muestra el CUIT {arca.cuit_fmt(cuit)}")
+        if cuit not in re.sub(r"\D", "", texto):
+            # 09/12/2026 (20-95234509-6): con clave de un representante la constancia puede salir del representante;
+            # no es un CUIT mal elegido en el portal: se sigue por Datos registrales / RUT, que eligen al representado
+            raise arca.ErrorRobot(f"Constancia de inscripción: no muestra el CUIT {arca.cuit_fmt(cuit)}")
         r = leer_constancia(texto)
         if not r["impuestos"] and not r["actividades"]:
             raise arca.ErrorRobot("Constancia de inscripción: no se pudieron leer impuestos ni actividades")
@@ -561,7 +563,7 @@ def leer(ctx, portal, cuit: str) -> dict:
         # sale, Datos registrales; si no, el Registro Único Tributario; si nada, alerta para revisar a mano
         try:
             return _leer_por_constancia(ctx, pag, cuit)
-        except (arca.SesionPerdida, arca.SinRepresentado, arca.ClaveInvalida, arca.RequiereIntervencion, arca.CuitEquivocado):
+        except (arca.SesionPerdida, arca.SinRepresentado, arca.ClaveInvalida, arca.RequiereIntervencion):
             raise
         except Exception:
             try:
