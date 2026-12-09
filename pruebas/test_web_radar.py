@@ -1554,7 +1554,11 @@ _m = {}
 for _p in ("BUENOS AIRES", "CIUDAD AUTONOMA BUENOS AIRES", "CORDOBA"):
     datos.registral = lambda c, _p=_p: {"domicilios": [{"tipo": "FISCAL", "provincia": _p}]}
     _m[_p] = datos.no_corresponde_por_ficha("20111111112")
+usuarios.datos_cliente = lambda c: {"condicion_iva": "Responsable inscripto", "regimen_iibb": "Local"}
+datos.registral = lambda c: {"domicilios": [{"tipo": "FISCAL", "provincia": "BUENOS AIRES"}]}
+_loc = datos.no_corresponde_por_ficha("20111111112")
 datos.registral, usuarios.datos_cliente = _reg0, _dc0
+ok("agip" in _loc and "arba" not in _loc, "local sin jurisdicciones cargadas, domicilio en Buenos Aires: solo ARBA (no AGIP)")
 ok("agip" in _m["BUENOS AIRES"] and "arba" not in _m["BUENOS AIRES"] and "arba" in _m["CIUDAD AUTONOMA BUENOS AIRES"]
    and "agip" not in _m["CIUDAD AUTONOMA BUENOS AIRES"] and {"agip", "arba"} <= _m["CORDOBA"],
    "monotributista: solo la clave de la jurisdicción de su domicilio (Buenos Aires -> ARBA, CABA -> AGIP, otra -> ninguna)")

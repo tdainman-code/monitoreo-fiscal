@@ -1644,6 +1644,14 @@ def no_corresponde_por_ficha(cuit: str) -> set[str]:
         dom = jurisdiccion_domicilio(cuit)
         if dom or registral(cuit).get("domicilios"):
             jur, reg = (dom or "otra jurisdiccion").lower(), "simplificado"
+    # 09/12/2026 (Gaby): contribuyente LOCAL (no Convenio): IIBB solo en la provincia de su domicilio; si es de Buenos
+    # Aires le corresponde ARBA y nunca va a sacar la Clave Ciudad de AGIP (y al revés en CABA)
+    if not jur.strip():
+        pcm = _leer(_ultimo(os.path.join(DATOS, cuit, "padron_cm", "*.json"))) or {}
+        if "local" in reg or (not reg and pcm.get("en_padron") is False):
+            dom = jurisdiccion_domicilio(cuit)
+            if dom or registral(cuit).get("domicilios"):
+                jur, reg = (dom or "otra jurisdiccion").lower(), reg or "local"
     if jur.strip():
         if not re.search(r"caba|capital|ciudad|901", jur):
             out.add("agip")
