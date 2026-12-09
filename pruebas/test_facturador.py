@@ -287,7 +287,7 @@ pe = [json.load(open(x)) for x in glob.glob(f"{R}/bandeja/pedidos/*.json")]
 pe = [x for x in pe if x["robot"] == "facturador_emitir" and x["lote"] == ls["id"]]
 chk(len(pe) == 1 and pe[0]["serv_hasta"] == "2026-12-07" and pe[0]["items"][0]["concepto"] == 2,
     "confirmada: pedido de emisión con el período del servicio")
-chk(cl.get(f"/facturador/{EST}").status_code == 200 and "Facturas sueltas" in cl.get(f"/facturador/{EST}").get_data(as_text=True),
+chk(cl.get(f"/facturador/{EST}").status_code == 200 and "facturas sueltas" in cl.get(f"/facturador/{EST}").get_data(as_text=True),
     "pantalla con la planilla de facturas sueltas")
 chk(cl.get(f"/facturador/lote/{ls['id']}").status_code == 200, "pantalla de la factura suelta")
 
@@ -545,5 +545,25 @@ _h = cl.get(f"/facturador/lote/{lw['id']}").get_data(as_text=True)
 chk(_r.headers.get("Location", "").startswith("https://wa.me/5491144445555?text=")
     and _r2.headers.get("Location", "").startswith("https://wa.me/?text=") and "sel-env" in _h,
     "envío elegido a mano: a otro número, o sin número (se elige el chat), y la casilla 'elegir para enviar juntas'")
+# 09/12/2026: planilla de monotributistas con las columnas corridas (N.º de orden en la A), datos inventados
+_wb = Workbook(); _ws = _wb.active; _ws.title = "AGOSTO"
+for _r in [[None, "NOVIEMBRE", None, None, None, None, None, None, None, "empresas para facturas extras"],
+           [None, "CATEGORIA C", None, None, None, None, "TOPE CAT. D", "CAT. ACT. C", None, "nombre", "cuit"],
+           [1, "PERSONA DE PRUEBA", 20111111112, 30999999993, 1000000, "Por servicios técnicos prestados", None, None, None, "Empresa Uno", 30777777771],
+           [None, None, 30777777771, "Calibración", 50000],
+           [None, None, None, "Reparación", 20000],
+           [None, None, None, "TOTAL MES", 1070000],
+           [None, "CATEGORIA A", None, None, None, None, "TOPE CAT. B", "CAT. ACT. A"],
+           [2, "OTRA PERSONA", 27222222223, 30999999993, 500000, "Por servicios técnicos prestados"],
+           [None, None, None, 30999999993, 100000, "Por servicios técnicos prestados"],
+           [None, None, None, "TOTAL MES", 600000]]:
+    _ws.append(_r)
+_b = BytesIO(); _wb.save(_b)
+_res = mt.importar_excel("30999999993", _b.getvalue(), 2026)
+_d = mt.datos("30999999993")["meses"].get("2026-11", {})
+_p1, _p2 = _d.get("20111111112", {}), _d.get("27222222223", {})
+chk(_res["altas"] == 2 and _p1.get("jefe") == 1000000 and [(t["cuit"], t["importe"]) for t in _p1.get("terceros", [])]
+    == [("30777777771", 50000), ("30777777771", 20000)] and _p2.get("jefe") == 600000 and not _p2.get("terceros"),
+    "planilla de monotributistas corrida una columna: pago de la empresa, extras a la empresa del bloque y segundo pago")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

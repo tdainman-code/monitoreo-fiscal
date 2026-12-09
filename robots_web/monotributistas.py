@@ -317,47 +317,72 @@ def importar_excel(cuit: str, contenido: bytes, anio: int | None = None) -> dict
         a = anio or (date.today().year if mes <= date.today().month else date.today().year - 1)
         per = f"{a:04d}-{mes:02d}"
         res["periodo"] = per
-        cat = ""
-        actual = None
         rec = d.setdefault("receptores", [])
         cu_rec = {x["cuit"] for x in rec}
+        ancho = max(len(r) for r in filas)
+        filas = [r + [None] * (ancho + 6 - len(r)) for r in filas]
+        # 09/12/2026 (planilla de Dani, noviembre): las columnas pueden estar corridas (un N.º de orden en la A).
+        # c0 = columna donde dice "CATEGORIA X"; nombre en c0, CUIT en c0+1, CUIT de la empresa o concepto en c0+2,
+        # importe en c0+3, concepto en c0+4. Lista de empresas: columnas "nombre" / "cuit" (antes I/J).
+        c0 = next((j for r in filas for j, v in enumerate(r) if re.match(r"CATEGOR[IÍ]A\s+[A-K]\b", str(v or "").strip().upper())), 0)
+        cn = next((j for r in filas[:4] for j, v in enumerate(r[:-1]) if str(v or "").strip().lower() == "nombre"
+                   and str(r[j + 1] or "").strip().lower() == "cuit"), 8)
         for r in filas:
-            r = r + [None] * (10 - len(r))
-            # lista de empresas para facturas extras (columnas I/J)
-            if len(_cuit(r[9])) == 11 and r[8] and _cuit(r[9]) not in cu_rec:
-                rec.append({"nombre": str(r[8]).strip(), "cuit": _cuit(r[9])})
-                cu_rec.add(_cuit(r[9]))
+            if len(_cuit(r[cn + 1])) == 11 and r[cn] and _cuit(r[cn + 1]) not in cu_rec:
+                rec.append({"nombre": str(r[cn]).strip(), "cuit": _cuit(r[cn + 1])})
+                cu_rec.add(_cuit(r[cn + 1]))
                 res["receptores"] += 1
-            a0 = str(r[0] or "").strip().upper()
+        nombre_rec = {x["cuit"]: x["nombre"] for x in rec}
+        cat, actual, bloque = "", None, []
+
+        def cerrar():
+            # los trabajos extra sin CUIT van a la empresa que figura en el bloque (si hay una sola)
+            if actual is None:
+                return
+            ruts = list(dict.fromkeys(c for c in bloque if c and c != cuit))
+            for t in actual["terceros"]:
+                if not t["cuit"] and len(ruts) == 1:
+                    t["cuit"], t["nombre"] = ruts[0], nombre_rec.get(ruts[0], ruts[0])
+
+        for r in filas:
+            a0 = str(r[c0] or "").strip().upper()
             m = re.match(r"CATEGOR[IÍ]A\s+([A-K])\b", a0)
             if m:
-                cat, actual = m.group(1), None
+                cerrar()
+                cat, actual, bloque = m.group(1), None, []
                 ca = next((re.search(r"CAT\.\s*ACT\.\s*([A-K])", str(v or "").upper()) for v in r if "CAT. ACT" in str(v or "").upper()), None)
                 cat = ca.group(1) if ca else cat
                 continue
-            if r[0] and len(_cuit(r[1])) == 11:
-                cu = _cuit(r[1])
+            nom, cu_col, emp, imp_col, conc = r[c0], r[c0 + 1], r[c0 + 2], r[c0 + 3], r[c0 + 4]
+            if nom and not str(nom).strip().upper().startswith("CATEGOR") and len(_cuit(cu_col)) == 11:
+                cerrar()
+                cu = _cuit(cu_col)
                 if cu not in ya:
-                    d["monotributistas"].append({"nombre": str(r[0]).strip().title(), "cuit": cu, "puesto": "",
+                    d["monotributistas"].append({"nombre": str(nom).strip().title(), "cuit": cu, "puesto": "",
                                                  "categoria": cat or "A", "actividad": ""})
                     ya.add(cu)
                     res["altas"] += 1
-                actual = {"jefe": 0.0, "concepto_jefe": "", "terceros": [], "cf": 0.0}
+                actual, bloque = {"jefe": 0.0, "concepto_jefe": "", "terceros": [], "cf": 0.0}, []
                 d["meses"].setdefault(per, {})[cu] = actual
                 res["meses"] += 1
+            elif actual is not None and len(_cuit(cu_col)) == 11:
+                bloque.append(_cuit(cu_col))          # empresa del trabajo extra (puede venir en otro renglón)
             if actual is None:
                 continue
-            if "TOTAL MES" in str(r[2] or "").upper():
+            if "TOTAL MES" in str(emp or "").upper():
+                cerrar()
                 actual = None
                 continue
-            imp = r[3] if isinstance(r[3], (int, float)) else 0
+            imp = imp_col if isinstance(imp_col, (int, float)) else 0
             if not imp:
                 continue
-            if _cuit(r[2]) == cuit or _cuit(r[1]) == cuit and not r[0]:
+            if _cuit(emp) == cuit:
                 actual["jefe"] = round(actual["jefe"] + float(imp), 2)
-                actual["concepto_jefe"] = actual["concepto_jefe"] or str(r[4] or "").strip()[:120]
+                actual["concepto_jefe"] = actual["concepto_jefe"] or str(conc or "").strip()[:120]
             else:
-                actual["terceros"].append({"cuit": "", "nombre": "a asignar", "concepto": str(r[2] or "").strip()[:120],
-                                           "importe": round(float(imp), 2)})
+                c_t = _cuit(cu_col) if len(_cuit(cu_col)) == 11 and not nom else ""
+                actual["terceros"].append({"cuit": c_t, "nombre": nombre_rec.get(c_t, "a asignar") if c_t else "a asignar",
+                                           "concepto": str(emp or "").strip()[:120], "importe": round(float(imp), 2)})
+        cerrar()
     guardar(cuit, d)
     return res
