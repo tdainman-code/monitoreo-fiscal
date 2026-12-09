@@ -109,6 +109,16 @@ def requiere_login(f):
     def env(*a, **k):
         if "usuario" not in session:
             return redirect(url_for("ingresar", siguiente=request.path))
+        try:                                    # 09/12/2026: el rol vigente (Daniela pasó a supervisora con la sesión abierta)
+            r = usuarios.rol_actual(session["usuario"])
+            if r is not None:
+                if not r[1]:
+                    session.clear()
+                    return redirect(url_for("ingresar"))
+                if r[0] != session.get("rol"):
+                    session["rol"] = r[0]
+        except Exception:
+            pass
         return f(*a, **k)
     return env
 

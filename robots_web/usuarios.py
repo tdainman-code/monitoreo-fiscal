@@ -234,6 +234,16 @@ def poner_activo(usuario: str, activo: bool) -> str:
     return ""
 
 
+def rol_actual(usuario: str) -> tuple[str, bool] | None:
+    """(rol, activo) vigente en la base (09/12/2026: el rol cambiado vale sin volver a ingresar)."""
+    con = conectar()
+    try:
+        r = con.execute("SELECT rol, activo FROM usuarios WHERE usuario=?", (usuario,)).fetchone()
+        return (r[0], bool(r[1])) if r else None
+    finally:
+        con.close()
+
+
 def existe(usuario: str) -> bool:
     con = conectar()
     r = con.execute("SELECT 1 FROM usuarios WHERE usuario=?", (usuario,)).fetchone()
