@@ -29,10 +29,10 @@
     <input type="hidden" name="robot" value="mis_retenciones"><button class="chico">Bajar ahora (ARCA · Mis Retenciones)</button></form>
 </details>
 <section class="mes-bib"><h2>Datos mensuales guardados <span class="sutil">· últimos 12 meses, se reutilizan (no se vuelven a bajar)</span></h2>
-<div class="planilla-caja"><table class="tabla chica"><thead><tr><th>Mes</th><th>Mis Comprobantes</th><th>Portal IVA (Libro IVA)</th><th>DDJJ de IVA</th></tr></thead><tbody>
+<div class="planilla-caja"><table class="tabla chica"><thead><tr><th>Mes</th><th>Mis Comprobantes</th><th>Portal IVA (Libro IVA)</th><th>DDJJ de IVA</th><th>Constancia de inscripción</th></tr></thead><tbody>
 {% for m in guardados %}<tr><td>{{ m.periodo[5:] }}/{{ m.periodo[:4] }}</td>
 <td>{% if m.mc %}✅ {{ 'recibidos y emitidos' if m.mc|length == 2 else m.mc[0][:-4] }}{% else %}<span class="sutil">—</span>{% endif %}</td>
-<td>{{ '✅' if m.libro_iva else '—' }}</td><td>{{ '✅' if m.ddjj_iva else '—' }}</td></tr>{% endfor %}</tbody></table></div></section>
+<td>{{ '✅' if m.libro_iva else '—' }}</td><td>{{ '✅' if m.ddjj_iva else '—' }}</td><td>{{ '✅' if m.constancia else '—' }}</td></tr>{% endfor %}</tbody></table></div></section>
 <section class="mes-bib"><h2>Conciliaciones <span class="sutil">· repositorio permanente</span></h2>
 {% for cc in conciliaciones %}<details class="plegado" {{ 'open' if loop.first }}><summary>{{ cc.nombre }} ({{ cc.archivos|length }})</summary>
   {% if cc.archivos %}<p>{% for a in cc.archivos %}<a href="{{ url_for('biblioteca_conciliacion', cuit=c.cuit, tipo=cc.tipo, nombre=a) }}">⬇ {{ a[8:10] }}/{{ a[5:7] }}/{{ a[:4] }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>

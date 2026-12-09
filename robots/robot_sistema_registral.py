@@ -176,6 +176,71 @@ def leer_rut(texto: str) -> dict:
     return out
 
 
+# ------------------------------------------------------------------ Constancia de inscripción (camino principal)
+# Gaby 09/12/2026: "bajá la constancia de inscripción, guardala en la biblioteca de cada cliente y leé de ahí lo que
+# necesitás; si un mes no sale, es una alerta para revisar a mano". Sistema Registral -> Constancias -> Constancia de
+# inscripción: página "CONSTANCIA DE INSCRIPCION" con IMPUESTOS/REGIMENES NACIONALES (nombre + mm-aaaa),
+# ACTIVIDADES NACIONALES (código (F-883) descripción, Mes de inicio), DOMICILIO FISCAL - ARCA (calle / localidad /
+# CP-PROVINCIA), IMPUESTOS PROVINCIALES (IIBB CONVENIO MULTILATERAL - ACTIVO), JURISDICCIONES ADHERIDAS (901 CIUDAD
+# AUTONOMA BUENOS AIRES desde: 06/2012) y la vigencia.
+_SECC_CONST = [("nac", r"IMPUESTOS\s*/\s*REG[IÍ]MENES NACIONALES"), ("act", r"ACTIVIDADES NACIONALES"),
+               ("dom", r"DOMICILIO FISCAL\s*-\s*(ARCA|AFIP)"), ("prov", r"IMPUESTOS PROVINCIALES"),
+               ("jur", r"JURISDICCIONES ADHERIDAS"), ("actp", r"ACTIVIDADES PROVINCIALES"),
+               ("domj", r"DOMICILIO FISCAL\s*-\s*JURISDICCIONAL"), ("fin", r"Vigencia de la presente constancia")]
+
+
+def leer_constancia(texto: str) -> dict:
+    lineas = [re.sub(r"\s+", " ", l).strip() for l in texto.replace("\xa0", " ").splitlines()]
+    secc, cur = {}, None
+    for l in lineas:
+        if not l:
+            continue
+        k = next((k for k, pat in _SECC_CONST if re.search(pat, l, re.I)), None)
+        if k:
+            cur = k
+            secc.setdefault(k, [])
+            continue
+        if cur:
+            secc[cur].append(l)
+    out = {"domicilios": [], "jurisdicciones": [], "actividades": [], "impuestos": [], "origen": "Constancia de inscripción"}
+    for l in secc.get("nac", []):
+        if "*" in l or re.match(r"Contribuyente (no )?amparado", l, re.I):
+            continue
+        m = re.match(r"(.+?)\s+(\d{2})[-/](\d{4})$", l)
+        if not m:
+            continue
+        nom = re.sub(r"\s*-\s*ACTIVO\s*$", "", m[1]).strip().upper()
+        cod = next((c for pat, c in IMPUESTO_CONST + IMPUESTO_RUT if re.search(pat, nom)), "")
+        out["impuestos"].append({"codigo": cod, "descripcion": nom, "estado": "ACTIVO", "periodo": f"{m[2]}/{m[3]}"})
+    texto_act = " ".join(secc.get("act", []))
+    for m in re.finditer(r"(Actividad principal:|Secundaria\(s\):)?\s*(\d{3,6})\s*\(F-\d+\)\s*(.+?)\s+Mes de inicio:\s*(\d{2}/\d{4})",
+                         texto_act, re.I):
+        out["actividades"].append({"nomenclador": "883", "codigo": m[2],
+                                   "orden": "1" if (m[1] or "").lower().startswith("actividad principal") else str(len(out["actividades"]) + 2),
+                                   "descripcion": m[3].strip(), "desde": m[4]})
+    dom = [l for l in secc.get("dom", []) if l]
+    if dom:
+        cp = re.match(r"(\d{4})\s*-\s*(.+)", dom[-1])
+        out["domicilios"].append({"tipo": "FISCAL", "estado": "", "direccion": dom[0],
+                                  "localidad": dom[-2] if len(dom) >= 3 else "", "cp": cp[1] if cp else "",
+                                  "provincia": (cp[2] if cp else dom[-1]).strip()})
+    prov = " ".join(secc.get("prov", []))
+    if re.search(r"CONVENIO MULTILATERAL", prov, re.I):
+        out["regimen_iibb"] = "Convenio Multilateral"
+        out["impuestos"].append({"codigo": "5900", "descripcion": "IIBB CONVENIO MULTILATERAL", "estado": "ACTIVO", "periodo": ""})
+    elif re.search(r"IIBB|INGRESOS BRUTOS", prov, re.I):
+        out["regimen_iibb"] = "Local"
+    for m in re.finditer(r"(9\d{2})\s+(.+?)\s+desde:\s*(\d{2}/\d{4})", " ".join(secc.get("jur", [])), re.I):
+        out["jurisdicciones"].append({"nombre": _jur_corta(m[2]), "codigo": m[1], "desde": m[3], "sede": False})
+    m = re.search(r"Vigencia de la presente constancia:?\s*(\d{2}-\d{2}-\d{4})", texto, re.I)
+    if m:
+        out["vigencia_desde"] = m[1]
+    return out
+
+
+IMPUESTO_CONST = [(r"REG\. ?TRAB\. ?AUT[OÓ]NOMO|AUT[OÓ]NOMO", "308"), (r"^(\d{2,4})-", "")]
+
+
 def resumen_ficha(r: dict) -> dict:
     """Lo que se puede completar en Datos del cliente (la web solo llena lo vacío)."""
     activos = {i["codigo"]: i for i in r.get("impuestos") or [] if re.match(r"ACTIVO", i.get("estado") or "", re.I)}
@@ -202,7 +267,7 @@ def resumen_ficha(r: dict) -> dict:
     jur = [j["nombre"] for j in r.get("jurisdicciones") or []]       # Registro Único Tributario (08/12/2026)
     if jur:
         out["jurisdicciones_iibb"] = ", ".join(jur)
-        out.setdefault("regimen_iibb", "Convenio Multilateral" if len(jur) > 1 else "Local")
+        out.setdefault("regimen_iibb", r.get("regimen_iibb") or ("Convenio Multilateral" if len(jur) > 1 else "Local"))
     meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre",
              "Noviembre", "Diciembre"]
     mc = re.sub(r"\D", "", str(r.get("mes_cierre") or ""))
@@ -367,6 +432,67 @@ def _marco_con(pag, patron: str, espera_s: int = 45, cortar_si_error: bool = Fal
     raise arca.ErrorRobot(f"Sistema Registral: no apareció '{patron}'")
 
 
+def _guardar_constancia(dest, cuit: str, texto: str) -> str:
+    carpeta = os.path.join(DATOS, cuit, "biblioteca", "constancia_arca")
+    os.makedirs(carpeta, exist_ok=True)
+    base = os.path.join(carpeta, date.today().isoformat())
+    with open(base + ".txt", "w", encoding="utf-8") as fh:
+        fh.write(texto)
+    try:
+        dest.pdf(path=base + ".pdf", format="A4", print_background=True)
+    except Exception:                     # con navegador visible no hay PDF: queda la imagen
+        try:
+            dest.screenshot(path=base + ".png", full_page=True)
+        except Exception:
+            pass
+    return base
+
+
+def _leer_por_constancia(ctx, pag, cuit: str) -> dict:
+    """Sistema Registral -> Constancias -> Constancia de inscripción (puede abrir otra pestaña)."""
+    _menu(pag, "Constancias", cuit)
+    antes = set(ctx.pages)
+    hecho = False
+    for _ in range(12):
+        for fr in _en_marcos(pag):
+            try:
+                tarjeta = fr.locator("div, section, article, li, tr").filter(
+                    has=fr.get_by_text(re.compile(r"Constancia de inscripci[oó]n", re.I)))
+                if tarjeta.count():
+                    t = tarjeta.last
+                    btn = t.get_by_text(re.compile(r"^\s*(INGRESAR|VER|GENERAR|IMPRIMIR|CONSULTAR|DESCARGAR)\s*$", re.I))
+                    (btn.first if btn.count() else t.get_by_text(re.compile(r"Constancia de inscripci[oó]n", re.I)).first).click()
+                    hecho = True
+                    break
+            except Exception:
+                continue
+        if hecho:
+            break
+        pag.wait_for_timeout(1000)
+    if not hecho:
+        raise arca.ErrorRobot("Sistema Registral: no aparece 'Constancia de inscripción' en Constancias")
+    pag.wait_for_timeout(4000)
+    nuevas = [p for p in ctx.pages if p not in antes]
+    dest = nuevas[-1] if nuevas else pag
+    try:
+        dest.wait_for_load_state("domcontentloaded")
+        fr = _marco_con(dest, r"CONSTANCIA DE INSCRIPCI[OÓ]N", 30)
+        texto = fr.inner_text("body")
+        if cuit not in re.sub(r"\D", "", texto[:4000]):
+            raise arca.CuitEquivocado(f"Constancia de inscripción: no muestra el CUIT {arca.cuit_fmt(cuit)}")
+        r = leer_constancia(texto)
+        if not r["impuestos"] and not r["actividades"]:
+            raise arca.ErrorRobot("Constancia de inscripción: no se pudieron leer impuestos ni actividades")
+        r["constancia"] = _guardar_constancia(dest, cuit, texto)
+        return r
+    finally:
+        if dest is not pag:
+            try:
+                dest.close()
+            except Exception:
+                pass
+
+
 def _leer_por_rut(ctx, pag, cuit: str) -> dict:
     """Desde el Inicio del Sistema Registral: tarjeta "Registro Único Tributario" -> INGRESAR (puede abrir otra pestaña)."""
     try:
@@ -426,6 +552,17 @@ def leer(ctx, portal, cuit: str) -> dict:
         except Exception:
             pass
         _elegir_persona(pag, cuit)
+        # 09/12/2026 (Gaby): primero la constancia de inscripción (queda guardada en la Biblioteca del cliente); si no
+        # sale, Datos registrales; si no, el Registro Único Tributario; si nada, alerta para revisar a mano
+        try:
+            return _leer_por_constancia(ctx, pag, cuit)
+        except (arca.SesionPerdida, arca.SinRepresentado, arca.ClaveInvalida, arca.RequiereIntervencion, arca.CuitEquivocado):
+            raise
+        except Exception:
+            try:
+                _menu(pag, "Inicio", cuit)
+            except Exception:
+                pass
         try:
             return _leer_consulta(ctx, pag, cuit)
         except (arca.SesionPerdida, arca.SinRepresentado, arca.ClaveInvalida, arca.RequiereIntervencion):
@@ -439,7 +576,8 @@ def leer(ctx, portal, cuit: str) -> dict:
                 raise
             except Exception as e2:
                 _si_vencio(pag)
-                raise arca.ErrorRobot(f"{e} — y el Registro Único Tributario tampoco: {str(e2).splitlines()[0][:150]}")
+                raise arca.ErrorRobot(f"{e} — y el Registro Único Tributario tampoco: {str(e2).splitlines()[0][:150]} "
+                                      "(ni la constancia de inscripción): revisar a mano")
     finally:
         pag.close()
 

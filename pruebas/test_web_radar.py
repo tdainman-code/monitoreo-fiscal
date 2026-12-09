@@ -1665,8 +1665,9 @@ escribir(f"{D}/{_C11}/corrida_todo_2026-11-29_completo.json", {"fecha": "2026-11
                      "f931": "SinRepresentado: Declaración en línea: la clave entra como 30-71111111-2 y 20-99999999-3 no figura"}})
 _f11 = {f["parte"]: f for f in _dt3.fallas(_C11)}
 ok(_dt3.grupo_falla(_f11["mis_retenciones"]) == "delegacion" and _dt3.grupo_falla(_f11["saldos_compensables"]) == "pagina"
-   and _dt3.grupo_falla({"que_hacer": _dt3.que_hacer(_f11["f931"]["texto"])}) == "ficha" and "30-71111111-2" in _dt3.que_hacer(_f11["f931"]["texto"]),
-   "delegación: repetida se informa; CT abierta en la misma corrida = página; otra empresa = revisar CUIT de la ficha")
+   and "f931" not in _f11      # 09/12/2026: persona humana que no figura como empleador -> no se reclama el F.931
+   and _dt3.grupo_falla({"que_hacer": _dt3.que_hacer("SinRepresentado: Declaración en línea: la clave entra como 30-71111111-2 y 20-99999999-3 no figura")}) == "ficha",
+   "delegación: repetida se informa; CT abierta en la misma corrida = página; F.931 de persona no empleadora no se reclama")
 _cz = _dt3.causas_fallas([{"grupo": "delegacion", "nombre": "Mis Retenciones", "texto": f"SinRepresentado: Mis Retenciones: {x} no figura en 'CUIT del retenido'",
                            "cuit": x.replace("-", ""), "parte": "mis_retenciones", "que_hacer": "revisar en ARCA"} for x in ("20-94567671-0", "30-71206588-1")]
                          + [{"grupo": "robot", "nombre": "Sistema Registral", "texto": "ErrorRobot: no apareció 'Impuestos y/o Aportes'", "cuit": "20111111112",

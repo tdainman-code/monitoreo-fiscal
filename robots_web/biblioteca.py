@@ -209,7 +209,8 @@ def meses_guardados(cuit: str, n: int = 12, hoy: date | None = None) -> list[dic
         mc = [x for x in ("recibidos.csv", "emitidos.csv") if os.path.exists(os.path.join(base, per, x))]
         out.append({"periodo": per, "mc": mc,
                     "libro_iva": os.path.exists(os.path.join(base, "libro_iva", f"{per}.json")),
-                    "ddjj_iva": bool(glob.glob(os.path.join(base, "iva_ddjj", f"{per}*.json")))})
+                    "ddjj_iva": bool(glob.glob(os.path.join(base, "iva_ddjj", f"{per}*.json"))),
+                    "constancia": bool(glob.glob(os.path.join(base, "biblioteca", "constancia_arca", f"{per}-*.txt")))})
     return out
 
 

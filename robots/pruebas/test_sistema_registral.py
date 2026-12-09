@@ -164,5 +164,12 @@ with _sp() as _p:
         _v = True
     _b.close()
 ok(_v, "Sistema Registral: 'demasiado tiempo sin actividad' = sesión perdida (vuelve a ingresar)")
+
+# 09/12/2026: constancia de inscripción (camino principal; texto como el de la constancia, datos ficticios)
+_c = _rsr.leer_constancia(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos", "constancia_ejemplo.txt"), encoding="utf-8").read())
+_fc = _rsr.resumen_ficha(_c)
+ok([i["codigo"] for i in _c["impuestos"]][:4] == ["308", "30", "11", "180"] and _c["actividades"][0]["codigo"] == "16291"
+   and _c["domicilios"][0]["provincia"] == "BUENOS AIRES" and _fc.get("jurisdicciones_iibb") == "CABA, Buenos Aires"
+   and _fc.get("regimen_iibb") == "Convenio Multilateral", f"constancia: impuestos, actividades, domicilio y IIBB ({_fc})")
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)
