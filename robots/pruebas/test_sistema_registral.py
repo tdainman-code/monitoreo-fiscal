@@ -153,5 +153,16 @@ ok([i["codigo"] for i in _d["impuestos"]] == ["11", "30", "180", "308", "5900"] 
    "RUT: impuestos (con su código), actividades (la principal primero) y domicilio fiscal")
 ok(_f.get("jurisdicciones_iibb") == "Buenos Aires, CABA" and _f.get("regimen_iibb") == "Convenio Multilateral"
    and _f.get("condicion_iva") == "Responsable inscripto", f"RUT: jurisdicciones y régimen de IIBB para la ficha ({_f})")
+
+# 09/12/2026: sesión vencida por inactividad -> SesionPerdida (vuelve a ingresar), no "no aparece Consulta"
+with _sp() as _p:
+    _b = _p.chromium.launch(); _pg = _b.new_page()
+    _pg.set_content("<p>Ha permanecido demasiado tiempo sin actividad. Para volver a operar necesita ingresar nuevamente su usuario y clave.</p>")
+    try:
+        _rsr._si_vencio(_pg); _v = False
+    except _rsr.arca.SesionPerdida:
+        _v = True
+    _b.close()
+ok(_v, "Sistema Registral: 'demasiado tiempo sin actividad' = sesión perdida (vuelve a ingresar)")
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)

@@ -272,6 +272,7 @@ def _menu(pag, nombre: str, cuit: str):
         if intento == 0:
             pag.goto(URL_INDEX.format(cuit), wait_until="domcontentloaded")
             pag.wait_for_timeout(3000)
+    _si_vencio(pag)
     raise arca.ErrorRobot(f"Sistema Registral: no aparece '{nombre}' en el menú (página: {pag.url[:90]}; "
                           f"marcos: {len(pag.frames) - 1})")
 
@@ -328,6 +329,22 @@ class _ErrorInesperado(Exception):
     pass
 
 
+VENCIDA = r"demasiado tiempo sin actividad|ingresar nuevamente su usuario y clave|sesi[oó]n (ha )?expir"
+
+
+def _si_vencio(pag) -> None:
+    """09/12/2026 (captura de Gaby, 04:15): "Ha permanecido demasiado tiempo sin actividad. Para volver a operar necesita
+    ingresar nuevamente su usuario y clave." -> SesionPerdida: el robot vuelve a ingresar desde cero y reintenta."""
+    for fr in _en_marcos(pag):
+        try:
+            if re.search(VENCIDA, fr.inner_text("body", timeout=2000), re.I):
+                raise arca.SesionPerdida("Sistema Registral: la sesión venció por inactividad (vuelve a ingresar)")
+        except arca.SesionPerdida:
+            raise
+        except Exception:
+            continue
+
+
 def _marco_con(pag, patron: str, espera_s: int = 45, cortar_si_error: bool = False):
     for i in range(espera_s):
         for fr in _en_marcos(pag):
@@ -346,6 +363,7 @@ def _marco_con(pag, patron: str, espera_s: int = 45, cortar_si_error: bool = Fal
         if cortar_si_error and i % 5 == 4 and _hay(pag, r"Error inesperado\.?\s*Por favor intent"):
             raise _ErrorInesperado()
         pag.wait_for_timeout(1000)
+    _si_vencio(pag)
     raise arca.ErrorRobot(f"Sistema Registral: no apareció '{patron}'")
 
 
@@ -417,9 +435,10 @@ def leer(ctx, portal, cuit: str) -> dict:
                 r = _leer_por_rut(ctx, pag, cuit)
                 r["aviso"] = f"Datos registrales no anduvo ({str(e)[:120]}): leído del Registro Único Tributario"
                 return r
-            except arca.CuitEquivocado:
+            except (arca.CuitEquivocado, arca.SesionPerdida):
                 raise
             except Exception as e2:
+                _si_vencio(pag)
                 raise arca.ErrorRobot(f"{e} — y el Registro Único Tributario tampoco: {str(e2).splitlines()[0][:150]}")
     finally:
         pag.close()
