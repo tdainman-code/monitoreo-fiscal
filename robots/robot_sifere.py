@@ -50,7 +50,7 @@ JS_FILAS = """() => [...document.querySelectorAll('table')].filter(t => t.offset
 
 def _contribuyente(texto: str) -> str | None:
     m = re.search(r"representando a.*?\(?(\d{2}-?\d{8}-?\d)\)?", texto, re.I | re.S) or \
-        re.search(r"CONTRIBUYENTE:?\s*\(?(\d{2}-?\d{8}-?\d)\)?", texto, re.I)
+        re.search(r"CONTRIBUYENTE:?\s*\(?\s*(?:CUIT:?\s*)?(\d{2}-?\d{8}-?\d)\)?", texto, re.I)
     if not m:
         return None
     d = re.sub(r"\D", "", m[1])
@@ -92,8 +92,12 @@ def elegir_contribuyente(page, cuit: str, http_comarb: list[str]) -> None:
     except arca.SinRepresentado:
         pass
 
+    # 09/12/2026 (Para corregir: "CONTRIBUYENTE (CUIT …); WHITE PANTHERS S.R.L. (CUIT … - Jur Sede N)"): la opción
+    # puede traer el CUIT sin guiones (o el propio contribuyente como "CONTRIBUYENTE"): se compara solo por los dígitos
+    patron = re.compile(r"\D*".join(cuit))
+
     def lista():
-        return page.locator("select").filter(has=page.locator("option", has_text=re.compile(re.escape(fmt))))
+        return page.locator("select").filter(has=page.locator("option", has_text=patron))
 
     if not lista().count():
         link = page.locator("a", has_text=re.compile(r"Cambiar Contribuyente", re.I))
@@ -107,7 +111,7 @@ def elegir_contribuyente(page, cuit: str, http_comarb: list[str]) -> None:
         raise arca.SinRepresentado(f"SIFERE: {fmt} no está entre los contribuyentes disponibles "
                                    f"({'; '.join(opciones) or 'sin lista'})")
     sel = lista().first
-    valor = sel.evaluate("(s, c) => [...s.options].find(o => o.text.includes(c)).value", fmt)
+    valor = sel.evaluate("(s, c) => [...s.options].find(o => (o.text + ' ' + o.value).replace(/\\D/g, '').includes(c)).value", cuit)
     sel.select_option(value=valor)
     arca.pausa(0.5, 1.0)
     boton = page.locator("input[value='Seleccionar'], button:has-text('Seleccionar')")
