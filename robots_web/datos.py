@@ -274,7 +274,7 @@ def a_favor_detalle(cuit: str, scth: dict | None, hoy: date | None = None) -> di
         ss = round(sum(float(f.get("sld") or 0) for f in f399 if str(f.get("impuesto")) in F931_COD), 2)
         return {"sld_iva": None, "sld_comp": comp.get("vigente") or 0.0, "f399": ss,
                 "a_favor": round((comp.get("vigente") or 0.0) + ss, 2), "a_favor_prescripto": comp.get("prescripto") or 0.0,
-                "a_favor_al": comp.get("fecha", "")}
+                "a_favor_no_libre": comp.get("vigente_no_libre") or 0.0, "a_favor_al": comp.get("fecha", "")}
     if not scth:
         return {"sld_iva": None, "sld_comp": None, "f399": 0.0, "a_favor": None, "a_favor_prescripto": 0.0, "a_favor_al": ""}
     iva = sld_iva(scth)

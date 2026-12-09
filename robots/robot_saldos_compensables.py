@@ -64,6 +64,14 @@ def leer_texto(texto: str, hoy: date) -> dict:
             actual = {"impuesto": nombre, "total_pantalla": _num(m[2]), "filas": []}
             impuestos.append(actual)
             continue
+        # 09/12/2026 (Gaby, 5ESES): debajo del impuesto dice qué saldo es. "Saldo a Favor de Libre Disponibilidad" se
+        # puede compensar con cualquier impuesto; otros (p. ej. "Saldo Contrib. Ant. Canc. Créd. Déb.", el impuesto a
+        # los débitos y créditos bancarios computado) no tanto: se guardan aparte y no suman al "a favor".
+        if actual is not None and "tipo" not in actual and not actual["filas"] and re.search(r"[A-Za-z]{4}", linea) \
+                and not re.match(r"^(Est\.|Periodo|Selecci[oó]n:)", linea, re.I):
+            actual["tipo"] = re.sub(r"\s*Selecci[oó]n:.*$", "", linea).strip(" /")
+            actual["libre"] = bool(re.search(r"Libre Disponibilidad", actual["tipo"], re.I))
+            continue
         f = re.match(r"^(\d{1,3})\s+(\d{8})\s+\$?\s*(-?[\d.]+,\d{2})\s*$", linea)
         if f and actual is not None:
             actual["filas"].append({"establecimiento": f[1], "periodo": f[2], "saldo": _num(f[3]),
@@ -75,8 +83,10 @@ def leer_texto(texto: str, hoy: date) -> dict:
         i["vigente"] = round(sum(f["saldo"] for f in i["filas"] if not f["prescripto"]), 2)
         i["prescripto"] = round(sum(f["saldo"] for f in i["filas"] if f["prescripto"]), 2)
         i["completo"] = abs(sum(f["saldo"] for f in i["filas"]) - i["total_pantalla"]) < 1
+    libres = [i for i in impuestos if i.get("libre", True)]
     return {"impuestos": impuestos,
-            "vigente": round(sum(i["vigente"] for i in impuestos), 2),
+            "vigente": round(sum(i["vigente"] for i in libres), 2),
+            "vigente_no_libre": round(sum(i["vigente"] for i in impuestos if not i.get("libre", True)), 2),
             "prescripto": round(sum(i["prescripto"] for i in impuestos), 2),
             "total_pantalla": round(sum(i["total_pantalla"] for i in impuestos), 2),
             "completo": all(i["completo"] for i in impuestos)}
@@ -167,6 +177,7 @@ def paso(cuit: str, estado: dict):
         with open(os.path.join(d, f"{hoy.isoformat()}.json"), "w", encoding="utf-8") as f:
             json.dump(r, f, ensure_ascii=False, indent=1)
         txt = lambda v: f"$ {v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-        estado.update(resultado=f"OK (a favor no prescripto {txt(r['vigente'])}; prescripto {txt(r['prescripto'])})")
+        estado.update(resultado=f"OK (a favor de libre disponibilidad {txt(r['vigente'])}; otros saldos "
+                               f"{txt(r.get('vigente_no_libre') or 0)}; prescripto {txt(r['prescripto'])})")
         return "OK"
     return fn
