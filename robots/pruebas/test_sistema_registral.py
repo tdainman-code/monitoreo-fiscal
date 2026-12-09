@@ -171,5 +171,28 @@ _fc = _rsr.resumen_ficha(_c)
 ok([i["codigo"] for i in _c["impuestos"]][:4] == ["308", "30", "11", "180"] and _c["actividades"][0]["codigo"] == "16291"
    and _c["domicilios"][0]["provincia"] == "BUENOS AIRES" and _fc.get("jurisdicciones_iibb") == "CABA, Buenos Aires"
    and _fc.get("regimen_iibb") == "Convenio Multilateral", f"constancia: impuestos, actividades, domicilio y IIBB ({_fc})")
+
+# 09/12/2026 (constancia de una S.R.L. empleadora en Convenio, como la que mostró Gaby; datos ficticios)
+_t2 = """CONSTANCIA DE INSCRIPCION
+EJEMPLO S. R. L. CUIT: 33-71111111-9
+IMPUESTOS/REGIMENES NACIONALES REGISTRADOS Y FECHA DE ALTA
+GANANCIAS SOCIEDADES - ACTIVO 09-2025
+IVA 09-2025
+REG. INF. - PARTICIPACIONES SOCIETARIAS 09-2025
+REG. SEG. SOCIAL EMPLEADOR 12-2025
+ACTIVIDADES NACIONALES REGISTRADAS Y FECHA DE ALTA
+Actividad principal: 12311 (F-883) CULTIVO DE MANZANA Y PERA Mes de inicio: 09/2025
+DOMICILIO FISCAL - ARCA
+CALLE 1 Piso:8 Dpto:A - BARRIO : PALERMO
+1425-CIUDAD AUTONOMA BUENOS AIRES
+IMPUESTOS PROVINCIALES - FECHA DE ALTA
+IIBB CONVENIO MULTILATERAL - ACTIVO 09/2025
+JURISDICCIONES ADHERIDAS - FECHA DE ALTA
+901 CIUDAD AUTONOMA BUENOS AIRES desde: 09/2025
+916 RIO NEGRO desde: 09/2025
+Vigencia de la presente constancia: 09-12-2026 a 08-01-2027"""
+_f2 = _rsr.resumen_ficha(_rsr.leer_constancia(_t2))
+ok(_f2.get("empleador") == "Sí" and _f2.get("jurisdicciones_iibb") == "CABA, Río Negro" and _f2.get("condicion_iva") == "Responsable inscripto",
+   f"constancia de S.R.L.: 'REG. SEG. SOCIAL EMPLEADOR' = empleador; jurisdicciones con el nombre del Padrón ({_f2})")
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)

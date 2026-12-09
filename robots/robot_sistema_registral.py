@@ -231,7 +231,12 @@ def leer_constancia(texto: str) -> dict:
     elif re.search(r"IIBB|INGRESOS BRUTOS", prov, re.I):
         out["regimen_iibb"] = "Local"
     for m in re.finditer(r"(9\d{2})\s+(.+?)\s+desde:\s*(\d{2}/\d{4})", " ".join(secc.get("jur", [])), re.I):
-        out["jurisdicciones"].append({"nombre": _jur_corta(m[2]), "codigo": m[1], "desde": m[3], "sede": False})
+        try:                                  # mismo nombre que el Padrón Web (por código: "Río Negro", no "Rio Negro")
+            from .robot_padron_cm import NOMBRES
+            nom = NOMBRES.get(m[1]) or _jur_corta(m[2])
+        except Exception:
+            nom = _jur_corta(m[2])
+        out["jurisdicciones"].append({"nombre": nom, "codigo": m[1], "desde": m[3], "sede": False})
     m = re.search(r"Vigencia de la presente constancia:?\s*(\d{2}-\d{2}-\d{4})", texto, re.I)
     if m:
         out["vigencia_desde"] = m[1]
