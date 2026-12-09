@@ -51,12 +51,12 @@
 {% if cert.csr %} · <a href="{{ url_for('facturador_csr', cuit=c.cuit) }}">bajar el .csr</a>{% endif %}
 <small class="sutil">La llave privada la genera el robot y queda cifrada en la bóveda: nadie la ve.</small></li>
 <li>Con la clave fiscal del contribuyente, en ARCA: <i>Administración de Certificados Digitales</i> → agregar alias → subir el .csr → bajar el .crt.
-Después <i>Administrador de Relaciones</i> → nueva relación → «Facturación electrónica» (wsfe) → al alias.
+Después <i>Administrador de Relaciones</i> (con el contribuyente elegido como representado) → nueva relación → ARCA → WebServices → «Facturación electrónica» → en Representante, BUSCAR y elegir el alias del certificado (no una persona). Si falta, ARCA contesta «Computador no autorizado a acceder al servicio».
 Y en <i>Administración de puntos de venta</i>, uno nuevo «Factura electrónica – Web Services» (ese número va arriba, en Punto de venta WS).</li>
 <li><form method="post" enctype="multipart/form-data" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="cert_subir">
 Subir el .crt de ARCA: <input type="file" name="crt" accept=".crt,.pem,.cer"> <button class="gris">Subir</button></form></li>
 <li><form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="cert_probar"><button class="gris">Probar la conexión con ARCA</button></form>
-<small class="sutil">Muestra el último número de factura B del punto de venta: tiene que coincidir con el de ARCA.</small></li>
+<small class="sutil">Muestra el último número de factura {{ 'B' if c.condicion == 'RI' else 'C' }} del punto de venta: tiene que coincidir con el de ARCA.</small></li>
 </ol></div>{% endif %}
 
 <h2>Facturas sueltas</h2>
