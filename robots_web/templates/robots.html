@@ -19,7 +19,7 @@
 {% if ve_todos %}<div class="caja" style="margin:8px 0;padding:8px 12px"><b>Cruce APOC de 5 años</b> (responsables inscriptos, Libro IVA contra la base APOC de ARCA y los observados) —
 {% if cruce_apoc %}{{ cruce_apoc.clientes }} cliente(s) revisado(s), <b style="color:#b91c1c">{{ cruce_apoc.con_riesgo_alto }} con riesgo alto</b> (IVA {{ cruce_apoc.iva_alto|pesos }}) · actualizado {{ cruce_apoc.actualizado[:16]|replace('T', ' ') }}
  <a class="boton chico" href="{{ url_for('excel_cruce_apoc') }}">⬇ Excel</a>{% else %}<span class="sutil">arranca esta noche después de la diaria; sigue de a tandas cada noche hasta revisarlos a todos</span>{% endif %}</div>{% endif %}
-<h1 id="corregir">Para corregir <a class="boton gris chico" href="{{ url_for('excel_para_corregir') }}">⬇ Excel</a></h1>
+<h1 id="corregir">Para corregir <a class="boton gris chico" href="{{ url_for('excel_para_corregir') }}">⬇ Excel</a> <a class="boton chico" href="{{ url_for('excel_faltan_claves') }}" title="Los que piden clave de AGIP o ARBA, con domicilio, condición, Convenio, jurisdicciones y observación">⬇ Faltan claves AGIP/ARBA</a></h1>
 <p class="sutil">Lo que falló o falta en las últimas corridas de cada cliente. Un renglón se borra solo cuando la próxima corrida de esa parte sale bien,
  o cuando se marca "No corresponde". Si la ficha dice en qué jurisdicciones tributa IIBB, no se reclama AGIP sin CABA ni ARBA sin Buenos Aires.</p>
 {% if fallas %}<p id="grupos-falla"><button type="button" class="boton chico activo" data-g="">Todos <b>{{ fallas|length }}</b></button>

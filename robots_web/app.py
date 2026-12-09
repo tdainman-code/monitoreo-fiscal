@@ -2421,6 +2421,73 @@ def agenda():
     return render_template("agenda.html", filas=datos.agenda(dias, _solo()), dias=dias)
 
 
+@app.route("/robots/faltan_claves.xlsx")
+@requiere_login
+def excel_faltan_claves():
+    """Gaby 08/12/2026: los que piden clave de AGIP o ARBA, con domicilio, provincia, condición impositiva, si es
+    Convenio y qué jurisdicciones, y una observación (para decidir cargar la clave o marcar «No corresponde»)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    enc = usuarios.encargados()
+    nombres = {u[0]: (u[1] or u[0]) for u in usuarios.listar()}
+    por = {}
+    for f in datos.fallas_todos(_solo()):
+        if datos.grupo_falla(f) != "sin_clave":
+            continue
+        x = por.setdefault(f["cuit"], {"razon": f["razon_social"], "agip": False, "arba": False})
+        x["agip" if re.search(r"agip|ciudad", f["nombre"] + f["texto"], re.I) else "arba"] = True
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Faltan claves AGIP-ARBA"
+    cab = ["Cliente", "CUIT", "Encargado", "Domicilio fiscal", "Localidad", "Provincia", "Condición IVA", "Régimen IIBB",
+           "Convenio Multilateral", "Jurisdicciones IIBB", "Falta Clave Ciudad (AGIP)", "Falta CIT (ARBA)", "Observación"]
+    ws.append(cab)
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1F4E78")
+        c.alignment = Alignment(wrap_text=True, vertical="top")
+    for cuit, x in sorted(por.items(), key=lambda kv: (kv[1]["razon"] or "").lower()):
+        d = usuarios.datos_cliente(cuit) or {}
+        reg = datos.registral(cuit)
+        doms = reg.get("domicilios") or []
+        dom = next((o for o in doms if re.search(r"fiscal", o.get("tipo") or "", re.I)), doms[0] if doms else {}) or {}
+        prov = dom.get("provincia") or ""
+        cond = d.get("condicion_iva") or (reg.get("ficha") or {}).get("condicion_iva") or ""
+        rimp = d.get("regimen_iibb") or ""
+        jur = d.get("jurisdicciones_iibb") or ""
+        cm = "Sí" if re.search(r"convenio", rimp, re.I) else ("No" if rimp else "")
+        obs = []
+        if not rimp and not jur:
+            obs.append("sin régimen ni jurisdicciones de IIBB en la ficha (falta leer el Sistema Registral / Padrón Web)")
+        elif not jur:
+            obs.append("régimen cargado pero sin jurisdicciones")
+        if x["agip"] and jur and not re.search(r"CABA|Capital|Ciudad", jur, re.I):
+            obs.append("no tributa en CABA según la ficha: AGIP no correspondería (marcar «No corresponde»)")
+        if x["arba"] and jur and not re.search(r"Buenos Aires|PBA|902", jur.replace("CABA", ""), re.I):
+            obs.append("no tributa en Buenos Aires según la ficha: ARBA no correspondería")
+        if re.search(r"monotrib", cond, re.I):
+            obs.append("monotributista: revisar si está en el régimen simplificado de IIBB")
+        if re.search(r"exent", cond, re.I):
+            obs.append("exento en IVA: revisar si está exento también en IIBB")
+        if not dom:
+            obs.append("sin domicilio leído")
+        elif rimp and not cm == "Sí" and prov and x["agip"] and not re.search(r"capital|ciudad|caba", prov, re.I):
+            obs.append(f"local con domicilio en {prov.title()}: revisar si corresponde AGIP")
+        ws.append([x["razon"], datos.cuit_fmt(cuit), nombres.get(enc.get(cuit, ""), enc.get(cuit, "")), dom.get("direccion", ""),
+                   dom.get("localidad", ""), prov.title(), cond, rimp, cm, jur, "Sí" if x["agip"] else "", "Sí" if x["arba"] else "",
+                   "; ".join(obs)])
+    for i, w in enumerate((32, 15, 16, 36, 18, 16, 20, 20, 11, 34, 12, 12, 70), 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+    b = BytesIO()
+    wb.save(b)
+    b.seek(0)
+    return send_file(b, as_attachment=True, download_name=f"faltan_claves_agip_arba_{date.today().isoformat()}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
 @app.route("/robots/para_corregir.xlsx")
 @requiere_login
 def excel_para_corregir():

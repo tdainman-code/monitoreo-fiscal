@@ -1547,6 +1547,9 @@ ok([datos.grupo_falla({"que_hacer": datos.que_hacer(m)}) for m in ("sin Clave Ci
 _rx2 = cl2.get("/robots/para_corregir.xlsx")
 ok(_rx2.status_code == 200 and _lw(BytesIO(_rx2.data))["Para corregir"]["F1"].value == "Grupo"
    and _lw(BytesIO(_rx2.data)).active.title == "Por causa", "para corregir: baja el Excel (con la hoja por causa primero)")
+_rx3 = cl2.get("/robots/faltan_claves.xlsx")
+ok(_rx3.status_code == 200 and _lw(BytesIO(_rx3.data)).active["D1"].value == "Domicilio fiscal",
+   "faltan claves AGIP/ARBA: baja el Excel con domicilio, condición y jurisdicciones")
 _hr = cl2.get("/robots").text
 ok("⬇ Excel" in _hr and 'id="grupos-falla"' in _hr or "Nada para corregir" in _hr, "para corregir: botones de grupos y Excel")
 cl2.post("/robots/no_corresponde_varios", data={"csrf": token(cl2.get("/sugerencias").text), "marca": [f"{C2}:AGIP", f"{C3}:ARBA", "123:AGIP"]})
