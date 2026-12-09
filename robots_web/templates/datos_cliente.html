@@ -7,7 +7,7 @@
 <form method="post" class="form-datos">
   <input type="hidden" name="csrf" value="{{ csrf() }}">
   <label class="ancho">Razón social
-  {% if es_admin %}<input name="razon_social" value="{{ c.razon_social or '' }}" maxlength="120">
+  {% if corrige_rz %}<input name="razon_social" value="{{ c.razon_social or '' }}" maxlength="120">
     <span class="sutil">Solo administradores: corrige un dato mal cargado (se ve enseguida y el robot lo actualiza en su base en unos minutos).</span>
   {% else %}<b>{{ c.razon_social or '—' }}</b> <span class="sutil">La corrige un administrador.</span>{% endif %}</label>
   <label class="ancho">CUIT <b>{{ cuit_fmt(c.cuit) }}</b> <span class="sutil">El CUIT no se cambia: si está mal, hay que dar de alta el cliente con el CUIT correcto.</span></label>

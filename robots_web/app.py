@@ -1210,7 +1210,7 @@ def datos_del_cliente(cuit):
         if nuevos["encargado"] not in activos:
             nuevos["encargado"] = ""
         nuevos["equipo"] = ", ".join(u for u in sorted(activos) if u in request.form.getlist("equipo") and u != nuevos["encargado"])
-        if session.get("rol") != "admin":                 # quién lleva el cliente lo decide un administrador
+        if not _ve_todos():           # quién lleva el cliente: administrador o supervisora (09/12/2026, Gaby: Daniela)
             antes = usuarios.datos_cliente(cuit) or {}
             nuevos["encargado"], nuevos["equipo"] = antes.get("encargado", ""), antes.get("equipo", "")
         nuevos["medios_vep"] = ", ".join(m for m in MEDIOS_VEP if m in request.form.getlist("medios_vep"))
@@ -1218,8 +1218,9 @@ def datos_del_cliente(cuit):
         antes_d = usuarios.datos_cliente(cuit) or {}
         nuevos["razon_social_corregida"] = antes_d.get("razon_social_corregida", "")
         rz = re.sub(r"[\x00-\x1f<>]", "", request.form.get("razon_social", "")).strip()[:120]
-        if session.get("rol") == "admin" and rz and rz != (info.get("razon_social") or ""):
-            nuevos["razon_social_corregida"] = rz          # corrección de datos mal cargados: solo admin (20/11/2026)
+        if _ve_todos() and rz and rz != (info.get("razon_social") or ""):
+            # corrección de datos mal cargados (20/11/2026: solo admin; 09/12/2026, Gaby: también la supervisora, Daniela)
+            nuevos["razon_social_corregida"] = rz
             try:
                 claves.encolar_razon_social(cuit, rz, session["usuario"])
             except Exception:
@@ -1231,7 +1232,7 @@ def datos_del_cliente(cuit):
         return redirect(url_for("cliente", cuit=cuit))
     return render_template("datos_cliente.html", c=info, d=usuarios.datos_cliente(cuit), campos=CAMPOS_CLIENTE,
                            opciones=OPCIONES_CLIENTE, medios_vep=MEDIOS_VEP, organismos=ORGANISMOS_OPCIONALES, encargados=[(u[0], u[1]) for u in usuarios.listar() if u[3]],
-                           es_admin=session.get("rol") == "admin")
+                           es_admin=_ve_todos(), corrige_rz=_ve_todos())
 
 
 @app.route("/asignar", methods=["GET", "POST"])
@@ -1242,7 +1243,7 @@ def asignar_clientes():
     o sumar gente al equipo; cambiar un encargado ya puesto sigue siendo del admin."""
     activos = [(u[0], u[1] or u[0]) for u in usuarios.listar() if u[3]]
     ids = {u for u, _ in activos}
-    es_admin = session.get("rol") == "admin"
+    es_admin = _ve_todos()          # 09/12/2026: la supervisora (Daniela) también cambia encargados
     if request.method == "POST":
         _controlar_csrf()
         cuits = [c for c in request.form.getlist("cuit") if datos.CUIT_RE.match(c)]

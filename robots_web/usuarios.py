@@ -175,7 +175,8 @@ def usar_reset(token: str, nueva: str) -> tuple[str | None, str]:
 USUARIO_RE = re.compile(r"^[a-z0-9._-]{2,30}$")
 
 
-# supervisor (27/11/2026, para Daniela): ve y atiende a TODOS los clientes como un administrador, pero sin las
+# supervisor (27/11/2026, para Daniela; 09/12: también corrige razón social y asigna encargados): ve y atiende a TODOS
+# los clientes como un administrador, pero sin las
 # funciones de administrador (Facturación entre clientes, usuarios, sistema, bajas, asignar encargados)
 ROLES = ("colaborador", "supervisor", "admin")
 NOMBRE_ROL = {"colaborador": "colaborador", "supervisor": "supervisor de atención al cliente", "admin": "administrador"}
