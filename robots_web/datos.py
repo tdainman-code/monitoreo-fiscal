@@ -625,7 +625,26 @@ def regimen_detectado(cuit: str) -> dict | None:
         prov = jurisdiccion_domicilio(cuit)
         if prov:
             return {"regimen_iibb": "Local", "jurisdicciones_iibb": prov}
+    # 09/12/2026 (Gaby): "cualquier régimen simplificado de IIBB solo puede estar unido al monotributo: le corresponde IIBB
+    # solo en la jurisdicción de su domicilio" (Buenos Aires -> ARBA, CABA -> AGIP; nunca la clave de otra)
+    if es_monotributista(cuit):
+        doms = registral(cuit).get("domicilios") or []
+        d = next((x for x in doms if re.search(r"fiscal", x.get("tipo") or "", re.I)), doms[0] if doms else None)
+        prov = jurisdiccion_domicilio(cuit) or ((d or {}).get("provincia") or "").title()
+        if prov:
+            return {"regimen_iibb": "Simplificado (monotributo)", "jurisdicciones_iibb": prov}
     return None
+
+
+def es_monotributista(cuit: str) -> bool:
+    try:
+        from . import usuarios as _u
+        if re.search(r"monotrib", str((_u.datos_cliente(cuit) or {}).get("condicion_iva") or ""), re.I):
+            return True
+    except Exception:
+        pass
+    imp = registral(cuit).get("impuestos") or []
+    return any(str(i.get("codigo")) == "20" and re.match(r"ACTIVO", str(i.get("estado") or ""), re.I) for i in imp)
 
 
 def jurisdicciones_padron(cuit: str) -> dict | None:
@@ -1620,6 +1639,11 @@ def no_corresponde_por_ficha(cuit: str) -> set[str]:
     jur = str(d.get("jurisdicciones_iibb") or "").lower()
     reg = str(d.get("regimen_iibb") or "").lower()
     out = set()
+    # 09/12/2026 (Gaby): el monotributista tributa IIBB (simplificado) solo donde tiene el domicilio fiscal
+    if es_monotributista(cuit):
+        dom = jurisdiccion_domicilio(cuit)
+        if dom or registral(cuit).get("domicilios"):
+            jur, reg = (dom or "otra jurisdiccion").lower(), "simplificado"
     if jur.strip():
         if not re.search(r"caba|capital|ciudad|901", jur):
             out.add("agip")

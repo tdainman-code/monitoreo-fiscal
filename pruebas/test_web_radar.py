@@ -1547,6 +1547,17 @@ ok([datos.grupo_falla({"que_hacer": datos.que_hacer(m)}) for m in ("sin Clave Ci
 _rx2 = cl2.get("/robots/para_corregir.xlsx")
 ok(_rx2.status_code == 200 and _lw(BytesIO(_rx2.data))["Para corregir"]["F1"].value == "Grupo"
    and _lw(BytesIO(_rx2.data)).active.title == "Por causa", "para corregir: baja el Excel (con la hoja por causa primero)")
+# 09/12/2026 (Gaby): monotributista -> IIBB simplificado solo en la jurisdicción de su domicilio
+_reg0, _dc0 = datos.registral, usuarios.datos_cliente
+usuarios.datos_cliente = lambda c: {"condicion_iva": "Monotributo"}
+_m = {}
+for _p in ("BUENOS AIRES", "CIUDAD AUTONOMA BUENOS AIRES", "CORDOBA"):
+    datos.registral = lambda c, _p=_p: {"domicilios": [{"tipo": "FISCAL", "provincia": _p}]}
+    _m[_p] = datos.no_corresponde_por_ficha("20111111112")
+datos.registral, usuarios.datos_cliente = _reg0, _dc0
+ok("agip" in _m["BUENOS AIRES"] and "arba" not in _m["BUENOS AIRES"] and "arba" in _m["CIUDAD AUTONOMA BUENOS AIRES"]
+   and "agip" not in _m["CIUDAD AUTONOMA BUENOS AIRES"] and {"agip", "arba"} <= _m["CORDOBA"],
+   "monotributista: solo la clave de la jurisdicción de su domicilio (Buenos Aires -> ARBA, CABA -> AGIP, otra -> ninguna)")
 _rx3 = cl2.get("/robots/faltan_claves.xlsx")
 ok(_rx3.status_code == 200 and _lw(BytesIO(_rx3.data)).active["D1"].value == "Domicilio fiscal",
    "faltan claves AGIP/ARBA: baja el Excel con domicilio, condición y jurisdicciones")
