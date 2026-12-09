@@ -38,10 +38,11 @@ wb = Workbook()
 ws = wb.active
 ws.title = "Agenda"
 ws.append(["Receptor", "Tipo doc.", "Nro. doc.", "Condición IVA", "Letra", "Actividad", "Moneda", "Valor por sesión",
-           "Sesiones por semana", "Días (lun, mar, mié, jue, vie, sáb)", "Estado", "Facturas", "Última", "Observaciones"])
+           "Sesiones por semana", "Días (lun, mar, mié, jue, vie, sáb)", "Estado", "Facturas", "Última", "Observaciones", "Concepto"])
 ws.append(["PACIENTE UNO", "CUIT", "27900011127", "Consumidor Final", "B", "Psicología", "Pesos", 80000, 1, "mié", "Regular"])
 ws.append(["PACIENTE DOS", "CUIT", "20900022248", "Consumidor Final", "B", "Psicología", "Pesos", 100000, 2, "lun, jue", "Regular"])
-ws.append(["PACIENTE TRES", "CUIT", "23900033346", "Consumidor Final", "B", "Psicología", "USD", 100, 1, "mar", "Regular"])
+ws.append(["PACIENTE TRES", "CUIT", "23900033346", "Consumidor Final", "B", "Psicología", "USD", 100, 1, "mar", "Regular",
+           None, None, None, "Para ser presentado en Obra Social de Prueba 0001 F sesion:"])
 ws.append(["ALUMNO CUATRO", "CUIT", "20900044454", "Consumidor Final", "B", "Cursos", "Pesos", 75000, 1, "vie", "Regular"])
 ws.append(["PACIENTE CINCO", "CUIT", "23900055560", "Consumidor Final", "B", "Psicología", "Pesos", 20000, 5, "", "A revisar"])
 ws.append(["EMPRESA EJEMPLO S A", "CUIT", "30900066674", "Responsable Inscripto", "A", "Medios (gravado)", "Pesos", 288000, 1, "", "A demanda"])
@@ -67,6 +68,9 @@ chk(len(meta) == 1 and not meta[0]["incluir"] and "Sin día" in meta[0]["motivo"
 chk(not any(i["receptor"].startswith("EMPRESA EJEMPLO") for i in lo["items"]), "A demanda no entra en la semana")
 ara = next(i for i in lo["items"] if i["receptor"].startswith("ALUMNO CUATRO"))
 chk(ara["desc"] == "Capacitación según planes de estudio oficiales vigentes. F sesion: 11-12-26", f"descripción como hoy ({ara['desc']})")
+tres = next(i for i in lo["items"] if i["receptor"].startswith("PACIENTE TRES"))
+chk(tres["desc"] == "Para ser presentado en Obra Social de Prueba 0001 F sesion: 8-12-26",
+    f"el concepto propio del paciente (columna Concepto) reemplaza al de la actividad ({tres['desc']})")
 gol = next(i for i in lo["items"] if i["receptor"].startswith("PACIENTE UNO"))
 chk(gol["fecha_serv"] == "2026-12-09" and gol["letra"] == "B" and gol["iva"] == "exento", "Paciente 1: miércoles 9, B, EXENTO (Gaby 07/12: se corrige el gravado 0 %)")
 peds = [json.load(open(p)) for p in glob.glob(f"{R}/bandeja/pedidos/*.json")]

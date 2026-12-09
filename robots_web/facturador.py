@@ -291,7 +291,7 @@ def importar_agenda(cuit: str, contenido: bytes) -> dict:
     col = lambda *nombres: next((i for i, t in enumerate(h) if any(t.startswith(n) for n in nombres)), None)
     ix = {"receptor": col("receptor"), "doc": col("nro. doc", "documento", "cuit"), "cond": col("condición iva", "condicion iva"),
           "act": col("actividad"), "mon": col("moneda"), "valor": col("valor"), "ses": col("sesiones"), "dias": col("días", "dias"),
-          "estado": col("estado"), "obs": col("observ")}
+          "estado": col("estado"), "obs": col("observ"), "concepto": col("concepto")}
     if ix["receptor"] is None or ix["valor"] is None:
         raise ErrorFacturador("La planilla no tiene las columnas Receptor y Valor por sesión")
     c = config(cuit)
@@ -309,7 +309,7 @@ def importar_agenda(cuit: str, contenido: bytes) -> dict:
         d = {"tipo": "sesiones", "receptor": g(r, "receptor"), "doc_nro": g(r, "doc"), "cond_iva": g(r, "cond") or "Consumidor Final",
              "actividad": g(r, "act") or "Psicología", "moneda": g(r, "mon") or "Pesos", "valor": g(r, "valor"),
              "sesiones_semana": g(r, "ses") or 1, "dias": str(g(r, "dias") or ""), "estado": g(r, "estado") or "Regular",
-             "obs": g(r, "obs") or ""}
+             "obs": g(r, "obs") or "", "concepto": _concepto_sesion(g(r, "concepto"))}
         if str(d["estado"]).startswith("A demanda"):
             d["estado"] = "A demanda"
         doc = _cuit(d["doc_nro"])
@@ -526,6 +526,17 @@ def _item(c: dict, n: int, lid: str, f: dict | None, *, emisor: str, emisor_cond
             "resultado": None}
 
 
+def _concepto_sesion(t) -> str:
+    """09/12/2026 (planilla de la psicóloga): el texto propio de cada paciente (obra social, N.º de afiliado,
+    diagnóstico, matrícula). Se le saca el "F sesion:" del final: lo agrega el facturador con la fecha."""
+    t = re.sub(r"\s+", " ", str(t or "")).strip()
+    return re.sub(r"\s*F\.?\s*sesi[oó]n:?\s*$", "", t, flags=re.I).strip()
+
+
+def _desc_sesion(f: dict, act: dict) -> str:
+    return _concepto_sesion(f.get("concepto")) or act["desc"]
+
+
 def _f_sesion(d: dt.date) -> str:
     return f"{d.day}-{d.month}-{d.strftime('%y')}"
 
@@ -547,7 +558,7 @@ def armar_semana(cuit: str, viernes: dt.date, por: str = "sistema") -> dict:
                     iva=act["iva"] if c["condicion"] == "RI" else "C")
         if not f["dias"]:
             n += 1
-            items.append(_item(c, n, lid, f, **base, desc=act["desc"], fecha_serv="", auto=False,
+            items.append(_item(c, n, lid, f, **base, desc=_desc_sesion(f, act), fecha_serv="", auto=False,
                                motivo="Sin día de sesión en la ficha: poner la fecha a mano o completar la ficha"))
             continue
         for k in range(7):
@@ -555,7 +566,7 @@ def armar_semana(cuit: str, viernes: dt.date, por: str = "sistema") -> dict:
             if d.weekday() in f["dias"]:
                 n += 1
                 auto = f["estado"] == "Regular"
-                items.append(_item(c, n, lid, f, **base, desc=f"{act['desc']} F sesion: {_f_sesion(d)}",
+                items.append(_item(c, n, lid, f, **base, desc=f"{_desc_sesion(f, act)} F sesion: {_f_sesion(d)}",
                                    fecha_serv=d.isoformat(), auto=auto,
                                    motivo="" if auto else f"Ficha «{f['estado']}»: confirmar a mano"))
     lo = {"id": lid, "cuit": cuit, "razon_social": c["razon_social"], "tipo": "semanal",
