@@ -2140,7 +2140,18 @@ def biblioteca_cliente(cuit):
                 for x in capturas]
     return render_template("biblioteca_cliente.html", c=info, meses=meses, fuentes=bib.FUENTES, elegidas=elegidas, diag=diag,
                            capturas=capturas, conciliaciones=bib.conciliaciones(cuit), guardados=bib.meses_guardados(cuit),
+                           convenio=bib.convenio_meses(cuit),
                            por_defecto=not isinstance(dc.get("importables"), list), estados=bib.ESTADOS)
+
+
+@app.route("/cliente/<cuit>/biblioteca/convenio_3_anios.xlsx")
+@requiere_login
+def biblioteca_convenio(cuit):
+    from . import biblioteca as bib
+    _cliente_info(cuit)
+    usuarios.registrar(session["usuario"], "bajó Convenio 3 años", cuit, _ip())
+    return send_file(BytesIO(bib.excel_convenio(cuit)), as_attachment=True, download_name=f"convenio_3_anios_{cuit}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @app.route("/cliente/<cuit>/biblioteca/<periodo>/<fuente>.xlsx")

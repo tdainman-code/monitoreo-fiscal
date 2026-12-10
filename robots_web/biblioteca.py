@@ -214,6 +214,61 @@ def meses_guardados(cuit: str, n: int = 12, hoy: date | None = None) -> list[dic
     return out
 
 
+JUR_CM = {"901": "CABA", "902": "Buenos Aires", "903": "Catamarca", "904": "Córdoba", "905": "Corrientes",
+          "906": "Chaco", "907": "Chubut", "908": "Entre Ríos", "909": "Formosa", "910": "Jujuy", "911": "La Pampa",
+          "912": "La Rioja", "913": "Mendoza", "914": "Misiones", "915": "Neuquén", "916": "Río Negro", "917": "Salta",
+          "918": "San Juan", "919": "San Luis", "920": "Santa Cruz", "921": "Santa Fe", "922": "Santiago del Estero",
+          "923": "Tierra del Fuego", "924": "Tucumán"}
+
+
+def convenio_meses(cuit: str) -> dict:
+    """10/12/2026 (Gaby): Convenio Multilateral de los últimos 3 años, por mes y jurisdicción: determinado y lo tomado
+    (retenciones, recaudaciones bancarias, percepciones, percepciones aduaneras) y el saldo. Sale de las DDJJ CM03 que
+    baja el robot de SIFERE (corrida especial de 3 años + la de todos los meses)."""
+    filas = []
+    for r in sorted(glob.glob(os.path.join(datos.DATOS, cuit, "sifere", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")), reverse=True):
+        per = os.path.basename(r)[:7]
+        try:
+            with open(r, encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            continue
+        for j, v in sorted((d.get("jurisdicciones") or {}).items()):
+            lq = (v or {}).get("liquidacion") or {}
+            filas.append({"periodo": per, "rect": d.get("rectificativa"), "jur": j, "jur_nombre": JUR_CM.get(j, j),
+                          "determinado": lq.get("determinado", (v or {}).get("determinado")),
+                          "retenciones": lq.get("retenciones"), "bancarias": lq.get("recaudaciones_bancarias"),
+                          "percepciones": lq.get("percepciones"), "aduaneras": lq.get("percepciones_aduaneras"),
+                          "favor": lq.get("favor_contribuyente"), "a_pagar": lq.get("monto_a_ingresar", (v or {}).get("a_pagar"))})
+    hecho = os.path.exists(os.path.join(datos.DATOS, cuit, "sifere", "_tres_anios.json"))
+    return {"filas": filas, "meses": len({f["periodo"] for f in filas}), "tres_anios": hecho}
+
+
+def excel_convenio(cuit: str) -> bytes:
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Convenio 3 años"
+    cab = ["Período", "Rectif.", "Jurisdicción", "Código", "Impuesto determinado", "Retenciones", "Recaud. bancarias",
+           "Percepciones", "Percep. aduaneras", "Saldo a favor contribuyente", "Monto a ingresar"]
+    ws.append(cab)
+    for c in ws[1]:
+        c.font = Font(bold=True, name="Arial")
+    for f in convenio_meses(cuit)["filas"]:
+        ws.append([f["periodo"], f["rect"], f["jur_nombre"], f["jur"], f["determinado"], f["retenciones"], f["bancarias"],
+                   f["percepciones"], f["aduaneras"], f["favor"], f["a_pagar"]])
+    for fila in ws.iter_rows(min_row=2):
+        for c in fila[4:]:
+            c.number_format = "#,##0.00"
+    for col, w in zip("ABCDEFGHIJK", (10, 8, 20, 8, 18, 15, 15, 15, 15, 18, 16)):
+        ws.column_dimensions[col].width = w
+    ws.freeze_panes = "A2"
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
 def conciliaciones(cuit: str) -> list[dict]:
     """Repositorio permanente de conciliaciones (Gaby, 26/11/2026): una solapa por tipo, el más nuevo primero."""
     out = []

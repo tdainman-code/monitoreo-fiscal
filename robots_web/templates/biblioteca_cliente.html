@@ -33,6 +33,13 @@
 {% for m in guardados %}<tr><td>{{ m.periodo[5:] }}/{{ m.periodo[:4] }}</td>
 <td>{% if m.mc %}✅ {{ 'recibidos y emitidos' if m.mc|length == 2 else m.mc[0][:-4] }}{% else %}<span class="sutil">—</span>{% endif %}</td>
 <td>{{ '✅' if m.libro_iva else '—' }}</td><td>{{ '✅' if m.ddjj_iva else '—' }}</td><td>{{ '✅' if m.constancia else '—' }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if convenio.filas %}<section class="mes-bib"><h2>Convenio Multilateral (SIFERE) <span class="sutil">· {{ convenio.meses }} mes(es) de DDJJ CM03{% if not convenio.tres_anios %} · la corrida de 3 años todavía no pasó por este cliente{% endif %}</span></h2>
+<p><a class="boton chico" href="{{ url_for('biblioteca_convenio', cuit=c.cuit) }}">⬇ Excel (todos los meses y jurisdicciones)</a></p>
+<details><summary>Ver por mes y jurisdicción</summary>
+<div class="planilla-caja"><table class="tabla chica"><thead><tr><th>Mes</th><th>Jurisdicción</th><th>Determinado</th><th>Retenciones</th><th>Bancarias</th><th>Percepciones</th><th>Aduaneras</th><th>A favor</th><th>A ingresar</th></tr></thead><tbody>
+{% for f in convenio.filas %}<tr><td>{{ f.periodo[5:] }}/{{ f.periodo[:4] }}</td><td>{{ f.jur_nombre }}</td>
+{% for k in ('determinado', 'retenciones', 'bancarias', 'percepciones', 'aduaneras', 'favor', 'a_pagar') %}<td class="num">{{ f[k]|pesos if f[k] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div></details></section>{% endif %}
 <section class="mes-bib"><h2>Conciliaciones <span class="sutil">· repositorio permanente</span></h2>
 {% for cc in conciliaciones %}<details class="plegado" {{ 'open' if loop.first }}><summary>{{ cc.nombre }} ({{ cc.archivos|length }})</summary>
   {% if cc.archivos %}<p>{% for a in cc.archivos %}<a href="{{ url_for('biblioteca_conciliacion', cuit=c.cuit, tipo=cc.tipo, nombre=a) }}">⬇ {{ a[8:10] }}/{{ a[5:7] }}/{{ a[:4] }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>

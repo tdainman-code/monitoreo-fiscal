@@ -49,6 +49,8 @@ from . import cruce_apoc  # noqa: E402  (08/12/2026: cruce APOC de 5 años, tand
 ROBOTS["cruce_apoc"] = cruce_apoc
 from . import robot_saldos_compensables, robot_pagos_sct  # noqa: E402  (10/12/2026: sueltos, para Reintentar)
 ROBOTS["saldos_compensables"] = robot_saldos_compensables
+from . import sifere_3anios  # noqa: E402  (10/12/2026: Convenio Multilateral de 3 años)
+ROBOTS["sifere_3anios"] = sifere_3anios
 ROBOTS["pagos_sct"] = robot_pagos_sct
 
 
@@ -414,7 +416,7 @@ def correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None, 
 # (que solo miraba las corridas completas), así que aunque saliera bien el error viejo seguía hasta el fin de semana.
 PARTES_SUELTAS = {"mis_comprobantes", "f931", "sifere", "libro_iva", "observados", "fiscalizaciones", "ccma", "sct_historico",
                   "mis_retenciones", "dfe", "sistema_registral", "padron_cm", "pyme_iva", "planes_todos",
-                  "saldos_compensables", "pagos_sct"}
+                  "saldos_compensables", "pagos_sct", "sifere_3anios"}
 
 
 def _anotar_parte(robot: str, cuit: str, error: str | None) -> None:
@@ -560,6 +562,8 @@ def main(argv=None):
     ap.add_argument("--constancia-pendientes", action="store_true",
                     help="sistema_registral: solo los que no tienen constancia de inscripción del último mes "
                          "(primero aquellos a los que no les anda el Sistema Registral); se renueva sola cada mes")
+    ap.add_argument("--convenio-pendientes", action="store_true",
+                    help="sifere_3anios: solo los de Convenio a los que todavía no se les bajaron los 3 años")
     ap.add_argument("--urgentes-primero", action="store_true",
                     help="primero los que tenían deuda vencida o DDJJ sin presentar, después los de datos más viejos")
     ap.add_argument("--grupos", type=int, default=5, help="en cuántos días se reparten los clientes (5 = lunes a viernes)")
@@ -608,6 +612,9 @@ def main(argv=None):
     if a.todos and a.robot == "sistema_registral" and a.constancia_pendientes:
         cuits = robot_sistema_registral.pendientes_constancia(cuits)
         print(f"Constancia de inscripción: {len(cuits)} cliente(s) sin constancia del último mes")
+    if a.todos and a.robot == "sifere_3anios" and a.convenio_pendientes:
+        cuits = sifere_3anios.pendientes(cuits)
+        print(f"Convenio 3 años: {len(cuits)} cliente(s) pendientes")
     if a.urgentes_primero:
         cuits = urgentes_primero(cuits)
     if a.todos and a.solo_fallidos:
@@ -787,7 +794,7 @@ def _recorrer(a, cuits, partes, inicio, seguidos):
             print(f"TIEMPO CUMPLIDO ({a.horas} h): quedan {len(pend)} clientes pendientes por tiempo: {' '.join(pend)}")
             registrar({"robot": a.robot, "modo": a.modo, "estado": "Pendientes por tiempo", "cuits": pend})
             break
-        if (a.robot in ("cruce_historico", "cruce_apoc") or getattr(a, "constancia_pendientes", False)) and _programada_por_empezar():
+        if (a.robot in ("cruce_historico", "cruce_apoc", "sifere_3anios") or getattr(a, "constancia_pendientes", False)) and _programada_por_empezar():
             print("Hay una corrida programada por empezar: el cruce histórico le deja el lugar (sigue otra noche)")
             break
         print(f"[{i}/{len(cuits)}] {cuit} ... ", end="", flush=True)
