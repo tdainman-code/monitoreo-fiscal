@@ -31,13 +31,14 @@ HIST="cd \$HOME/app && flock -w 600 /tmp/robots_todo.lock xvfb-run -a $PY -m rob
 CONST="cd \$HOME/app && flock -w 600 /tmp/robots_todo.lock xvfb-run -a $PY -m robots.correr sistema_registral --todos --constancia-pendientes --trabajadores 3"
 # 10/12/2026 (Gaby): Convenio Multilateral de los últimos 3 años (DDJJ CM03 con retenciones, bancarias, percepciones y
 # aduaneras de cada jurisdicción) a la Biblioteca, una vez por cliente, de noche y de a tandas
+SRP="cd \$HOME/app && flock -w 600 /tmp/robots_todo.lock xvfb-run -a $PY -m robots.correr sirpei --todos --sirpei-pendientes --trabajadores 2"
 CM3="cd \$HOME/app && flock -w 600 /tmp/robots_todo.lock xvfb-run -a $PY -m robots.correr sifere_3anios --todos --convenio-pendientes --trabajadores 3"
 APOC="cd \$HOME/app && flock -w 600 /tmp/robots_todo.lock xvfb-run -a $PY -m robots.correr cruce_apoc --todos --apoc-pendientes --trabajadores 3"
 NUEVAS=$(cat <<EOT
 $TAG corrida diaria liviana de todos los clientes (lun-vie 20:00, no arranca clientes nuevos despues de las 6:00)
-0 20 * * 1-5 $CMD --modo diaria --urgentes-primero --horas 10 --hasta 06:00 >> \$HOME/logs/diaria_\$(date +\%F).log 2>&1; $CONST --hasta 03:00 >> \$HOME/logs/constancias_\$(date +\%F).log 2>&1; $CM3 --hasta 04:30 >> \$HOME/logs/convenio3_\$(date +\%F).log 2>&1; $APOC --hasta 06:00 >> \$HOME/logs/apoc_\$(date +\%F).log 2>&1; $HIST --hasta 06:15 >> \$HOME/logs/historico_\$(date +\%F).log 2>&1 $TAG
+0 20 * * 1-5 $CMD --modo diaria --urgentes-primero --horas 10 --hasta 06:00 >> \$HOME/logs/diaria_\$(date +\%F).log 2>&1; $CONST --hasta 03:00 >> \$HOME/logs/constancias_\$(date +\%F).log 2>&1; $SRP --hasta 03:30 >> \$HOME/logs/sirpei_\$(date +\%F).log 2>&1; $CM3 --hasta 04:30 >> \$HOME/logs/convenio3_\$(date +\%F).log 2>&1; $APOC --hasta 06:00 >> \$HOME/logs/apoc_\$(date +\%F).log 2>&1; $HIST --hasta 06:15 >> \$HOME/logs/historico_\$(date +\%F).log 2>&1 $TAG
 $TAG cruce histórico de percepciones (5 años por cliente): sigue a la diaria si sobra noche, y el sábado de 21:00 a 05:00
-0 21 * * 6 $CONST --hasta 23:30 >> \$HOME/logs/constancias_\$(date +\%F).log 2>&1; $CM3 --hasta 00:30 >> \$HOME/logs/convenio3_\$(date +\%F).log 2>&1; $APOC --hasta 01:00 >> \$HOME/logs/apoc_\$(date +\%F).log 2>&1; $HIST --hasta 05:00 >> \$HOME/logs/historico_\$(date +\%F).log 2>&1 $TAG
+0 21 * * 6 $CONST --hasta 23:30 >> \$HOME/logs/constancias_\$(date +\%F).log 2>&1; $SRP --hasta 00:00 >> \$HOME/logs/sirpei_\$(date +\%F).log 2>&1; $CM3 --hasta 00:30 >> \$HOME/logs/convenio3_\$(date +\%F).log 2>&1; $APOC --hasta 01:00 >> \$HOME/logs/apoc_\$(date +\%F).log 2>&1; $HIST --hasta 05:00 >> \$HOME/logs/historico_\$(date +\%F).log 2>&1 $TAG
 $TAG corrida completa de fin de semana (sabado y domingo 6:00; cada cliente tiene su dia)
 0 6 * * 6 $CMD --modo completo --fin-de-semana --horas 14 >> \$HOME/logs/finde_\$(date +\%F).log 2>&1 $TAG
 0 6 * * 0 $CMD --modo completo --fin-de-semana --horas 13 >> \$HOME/logs/finde_\$(date +\%F).log 2>&1 $TAG

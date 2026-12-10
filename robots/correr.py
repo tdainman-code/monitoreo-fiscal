@@ -51,6 +51,8 @@ from . import robot_saldos_compensables, robot_pagos_sct  # noqa: E402  (10/12/2
 ROBOTS["saldos_compensables"] = robot_saldos_compensables
 from . import sifere_3anios  # noqa: E402  (10/12/2026: Convenio Multilateral de 3 años)
 ROBOTS["sifere_3anios"] = sifere_3anios
+from . import robot_sirpei  # noqa: E402  (10/12/2026: SIRPEI, exención de percepción en importaciones)
+ROBOTS["sirpei"] = robot_sirpei
 ROBOTS["pagos_sct"] = robot_pagos_sct
 
 
@@ -416,7 +418,7 @@ def correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None, 
 # (que solo miraba las corridas completas), así que aunque saliera bien el error viejo seguía hasta el fin de semana.
 PARTES_SUELTAS = {"mis_comprobantes", "f931", "sifere", "libro_iva", "observados", "fiscalizaciones", "ccma", "sct_historico",
                   "mis_retenciones", "dfe", "sistema_registral", "padron_cm", "pyme_iva", "planes_todos",
-                  "saldos_compensables", "pagos_sct", "sifere_3anios"}
+                  "saldos_compensables", "pagos_sct", "sifere_3anios", "sirpei"}
 
 
 def _anotar_parte(robot: str, cuit: str, error: str | None) -> None:
@@ -564,6 +566,8 @@ def main(argv=None):
                          "(primero aquellos a los que no les anda el Sistema Registral); se renueva sola cada mes")
     ap.add_argument("--convenio-pendientes", action="store_true",
                     help="sifere_3anios: solo los de Convenio a los que todavía no se les bajaron los 3 años")
+    ap.add_argument("--sirpei-pendientes", action="store_true",
+                    help="sirpei: solo importadores, en los primeros días del mes, a los que no se les pidió la exención este mes")
     ap.add_argument("--urgentes-primero", action="store_true",
                     help="primero los que tenían deuda vencida o DDJJ sin presentar, después los de datos más viejos")
     ap.add_argument("--grupos", type=int, default=5, help="en cuántos días se reparten los clientes (5 = lunes a viernes)")
@@ -615,6 +619,9 @@ def main(argv=None):
     if a.todos and a.robot == "sifere_3anios" and a.convenio_pendientes:
         cuits = sifere_3anios.pendientes(cuits)
         print(f"Convenio 3 años: {len(cuits)} cliente(s) pendientes")
+    if a.todos and a.robot == "sirpei" and a.sirpei_pendientes:
+        cuits = robot_sirpei.pendientes(cuits)
+        print(f"SIRPEI: {len(cuits)} importador(es) a los que falta pedir la exención este mes")
     if a.urgentes_primero:
         cuits = urgentes_primero(cuits)
     if a.todos and a.solo_fallidos:

@@ -34,6 +34,7 @@ ROBOTS_PERMITIDOS = {
     "saldos_compensables": "Saldos a favor (Compensaciones, Cuentas Tributarias)",
     "pagos_sct": "Pagos posteriores al cierre (Cuentas Tributarias)",
     "sifere_3anios": "Convenio Multilateral: DDJJ de los últimos 3 años (SIFERE)",
+    "sirpei": "Aduana (SIRPEI): pedir la exención de la percepción de IIBB en las importaciones",
     "mis_retenciones": "Percepciones y retenciones de IVA (Mis Retenciones) vs Libro IVA",
     "sct_historico": "Deuda histórica (Cuentas Tributarias, estado de cumplimiento)",
     "agip": "AGIP (DFE, deuda, fiscalización)",
