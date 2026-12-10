@@ -615,6 +615,11 @@ def regimen_detectado(cuit: str) -> dict | None:
             pad = jurisdicciones_padron(cuit) or {}
             return {"regimen_iibb": "Convenio Multilateral", "jurisdicciones_iibb": pad.get("jurisdicciones_iibb", "")}
         return {"regimen_iibb": "Convenio Multilateral", "jurisdicciones_iibb": ", ".join(JUR_CM.get(j, j) for j in sorted(jur))}
+    # 10/12/2026 (Gaby: "¿no deberías leer de la constancia de inscripción y descartar cosas?"): la constancia de ARCA
+    # dice el régimen de IIBB (Impuestos provinciales) y las jurisdicciones adheridas; es lo inscripto hoy.
+    rc = registral_constancia(cuit)
+    if rc:
+        return rc
     if glob.glob(os.path.join(DATOS, cuit, "arba", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")):
         return {"regimen_iibb": "Local", "jurisdicciones_iibb": "Buenos Aires"}
     # 30/11/2026 (Gaby, Vieceli German: inscripto en ARBA, sin CIT cargada no se bajaba la constancia y no se sabía):
@@ -634,6 +639,23 @@ def regimen_detectado(cuit: str) -> dict | None:
         if prov:
             return {"regimen_iibb": "Simplificado (monotributo)", "jurisdicciones_iibb": prov}
     return None
+
+
+def registral_constancia(cuit: str) -> dict | None:
+    """Régimen y jurisdicciones de IIBB según la constancia de inscripción leída por el robot de Sistema Registral."""
+    r = registral(cuit)
+    reg = str(r.get("regimen_iibb") or "")
+    if not reg and any(str(i.get("codigo")) == "5900" for i in r.get("impuestos") or []):
+        reg = "Convenio Multilateral"
+    if not reg:
+        return None
+    jur = [JUR_CM.get(str(j.get("codigo")), j.get("nombre") or "") for j in r.get("jurisdicciones") or []]
+    jur = [j for j in jur if j]
+    if not jur and "local" in reg.lower():
+        jur = [jurisdiccion_domicilio(cuit)] if jurisdiccion_domicilio(cuit) else []
+    if not jur:
+        return None
+    return {"regimen_iibb": reg, "jurisdicciones_iibb": ", ".join(sorted(set(jur), key=jur.index))}
 
 
 def es_monotributista(cuit: str) -> bool:
@@ -1708,7 +1730,8 @@ def no_corresponde_por_ficha(cuit: str) -> set[str]:
         if not re.search(r"buenos aires|bs\.? ?as|provincia|902|arba", jur):
             out.update({"arba", "arba_dfe"})
     if reg and "convenio" not in reg:
-        out.add("padron_cm")
+        # 10/12/2026: quien no es de Convenio Multilateral no tiene SIFERE (DDJJ, 3 años ni SIRPEI)
+        out.update({"padron_cm", "sifere", "sifere_3anios", "sirpei"})
     return out
 
 

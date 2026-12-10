@@ -1537,7 +1537,14 @@ ok(datos.paquete_oficina()["fecha"] == "29/11/2026 10:35" and datos.paquete_ofic
 # "Para corregir": grupos, Excel, "No corresponde" de a muchos y AGIP/ARBA según la ficha (Gaby 29/11/2026)
 _d3 = {k: v for k, v in (usuarios.datos_cliente(C3) or {}).items() if not k.startswith("_")}
 usuarios.guardar_datos_cliente(C3, {**_d3, "jurisdicciones_iibb": "Buenos Aires", "regimen_iibb": "Local"}, "gabriel")
-ok(datos.no_corresponde_por_ficha(C3) == {"agip", "padron_cm"}, "para corregir: local de Buenos Aires -> no se reclama AGIP ni padrón CM")
+ok(datos.no_corresponde_por_ficha(C3) == {"agip", "padron_cm", "sifere", "sifere_3anios", "sirpei"},
+   "para corregir: local de Buenos Aires -> no se reclama AGIP, padrón CM ni SIFERE")
+# 10/12/2026: régimen y jurisdicciones de IIBB tomados de la constancia de inscripción (Sistema Registral)
+_cc = "30888888884"
+escribir(f"{D}/{_cc}/sistema_registral/2026-12-10.json", {"regimen_iibb": "Convenio Multilateral", "impuestos": [],
+         "jurisdicciones": [{"codigo": "902", "nombre": "Buenos Aires"}, {"codigo": "921", "nombre": "Santa Fe"}]})
+ok(datos.regimen_detectado(_cc) == {"regimen_iibb": "Convenio Multilateral", "jurisdicciones_iibb": "Buenos Aires, Santa Fe"},
+   "régimen: de la constancia de inscripción (Convenio con sus jurisdicciones)")
 usuarios.guardar_datos_cliente(C3, {**_d3, "jurisdicciones_iibb": "CABA, Buenos Aires", "regimen_iibb": "Convenio Multilateral"}, "gabriel")
 ok(datos.no_corresponde_por_ficha(C3) == set(), "para corregir: Convenio con CABA y Buenos Aires -> se reclama todo")
 usuarios.guardar_datos_cliente(C3, _d3, "gabriel")
