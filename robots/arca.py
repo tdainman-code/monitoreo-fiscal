@@ -159,6 +159,23 @@ def login(ctx: BrowserContext, usuario: str, clave: str) -> Page:
 
     # Paso 2: clave
     campo_clave = page.locator("#F1\\:password, input[type='password']").first              # VERIFICAR
+    try:
+        campo_clave.wait_for(state="visible", timeout=25_000)
+    except PWTimeout:
+        # 10/12/2026 (Gaby: "mucho error repetitivo", Timeout esperando el campo clave en iva_ddjj): después del CUIT
+        # ARCA no pidió la clave. Si el usuario es una empresa (30/33/34), las personas jurídicas no tienen clave
+        # fiscal propia: la clave cargada tiene que ser la de la persona que la representa.
+        try:
+            txt = re.sub(r"\s+", " ", page.inner_text("body"))[:300]
+        except Exception:
+            txt = ""
+        if re.match(r"3[034]", re.sub(r"\D", "", usuario)):
+            raise ClaveInvalida(f"ARCA no pide clave para el usuario {cuit_fmt(usuario)}: es una empresa y las "
+                                "empresas no tienen clave fiscal propia; cargar la clave de la persona que la "
+                                f"representa (ARCA dice: {txt[:160]})")
+        if _hay_texto(page, r"no (se encuentra|est[aá]) registrad|inexistente|no posee|no es v[aá]lid|incorrect"):
+            raise ClaveInvalida(f"ARCA no acepta el usuario {cuit_fmt(usuario)}: {txt[:200]}")
+        raise ErrorRobot(f"ARCA no mostró el campo de la clave después del CUIT ({txt[:200]})")
     _tipear(campo_clave, clave)
     if _largo_campo(campo_clave) != len(clave):
         # No se envía: evitar un intento fallido que sume para el bloqueo de la clave
