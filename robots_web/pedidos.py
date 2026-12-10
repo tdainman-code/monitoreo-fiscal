@@ -24,6 +24,8 @@ ROBOTS = {
     "libro_iva": "Libro IVA (débito / crédito)",
     "fiscalizaciones": "Fiscalizaciones ARCA",
     "ccma": "Autónomos y Monotributo (pagos, CCMA)",
+    "saldos_compensables": "Saldos a favor (Compensaciones, Cuentas Tributarias)",
+    "pagos_sct": "Pagos posteriores al cierre (Cuentas Tributarias)",
     "mis_retenciones": "Percepciones y retenciones de IVA (Mis Retenciones) vs Libro IVA",
     "sct_historico": "Deuda histórica (Cuentas Tributarias, estado de cumplimiento)",
     "agip": "AGIP (DFE, deuda, fiscalización)",
@@ -305,7 +307,8 @@ def avisos() -> list[dict]:
 # 08/12/2026 (Gaby): "Reintentar estos N" desde Para corregir: qué robot vuelve a correr cada parte que falló
 ROBOT_DE_PARTE = {k: k for k in ("mis_comprobantes", "f931", "sifere", "libro_iva", "observados", "fiscalizaciones", "ccma",
                                   "sct_historico", "mis_retenciones", "dfe", "sistema_registral", "padron_cm", "pyme_iva",
-                                  "planes_todos", "arba", "arba_dfe", "agip")}
+                                  "planes_todos", "arba", "arba_dfe", "agip",
+                                  "saldos_compensables", "pagos_sct")}
 ROBOT_DE_PARTE["cuentas_tributarias"] = "todo_rapida"
 MAX_REINTENTO = 300
 

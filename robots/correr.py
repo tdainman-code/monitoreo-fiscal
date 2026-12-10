@@ -47,6 +47,9 @@ ROBOTS = {"mis_comprobantes": robot_mis_comprobantes, "situacion_fiscal": robot_
           "cruce_historico": robot_todo, "iva_ddjj": robot_iva_ddjj}
 from . import cruce_apoc  # noqa: E402  (08/12/2026: cruce APOC de 5 años, tandas nocturnas)
 ROBOTS["cruce_apoc"] = cruce_apoc
+from . import robot_saldos_compensables, robot_pagos_sct  # noqa: E402  (10/12/2026: sueltos, para Reintentar)
+ROBOTS["saldos_compensables"] = robot_saldos_compensables
+ROBOTS["pagos_sct"] = robot_pagos_sct
 
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
@@ -410,7 +413,8 @@ def correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None, 
 # 08/12/2026 (Gaby: "vinculé ayer y sigue en Para corregir"): un pedido de UN robot no dejaba rastro para "Para corregir"
 # (que solo miraba las corridas completas), así que aunque saliera bien el error viejo seguía hasta el fin de semana.
 PARTES_SUELTAS = {"mis_comprobantes", "f931", "sifere", "libro_iva", "observados", "fiscalizaciones", "ccma", "sct_historico",
-                  "mis_retenciones", "dfe", "sistema_registral", "padron_cm", "pyme_iva", "planes_todos"}
+                  "mis_retenciones", "dfe", "sistema_registral", "padron_cm", "pyme_iva", "planes_todos",
+                  "saldos_compensables", "pagos_sct"}
 
 
 def _anotar_parte(robot: str, cuit: str, error: str | None) -> None:

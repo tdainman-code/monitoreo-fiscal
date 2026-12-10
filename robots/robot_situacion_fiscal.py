@@ -244,6 +244,20 @@ def _abrir_menu_sct(page: Page) -> bool:
                 return True
         except Exception:
             continue
+    # 10/12/2026: el ☰ no tiene nombre ni clase reconocible: se toca lo clickeable de arriba a la izquierda
+    for f in page.frames:
+        try:
+            ok = f.evaluate("""() => {
+                const xs = [...document.querySelectorAll('button, a, i, svg, span, div[role=button], mat-icon')];
+                const b = xs.find(e => { const r = e.getBoundingClientRect();
+                    return r.width > 10 && r.width < 70 && r.height > 10 && r.height < 70 && r.left < 70 && r.top < 90
+                        && getComputedStyle(e).visibility !== 'hidden'; });
+                if (!b) return false; b.click(); return true; }""")
+            if ok:
+                page.wait_for_timeout(1200)
+                return True
+        except Exception:
+            continue
     return False
 
 

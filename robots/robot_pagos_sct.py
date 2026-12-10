@@ -155,3 +155,13 @@ def paso(cuit: str, desde: date, estado: dict):
         estado.update(resultado=f"OK ({len(pagos)} pagos desde {desde:%d/%m/%Y})")
         return "OK"
     return fn
+
+
+def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, **_):
+    """10/12/2026: suelto (botón Reintentar): pagos posteriores al último cierre de balance."""
+    from datetime import timedelta
+    from . import deuda_cierre
+    estado: dict = {}
+    desde = deuda_cierre.cierres(cuit)[0] + timedelta(days=1)
+    arca.ejecutar(usuario, clave, [("pagos_sct", paso(cuit, desde, estado))], os.path.join(DATOS, cuit, "capturas"), visible)
+    return {"cuit": cuit, "pagos_sct": estado.get("resultado")}

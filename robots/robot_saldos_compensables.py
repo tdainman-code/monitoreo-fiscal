@@ -181,3 +181,10 @@ def paso(cuit: str, estado: dict):
                                f"{txt(r.get('vigente_no_libre') or 0)}; prescripto {txt(r['prescripto'])})")
         return "OK"
     return fn
+
+
+def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, **_):
+    """10/12/2026: suelto, para el botón Reintentar de "Para corregir"."""
+    estado: dict = {}
+    arca.ejecutar(usuario, clave, [("saldos_compensables", paso(cuit, estado))], os.path.join(DATOS, cuit, "capturas"), visible)
+    return {"cuit": cuit, "saldos_compensables": estado.get("resultado")}
