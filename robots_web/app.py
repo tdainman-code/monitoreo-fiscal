@@ -2140,8 +2140,22 @@ def biblioteca_cliente(cuit):
                 for x in capturas]
     return render_template("biblioteca_cliente.html", c=info, meses=meses, fuentes=bib.FUENTES, elegidas=elegidas, diag=diag,
                            capturas=capturas, conciliaciones=bib.conciliaciones(cuit), guardados=bib.meses_guardados(cuit),
-                           convenio=bib.convenio_meses(cuit),
+                           convenio=bib.convenio_meses(cuit), constancias=bib.constancias(cuit),
                            por_defecto=not isinstance(dc.get("importables"), list), estados=bib.ESTADOS)
+
+
+@app.route("/cliente/<cuit>/constancia/<archivo>")
+@requiere_login
+def constancia_inscripcion(cuit, archivo):
+    """La constancia de inscripción que bajó el robot (Biblioteca), para verla o bajarla."""
+    _cliente_info(cuit)
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}\.(pdf|png|txt)", archivo):
+        abort(404)
+    ruta = os.path.join(datos.DATOS, cuit, "biblioteca", "constancia_arca", archivo)
+    if not os.path.isfile(ruta):
+        abort(404)
+    usuarios.registrar(session["usuario"], "vio constancia de inscripción", f"{cuit} {archivo}", _ip())
+    return send_file(ruta, download_name=f"constancia_{cuit}_{archivo}")
 
 
 @app.route("/cliente/<cuit>/biblioteca/convenio_3_anios.xlsx")

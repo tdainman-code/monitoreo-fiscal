@@ -101,6 +101,13 @@ instalar_desde() {   # $1 = carpeta con robots/ y robots_web/
 CRON
     chmod 644 /etc/cron.d/monitoreo-facturador
   fi
+  # 10/12/2026 (Gaby): copia de seguridad semanal de los datos (domingo 03:30), queda en /var/backups/monitoreo
+  if [ -f "$1/nube/backup_semanal.sh" ]; then
+    install -o root -g root -m 700 "$1/nube/backup_semanal.sh" /usr/local/sbin/monitoreo_backup.sh
+    printf '%s\n' "# Copia semanal de los datos del Monitoreo fiscal (la instala actualizar_desde_github.sh)" \
+      "30 3 * * 0 root /usr/local/sbin/monitoreo_backup.sh" > /etc/cron.d/monitoreo-backup
+    chmod 644 /etc/cron.d/monitoreo-backup
+  fi
   systemctl restart robots-web
   flock -u 9
 }

@@ -28,6 +28,10 @@
   <form method="post" action="{{ url_for('pedir_corrida', cuit=c.cuit) }}" class="en-linea"><input type="hidden" name="csrf" value="{{ csrf() }}">
     <input type="hidden" name="robot" value="mis_retenciones"><button class="chico">Bajar ahora (ARCA · Mis Retenciones)</button></form>
 </details>
+<section class="mes-bib"><h2>Constancia de inscripción (ARCA)</h2>
+{% if constancias %}<p><a class="boton chico" href="{{ url_for('constancia_inscripcion', cuit=c.cuit, archivo=constancias[0].archivo) }}" target="_blank">📄 Ver la del {{ constancias[0].fecha[8:] }}/{{ constancias[0].fecha[5:7] }}/{{ constancias[0].fecha[:4] }}</a>
+{% if constancias|length > 1 %}<span class="sutil">· anteriores:</span> {% for x in constancias[1:6] %}<a href="{{ url_for('constancia_inscripcion', cuit=c.cuit, archivo=x.archivo) }}" target="_blank">{{ x.fecha[8:] }}/{{ x.fecha[5:7] }}/{{ x.fecha[:4] }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}</p>
+{% else %}<p class="sutil">Todavía no se bajó: la baja el robot de Datos registrales (o la corrida mensual de constancias).</p>{% endif %}</section>
 <section class="mes-bib"><h2>Datos mensuales guardados <span class="sutil">· últimos 12 meses, se reutilizan (no se vuelven a bajar)</span></h2>
 <div class="planilla-caja"><table class="tabla chica"><thead><tr><th>Mes</th><th>Mis Comprobantes</th><th>Portal IVA (Libro IVA)</th><th>DDJJ de IVA</th><th>Constancia de inscripción</th></tr></thead><tbody>
 {% for m in guardados %}<tr><td>{{ m.periodo[5:] }}/{{ m.periodo[:4] }}</td>

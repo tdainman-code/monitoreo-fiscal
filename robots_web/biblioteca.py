@@ -196,6 +196,18 @@ CONCILIACIONES = {"percepciones": "Percepciones (ARCA, ARBA, AGIP) vs Libro IVA 
                   "deuda_cierre": "Deuda fiscal al cierre de balance (planes de pago)"}
 
 
+def constancias(cuit: str) -> list[dict]:
+    """10/12/2026 (Gaby: "¿dónde está guardada la constancia de inscripción?"): las constancias que bajó el robot,
+    la más nueva primero, con el archivo que se puede abrir (PDF, si no la imagen, si no el texto)."""
+    d = os.path.join(datos.DATOS, cuit, "biblioteca", "constancia_arca")
+    out = []
+    for t in sorted(glob.glob(os.path.join(d, "????-??-??.txt")), reverse=True):
+        f = os.path.basename(t)[:10]
+        arch = next((f + e for e in (".pdf", ".png", ".txt") if os.path.exists(os.path.join(d, f + e))), f + ".txt")
+        out.append({"fecha": f, "archivo": arch})
+    return out
+
+
 def meses_guardados(cuit: str, n: int = 12, hoy: date | None = None) -> list[dict]:
     """Gaby 08/12/2026: biblioteca de lo que se baja cada mes y se reutiliza (no se vuelve a bajar): Mis Comprobantes,
     Portal IVA (Libro IVA) y DDJJ de IVA, los últimos 12 meses cerrados."""
