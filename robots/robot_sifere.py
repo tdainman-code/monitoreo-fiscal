@@ -261,6 +261,72 @@ def leer_liquidacion(texto: str) -> dict:
     return {k: v for k, v in out.items()}
 
 
+# Detalle de las deducciones (Gaby, 10/12/2026, AFFINITO): en la Liquidación Mensual de cada jurisdicción, el ícono a la
+# izquierda de "Total Retenciones soportadas" / "Total de Recaudaciones Bancarias soportadas" / "Total Percepciones a
+# deducir" / "Total Percepciones Aduaneras a deducir" abre una ventana (popupSfrDdjj.do) con la lista:
+#   Retenciones:  CUIT Agente | F Retención | Tipo | Letra | Nº Comprobante | Nº Comprobante Origen | Importe
+#   Percepciones: CUIT Agente | Fecha | Tipo | Letra | Nº Comprobante | Importe          (+ fila "Total")
+DEDUCCIONES = (("retenciones", r"Total Retenciones soportadas"),
+               ("recaudaciones_bancarias", r"Total de Recaudaciones Bancarias soportadas"),
+               ("percepciones", r"Total Percepciones a deducir"),
+               ("percepciones_aduaneras", r"Total Percepciones Aduaneras a deducir"))
+
+
+def leer_deducciones(tablas: list[list[list[str]]]) -> list[dict]:
+    for t in tablas:
+        if not t or not any("Importe" in c for c in t[0]) or not any("Agente" in c or "CUIT" in c for c in t[0]):
+            continue
+        enc = [c.lower() for c in t[0]]
+
+        def col(*pal):
+            return next((i for i, c in enumerate(enc) if all(p in c for p in pal)), None)
+        i_cuit, i_imp = col("cuit"), col("importe")
+        i_fec = col("fecha") if col("fecha") is not None else col("f ")
+        i_tipo, i_letra = col("tipo"), col("letra")
+        i_orig = col("origen")
+        i_comp = next((i for i, c in enumerate(enc) if "comprobante" in c and "origen" not in c), None)
+        out = []
+        for r in t[1:]:
+            if len(r) <= max(i_cuit or 0, i_imp or 0) or not re.search(r"\d{2}-?\d{8}-?\d", r[i_cuit] or ""):
+                continue
+            x = {"cuit_agente": re.sub(r"\D", "", r[i_cuit]), "fecha": r[i_fec] if i_fec is not None else "",
+                 "tipo": r[i_tipo] if i_tipo is not None else "", "letra": r[i_letra] if i_letra is not None else "",
+                 "comprobante": r[i_comp] if i_comp is not None else "", "importe": importe(r[i_imp]) or 0.0}
+            if i_orig is not None:
+                x["comprobante_origen"] = r[i_orig]
+            out.append(x)
+        return out
+    return []
+
+
+def _deducciones(page, liq: dict) -> dict:
+    """Abre la ventana de cada deducción con importe y devuelve {concepto: [comprobantes]}."""
+    out = {}
+    for clave, et in DEDUCCIONES:
+        if not (liq.get(clave) or 0):
+            continue
+        try:
+            fila = page.locator("tr").filter(has_text=re.compile(et)).filter(has=page.locator("a, img, input"))
+            if not fila.count():
+                out[clave + "_error"] = "no está el ícono del detalle"
+                continue
+            with page.expect_popup(timeout=20_000) as pop:
+                fila.last.locator("a, img, input").first.click()
+            v = pop.value
+            v.wait_for_load_state("domcontentloaded", timeout=30_000)
+            v.wait_for_timeout(1200)
+            filas = leer_deducciones(v.evaluate(JS_FILAS))
+            v.close()
+            out[clave] = filas
+            tot = round(sum(x["importe"] for x in filas), 2)
+            if abs(tot - (liq.get(clave) or 0)) > 0.05:
+                out[clave + "_aviso"] = f"la lista suma {tot:.2f} y el total de la DDJJ es {liq.get(clave):.2f}"
+        except Exception as e:
+            out[clave + "_error"] = f"{type(e).__name__}: {str(e).splitlines()[0][:120]}"
+        arca.pausa(0.5, 1.0)
+    return out
+
+
 def leer_actividades(tablas: list[list[list[str]]]) -> list[dict]:
     """Tabla de actividades del detalle de la jurisdicción (CM03): la que tiene una columna de alícuota.
     Se ubican las columnas por el encabezado (código, descripción, base imponible, alícuota, impuesto) y se guarda
@@ -317,6 +383,10 @@ def _liquidaciones(page, d: dict, cuit: str, http_comarb: list[str]) -> None:
             if tit and tit.group(1) != j:
                 raise arca.ErrorRobot(f"se pidió la jurisdicción {j} y la pantalla muestra {tit.group(1)}")
             d["jurisdicciones"][j]["liquidacion"] = leer_liquidacion(texto)
+            try:                                    # detalle de retenciones/bancarias/percepciones/aduaneras (10/12/2026)
+                d["jurisdicciones"][j]["deducciones"] = _deducciones(page, d["jurisdicciones"][j]["liquidacion"])
+            except Exception as e:
+                d["jurisdicciones"][j]["deducciones"] = {"error": f"{type(e).__name__}: {str(e)[:120]}"}
             try:                                    # actividades, códigos y alícuotas (Gaby 02/12/2026)
                 d["jurisdicciones"][j]["actividades"] = leer_actividades(page.evaluate(JS_FILAS))
             except Exception as e:
@@ -451,7 +521,11 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
                 # 02/12/2026: los dos últimos meses se vuelven a leer una vez si les faltan las actividades y alícuotas
                 sin_act = per in sorted(periodos)[-2:] and not previo.get("actividades_intento") and any(
                     "actividades" not in (v or {}) for v in (previo.get("jurisdicciones") or {}).values())
-                if previo.get("rectificativa") == rect and not sin_act and (all(
+                # 10/12/2026: se vuelve a leer (hasta 2 veces) si le falta el detalle de las deducciones con importe
+                sin_ded = previo.get("deducciones_intentos", 0) < 2 and any(
+                    "deducciones" not in (v or {}) and any(((v or {}).get("liquidacion") or {}).get(k) for k, _ in DEDUCCIONES)
+                    for v in (previo.get("jurisdicciones") or {}).values())
+                if previo.get("rectificativa") == rect and not sin_act and not sin_ded and (all(
                         "liquidacion" in (v or {}) for v in (previo.get("jurisdicciones") or {}).values())
                         or previo.get("liquidacion_intentos", 0) >= 3):
                     estado[per] = "ya bajado"
@@ -479,6 +553,7 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
             if any("liquidacion_error" in (v or {}) for v in d["jurisdicciones"].values()):
                 prev_int = previo.get("liquidacion_intentos", 0) if os.path.exists(ruta) and previo.get("rectificativa") == rect else 0
                 d["liquidacion_intentos"] = prev_int + 1
+            d["deducciones_intentos"] = (previo.get("deducciones_intentos", 0) if previo.get("rectificativa") == rect else 0) + 1
             with open(ruta, "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False, indent=1)
             estado[per] = "OK"

@@ -128,4 +128,13 @@ with sync_playwright() as p:
     li._controlar_cuit(pp, "20205744283", "Portal IVA", espera_s=2)
     chk(True, "Portal IVA: CUIT sin guiones en el encabezado")
     b.close()
+# 10/12/2026: detalle de retenciones / percepciones de la DDJJ CM03 (ventana del ícono de cada total)
+_r = sf.leer_deducciones([[["CUIT Agente", "F Retención", "Tipo", "Letra", "Nº Comprobante", "Nº Comprobante Origen", "Importe"],
+                           ["30-71577872-2", "29/09/2026", "Otros", "Blanco", "0000", "0000000038755222573", "$272,94"],
+                           ["Total", "", "", "", "", "", "$272,94"]]])
+_p = sf.leer_deducciones([[["CUIT Agente", "Fecha", "Tipo", "Letra", "Nº Comprobante", "Importe"],
+                           ["30-50003691-1", "11/09/2026", "Recibo", "Blanco", "165100003957", "$4.221,68"], ["Total", "", "", "", "", "$4.221,68"]]])
+chk(_r == [{"cuit_agente": "30715778722", "fecha": "29/09/2026", "tipo": "Otros", "letra": "Blanco", "comprobante": "0000",
+            "importe": 272.94, "comprobante_origen": "0000000038755222573"}] and len(_p) == 1 and _p[0]["importe"] == 4221.68,
+    "SIFERE: detalle de retenciones y percepciones de la DDJJ (sin la fila Total)")
 print("TODO OK" if ok else "FALLAS"); sys.exit(0 if ok else 1)
