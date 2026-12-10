@@ -89,6 +89,8 @@
     <div>{% if f.tipo_doc %}{{ f.tipo_doc }}: {{ f.doc }}{% endif %}</div>
     <div>{{ f.cond_receptor }}</div>
     <div>Condición de venta: {{ f.cond_venta }}</div>
+    {% if f.letra == 'E' %}<div>{{ f.domicilio_ext }}</div><div>{{ f.pais }}{% if f.id_fiscal_ext %} · ID fiscal: {{ f.id_fiscal_ext }}{% endif %}</div>
+    <div style="grid-column:1 / -1">Exportación de servicios</div>{% endif %}
   </div>
   <table class="items">
     <tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio unitario</th>{% if f.letra == 'A' %}<th class="num">IVA</th>{% endif %}<th class="num">Subtotal</th></tr>

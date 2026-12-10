@@ -479,13 +479,14 @@ def encolar_facturador_emitir(lote: dict, items: list[dict], por: str) -> str:
 
 
 def encolar_facturador_cert(cuit: str, accion: str, por: str, razon_social: str = "", crt: str = "",
-                            ambiente: str = "produccion", pv: int = 0) -> str:
+                            ambiente: str = "produccion", pv: int = 0, pv_e: int = 0) -> str:
     """Certificado de ARCA del facturador: el robot genera el .csr (la llave queda en la bóveda), guarda el .crt o
     prueba la conexión. La web nunca ve la llave."""
     if not listo():
         raise ErrorPedido("Los pedidos todavía no están habilitados en el servidor")
     p = {"id": uuid.uuid4().hex, "fecha": dt.datetime.now().isoformat(timespec="seconds"), "por": por[:60], "cuit": cuit,
-         "robot": "facturador_cert", "accion": accion, "razon_social": razon_social[:120], "ambiente": ambiente, "pv": int(pv or 0)}
+         "robot": "facturador_cert", "accion": accion, "razon_social": razon_social[:120], "ambiente": ambiente, "pv": int(pv or 0),
+         "pv_e": int(pv_e or 0)}
     if accion == "certificado":
         p["crt"] = crt[:20000]
     return _escribir(p)

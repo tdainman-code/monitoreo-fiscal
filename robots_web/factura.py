@@ -12,7 +12,7 @@ import re
 
 from . import qr
 
-TIPO = {"A": 1, "B": 6, "C": 11}
+TIPO = {"A": 1, "B": 6, "C": 11, "E": 19}
 ALIC = {"exento": -1, "0": 0, "10.5": 10.5, "21": 21}
 COND_TXT = {"RI": "IVA Responsable Inscripto", "monotributo": "Responsable Monotributo", "exento": "IVA Exento"}
 FUENTES = {  # nombre en pantalla: (familia CSS, nombre en Google Fonts o "" si es del sistema)
@@ -146,6 +146,9 @@ def importes(it: dict, total: float | None = None) -> dict:
     alic = ALIC.get(str(it.get("iva")), 0)
     letra = it["letra"]
     imp = float(it["importe"])
+    if letra == "E":                       # 09/12/2026: exportación, sin IVA
+        tot = round(imp, 2)
+        return {"neto": tot, "iva": 0.0, "total": total or tot, "alic": -1, "exento": 0.0}
     if letra == "C" or alic == -1:
         tot = round(imp, 2)
         return {"neto": tot if letra != "C" else tot, "iva": 0.0, "total": total or tot, "alic": alic,
@@ -199,6 +202,7 @@ def datos(c: dict, lo: dict, it: dict, vista_previa: bool = False) -> dict:
         "receptor": it.get("receptor") or "Consumidor final", "doc": _fmt_cuit(it.get("doc_nro")) or "—",
         "tipo_doc": "CUIT" if len(re.sub(r"\D", "", str(it.get("doc_nro") or ""))) == 11 else "DNI" if it.get("doc_nro") else "",
         "cond_receptor": it.get("cond_iva") or "Consumidor Final", "desc": it.get("desc") or "",
+        "pais": it.get("pais") or "", "domicilio_ext": it.get("domicilio_ext") or "", "id_fiscal_ext": it.get("id_fiscal_ext") or "",
         "cond_venta": ", ".join(x if x != "Contado" else "Efectivo" for x in (it.get("cond_venta") or m.get("cond_venta") or ["Efectivo"])),
         "serv_desde": _fecha(it.get("fecha_serv")), "serv_hasta": _fecha(hasta), "vto_pago": _fecha(r.get("fecha")),
         "moneda": "USD" if it.get("moneda") == "DOL" else "$", "cotiz": r.get("cotiz") or 1,

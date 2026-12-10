@@ -120,6 +120,7 @@ def config(cuit: str) -> dict:
     c.setdefault("razon_social", "")
     c.setdefault("condicion", "RI")
     c.setdefault("pv", 0)                   # punto de venta WSFE (web service). 0 = sin configurar: no emite
+    c.setdefault("pv_e", 0)                 # 09/12/2026: punto de venta de exportación (factura E, WSFEX). 0 = no emite E
     c.setdefault("ambiente", "produccion")
     c.setdefault("activo", False)
     # 07/12/2026 (Gaby): emitir solo si nadie confirma después del 2º aviso. Por contribuyente: la psicóloga sí
@@ -207,6 +208,8 @@ def alta_contribuyente(cuit: str, razon_social: str, condicion: str, pv, ambient
 
 
 def letra(c: dict, cond_receptor: str) -> str:
+    if cond_receptor == "Cliente del Exterior":       # 09/12/2026 (Gaby): exportación de servicios = factura E
+        return "E"
     if c["condicion"] in ("monotributo", "exento"):
         return "C"
     return "A" if COND_RECEPTOR.get(cond_receptor, 5) in (1, 6) else "B"
@@ -217,7 +220,8 @@ def _ficha_nueva(tipo: str, **k) -> dict:
     f = {"id": uuid.uuid4().hex[:10], "tipo": tipo, "receptor": "", "doc_nro": "", "cond_iva": "Consumidor Final",
          "actividad": "Psicología", "moneda": "PES", "valor": 0.0, "estado": "Regular", "dias": [],
          "sesiones_semana": 1, "desde": "", "hasta": "", "rescindido": "", "dia_factura": 1, "proximo_ajuste": "",
-         "ajuste_nota": "", "concepto": "", "obs": "", "valor_fecha": "", "mes_ref": "actual", "telefono": "", "email": ""}
+         "ajuste_nota": "", "concepto": "", "obs": "", "valor_fecha": "", "mes_ref": "actual", "telefono": "", "email": "",
+         "pais": "", "domicilio_ext": "", "id_fiscal_ext": "", "tipo_persona_ext": ""}
     f.update({x: y for x, y in k.items() if x in f})
     return f
 
@@ -229,6 +233,8 @@ def guardar_ficha(cuit: str, datos: dict) -> str:
     if tipo not in ("sesiones", "recurrente", "alquiler"):
         return "Tipo inválido"
     doc = _cuit(datos.get("doc_nro"))
+    if datos.get("cond_iva") == "Cliente del Exterior":
+        doc = ""                                  # del exterior: sin DNI/CUIT argentino (va el país en la factura E)
     if doc and len(doc) not in (7, 8, 11):
         return "El documento tiene que ser DNI (7-8 números) o CUIT (11)"
     if len(doc) == 11 and not cuit_valido(doc):
@@ -236,8 +242,11 @@ def guardar_ficha(cuit: str, datos: dict) -> str:
     valor = _num(datos.get("valor"))
     if valor <= 0:
         return "Falta el valor"
-    if (datos.get("cond_iva") or "Consumidor Final") != "Consumidor Final" and len(doc) != 11:
+    exterior = datos.get("cond_iva") == "Cliente del Exterior"
+    if (datos.get("cond_iva") or "Consumidor Final") != "Consumidor Final" and len(doc) != 11 and not exterior:
         return "Para un receptor que no es consumidor final hace falta su CUIT"
+    if exterior and not str(datos.get("pais") or "").strip():
+        return "Para un cliente del exterior hace falta el país (factura E)"
     campos = dict(receptor=str(datos.get("receptor") or "").strip().upper()[:80], doc_nro=doc,
                   cond_iva=datos.get("cond_iva") if datos.get("cond_iva") in COND_RECEPTOR else "Consumidor Final",
                   actividad=datos.get("actividad") if datos.get("actividad") in c["actividades"] else next(iter(c["actividades"])),
@@ -251,6 +260,9 @@ def guardar_ficha(cuit: str, datos: dict) -> str:
                   concepto=str(datos.get("concepto") or "")[:200], obs=str(datos.get("obs") or "")[:300],
                   mes_ref=datos.get("mes_ref") if datos.get("mes_ref") in MES_REF else mes_ref_defecto(tipo),
                   telefono=re.sub(r"[^\d+]", "", str(datos.get("telefono") or ""))[:20],
+                  pais=str(datos.get("pais") or "").strip()[:60], domicilio_ext=str(datos.get("domicilio_ext") or "").strip()[:200],
+                  id_fiscal_ext=str(datos.get("id_fiscal_ext") or "").strip()[:50],
+                  tipo_persona_ext=str(datos.get("tipo_persona_ext") or "").strip()[:20],
                   email=",".join(x.strip() for x in str(datos.get("email") or "").replace(";", ",").split(",")
                                  if re.fullmatch(r"[^@\s,]+@[^@\s,]+\.[^@\s,]+", x.strip()))[:300])
     if not campos["receptor"]:
@@ -291,7 +303,8 @@ def importar_agenda(cuit: str, contenido: bytes) -> dict:
     col = lambda *nombres: next((i for i, t in enumerate(h) if any(t.startswith(n) for n in nombres)), None)
     ix = {"receptor": col("receptor"), "doc": col("nro. doc", "documento", "cuit"), "cond": col("condición iva", "condicion iva"),
           "act": col("actividad"), "mon": col("moneda"), "valor": col("valor"), "ses": col("sesiones"), "dias": col("días", "dias"),
-          "estado": col("estado"), "obs": col("observ"), "concepto": col("concepto")}
+          "estado": col("estado"), "obs": col("observ"), "concepto": col("concepto"),
+          "pais": col("país", "pais"), "dom": col("domicilio")}
     if ix["receptor"] is None or ix["valor"] is None:
         raise ErrorFacturador("La planilla no tiene las columnas Receptor y Valor por sesión")
     c = config(cuit)
@@ -309,7 +322,8 @@ def importar_agenda(cuit: str, contenido: bytes) -> dict:
         d = {"tipo": "sesiones", "receptor": g(r, "receptor"), "doc_nro": g(r, "doc"), "cond_iva": g(r, "cond") or "Consumidor Final",
              "actividad": g(r, "act") or "Psicología", "moneda": g(r, "mon") or "Pesos", "valor": g(r, "valor"),
              "sesiones_semana": g(r, "ses") or 1, "dias": str(g(r, "dias") or ""), "estado": g(r, "estado") or "Regular",
-             "obs": g(r, "obs") or "", "concepto": _concepto_sesion(g(r, "concepto"))}
+             "obs": g(r, "obs") or "", "concepto": _concepto_sesion(g(r, "concepto")),
+             "pais": g(r, "pais") or "", "domicilio_ext": g(r, "dom") or ""}
         if str(d["estado"]).startswith("A demanda"):
             d["estado"] = "A demanda"
         doc = _cuit(d["doc_nro"])
@@ -518,12 +532,21 @@ def lotes(cuit: str | None = None, abiertos: bool = False) -> list[dict]:
 
 def _item(c: dict, n: int, lid: str, f: dict | None, *, emisor: str, emisor_cond: str, pv: int, ambiente: str,
           receptor: str, doc_nro: str, cond_iva: str, desc: str, importe: float, moneda: str, iva: str,
-          fecha_serv: str, auto: bool, motivo: str = "", concepto: int = 2) -> dict:
-    return {"id": f"{lid}-{n:03d}", "ficha": f["id"] if f else "", "emisor": emisor, "emisor_cond": emisor_cond,
-            "pv": pv, "ambiente": ambiente, "letra": letra({"condicion": emisor_cond}, cond_iva), "receptor": receptor,
-            "doc_nro": doc_nro, "cond_iva": cond_iva, "concepto": concepto, "desc": desc[:300], "importe": round(importe, 2),
-            "moneda": moneda, "iva": iva, "fecha_serv": fecha_serv, "auto": auto, "incluir": auto, "motivo": motivo,
-            "resultado": None}
+          fecha_serv: str, auto: bool, motivo: str = "", concepto: int = 2, ext: dict | None = None) -> dict:
+    le = letra({"condicion": emisor_cond}, cond_iva)
+    it = {"id": f"{lid}-{n:03d}", "ficha": f["id"] if f else "", "emisor": emisor, "emisor_cond": emisor_cond,
+          "pv": pv, "ambiente": ambiente, "letra": le, "receptor": receptor,
+          "doc_nro": doc_nro, "cond_iva": cond_iva, "concepto": concepto, "desc": desc[:300], "importe": round(importe, 2),
+          "moneda": moneda, "iva": iva, "fecha_serv": fecha_serv, "auto": auto, "incluir": auto, "motivo": motivo,
+          "resultado": None}
+    if le == "E":                    # 09/12/2026: factura E: su punto de venta, sin IVA, con país y domicilio del cliente
+        x = {k: ((ext or {}).get(k) or (f or {}).get(k) or "") for k in ("pais", "domicilio_ext", "id_fiscal_ext", "tipo_persona_ext")}
+        it.update(x, pv=int(c.get("pv_e") or 0), iva="exento", doc_nro="")
+        falta = [t for t, v in (("el punto de venta E del emisor", it["pv"]), ("el país", x["pais"]),
+                                ("el domicilio del cliente", x["domicilio_ext"])) if not v]
+        if falta:
+            it.update(auto=False, incluir=False, motivo="Factura E: falta " + ", ".join(falta))
+    return it
 
 
 def _concepto_sesion(t) -> str:
@@ -698,6 +721,10 @@ def _item_suelto(c: dict, n: int, lid: str, d: dict) -> dict:
     if not f and d.get("doc_nro"):              # 08/12/2026: la planilla elige por CUIT: si tiene ficha, se usa
         doc0 = _cuit(d.get("doc_nro"))
         f = next((x for x in c["fichas"] if x["doc_nro"] == doc0 and x["estado"] != "Baja"), None)
+    if not f and d.get("receptor"):             # 09/12/2026: del exterior no hay CUIT: se busca la ficha por el nombre
+        nom = str(d["receptor"]).strip().upper()
+        f = next((x for x in c["fichas"] if x["receptor"] == nom and x["estado"] != "Baja"
+                  and x.get("cond_iva") == "Cliente del Exterior"), None)
     receptor = (d.get("receptor") or (f or {}).get("receptor") or "").strip().upper()[:120]
     doc = _cuit(d.get("doc_nro") or (f or {}).get("doc_nro") or "")
     cond = d.get("cond_iva") or (f or {}).get("cond_iva") or "Consumidor Final"
@@ -716,8 +743,14 @@ def _item_suelto(c: dict, n: int, lid: str, d: dict) -> dict:
         raise ErrorFacturador("Elegí el IVA de la factura")
     if not receptor and cond != "Consumidor Final":
         raise ErrorFacturador("Falta el receptor")
-    if cond != "Consumidor Final" and not cuit_valido(doc):
+    exterior = cond == "Cliente del Exterior"
+    if cond != "Consumidor Final" and not exterior and not cuit_valido(doc):
         raise ErrorFacturador("El receptor necesita un CUIT válido")
+    ext = {k: (str(d.get(k) or "").strip() or (f or {}).get(k) or "") for k in ("pais", "domicilio_ext", "id_fiscal_ext", "tipo_persona_ext")}
+    if exterior and not (ext["pais"] and ext["domicilio_ext"]):
+        raise ErrorFacturador("Factura E (cliente del exterior): faltan el país y el domicilio del cliente")
+    if exterior and not c.get("pv_e"):
+        raise ErrorFacturador("Factura E: el emisor no tiene punto de venta de exportación (Punto de venta E)")
     if importe <= 0:
         raise ErrorFacturador("Falta el importe")
     if not desc:
@@ -727,7 +760,7 @@ def _item_suelto(c: dict, n: int, lid: str, d: dict) -> dict:
     return _item(c, n, lid, f, emisor=c["cuit"], emisor_cond=c["condicion"], pv=c["pv"], ambiente=c["ambiente"],
                  receptor=receptor or "Consumidor final", doc_nro=doc, cond_iva=cond, desc=con_mes(desc, fecha),
                  importe=importe, moneda=moneda, iva=iva, fecha_serv=fecha.isoformat(), auto=True,
-                 motivo="Factura suelta", concepto=tipo_c)
+                 motivo="Factura suelta", concepto=tipo_c, ext=ext)
 
 
 def facturas_sueltas(cuit: str, filas: list[dict], por: str) -> dict:

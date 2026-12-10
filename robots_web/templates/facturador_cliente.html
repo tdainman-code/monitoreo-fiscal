@@ -6,6 +6,7 @@
 <form method="post" class="caja"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="config">
 <label>Condición <select name="condicion">{% for k, v in condiciones.items() %}<option value="{{ k }}" {{ 'selected' if c.condicion == k }}>{{ v }}</option>{% endfor %}</select></label>
 <label>Punto de venta WS <input name="pv" size="4" value="{{ c.pv or '' }}"></label>
+<label title="Punto de venta de exportación por web service (factura E, clientes del exterior)">Punto de venta E <input name="pv_e" size="4" value="{{ c.pv_e or '' }}"></label>
 <label>Ambiente <select name="ambiente"><option value="produccion">producción</option><option value="homologacion" {{ 'selected' if c.ambiente == 'homologacion' }}>homologación</option></select></label>
 <label><input type="checkbox" name="activo" value="1" {{ 'checked' if c.activo }}> Activo (arma y avisa solo)</label>
 <label title="Si nadie confirma el lote al día hábil siguiente del 2º aviso, se emiten solos los renglones automáticos. Si algo sale mal, se anula con nota de crédito."><input type="checkbox" name="emision_automatica" value="1" {{ 'checked' if c.emision_automatica }}> Emitir solo si nadie confirma después del 2º aviso</label>
@@ -71,12 +72,14 @@ Subir el .crt de ARCA: <input type="file" name="crt" accept=".crt,.pem,.cer"> <b
 <td><select name="s-{{ i }}-moneda" class="s-mon" style="min-width:70px"><option value="PES">$</option><option value="DOL">USD</option></select></td>
 {% if c.condicion == 'RI' %}<td><select name="s-{{ i }}-iva" style="min-width:90px">{% for x in ivas %}<option value="{{ x }}" {{ 'selected' if x == '21' }}>{{ 'Exento' if x == 'exento' else x ~ ' %' }}</option>{% endfor %}</select></td>{% endif %}
 <td><select name="s-{{ i }}-tipo_concepto" style="min-width:120px"><option value="2">Servicios</option><option value="1">Productos</option><option value="3">Prod. y serv.</option></select></td>
-<td><input type="date" name="s-{{ i }}-fecha_serv" value="{{ hoy }}"></td></tr>{% endmacro %}
+<td><input type="date" name="s-{{ i }}-fecha_serv" value="{{ hoy }}"></td>
+<td><input name="s-{{ i }}-pais" class="s-pais" placeholder="solo exterior: ESPAÑA…" style="min-width:140px"></td>
+<td><input name="s-{{ i }}-domicilio_ext" class="s-dom" placeholder="domicilio en el exterior" style="min-width:200px"></td></tr>{% endmacro %}
 <form method="post" id="sueltas"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="suelta">
-<datalist id="clientes-s">{% set vistos = [] %}{% for f in c.fichas if f.estado != 'Baja' %}{% if f.doc_nro not in vistos %}{% set _ = vistos.append(f.doc_nro) %}<option value="{{ f.receptor }}" data-doc="{{ f.doc_nro }}" data-cond="{{ f.cond_iva }}" data-mon="{{ f.moneda }}" data-val="">ficha · {{ f.doc_nro }}</option>{% endif %}{% endfor %}
+<datalist id="clientes-s">{% set vistos = [] %}{% for f in c.fichas if f.estado != 'Baja' %}{% if (f.doc_nro or f.receptor) not in vistos %}{% set _ = vistos.append(f.doc_nro or f.receptor) %}<option value="{{ f.receptor }}" data-doc="{{ f.doc_nro }}" data-cond="{{ f.cond_iva }}" data-mon="{{ f.moneda }}" data-pais="{{ f.pais or '' }}" data-dom="{{ f.domicilio_ext or '' }}" data-val="">ficha · {{ f.doc_nro or f.pais }}</option>{% endif %}{% endfor %}
 {% for x in conocidos if x.doc not in vistos %}<option value="{{ x.receptor }}" data-doc="{{ x.doc }}" data-cond="{{ x.cond_iva }}" data-mon="{{ x.moneda }}" data-val="">{{ x.doc }} · última {{ x.ultima }}</option>{% endfor %}</datalist>
 <div class="planilla-caja"><table class="planilla"><thead><tr><th>Cliente</th><th>CUIT / DNI</th><th>Condición IVA</th><th>Concepto (lo que dice la factura)</th>
-<th>Importe</th><th>Mon.</th>{% if c.condicion == 'RI' %}<th>IVA</th>{% endif %}<th>Tipo</th><th>Fecha del servicio</th></tr></thead>
+<th>Importe</th><th>Mon.</th>{% if c.condicion == 'RI' %}<th>IVA</th>{% endif %}<th>Tipo</th><th>Fecha del servicio</th><th>País (factura E)</th><th>Domicilio (factura E)</th></tr></thead>
 <tbody id="filas-s">{% for k in range(3) %}{{ fila_s(k) }}{% endfor %}</tbody></table></div>
 <p style="margin:8px 0"><button type="button" class="gris" id="mas-s">+ agregar fila</button> <button>➕ Armar la nueva factura para revisar</button>
 <small class="sutil">{% if c.condicion == 'RI' %}En la A el importe es el neto sin IVA; en la B, el precio final. {% endif %}{mes} se reemplaza por el mes de la fecha del servicio.</small></p>
@@ -87,7 +90,8 @@ Subir el .crt de ARCA: <input type="file" name="crt" accept=".crt,.pem,.cer"> <b
   document.querySelectorAll('#clientes-s option').forEach(o => op[o.value] = o.dataset);
   function preparar(tr){ tr.querySelector('.s-rec').addEventListener('change', e => { const d = op[e.target.value]; if (!d) return;
       const doc = tr.querySelector('.s-doc'); if (!doc.value) doc.value = d.doc;
-      tr.querySelector('.s-cond').value = d.cond; tr.querySelector('.s-mon').value = d.mon || 'PES'; }); }
+      tr.querySelector('.s-cond').value = d.cond; tr.querySelector('.s-mon').value = d.mon || 'PES';
+      if (d.pais) { tr.querySelector('.s-pais').value = d.pais; tr.querySelector('.s-dom').value = d.dom || ''; } }); }
   tb.querySelectorAll('tr').forEach(preparar);
   document.getElementById('mas-s').addEventListener('click', () => {
     const n = tb.querySelectorAll('tr').length, nuevo = tb.lastElementChild.cloneNode(true);

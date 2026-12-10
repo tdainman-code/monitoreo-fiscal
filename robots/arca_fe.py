@@ -27,12 +27,16 @@ import xml.etree.ElementTree as _ET
 URLS = {
     "homologacion": {"wsaa": "https://wsaahomo.afip.gov.ar/ws/services/LoginCms",
                      "wsfe": "https://wswhomo.afip.gov.ar/wsfev1/service.asmx",
+                     "wsfex": "https://wswhomo.afip.gov.ar/wsfexv1/service.asmx",
                      "padron": "https://awshomo.afip.gov.ar/sr-padron/webservices/personaServiceA5"},
     "produccion": {"wsaa": "https://wsaa.afip.gov.ar/ws/services/LoginCms",
                    "wsfe": "https://servicios1.afip.gov.ar/wsfev1/service.asmx",
+                   "wsfex": "https://servicios1.afip.gov.ar/wsfexv1/service.asmx",
                    "padron": "https://aws.afip.gov.ar/sr-padron/webservices/personaServiceA5"},
 }
 NS_FE = "http://ar.gov.afip.dif.FEV1/"
+NS_FEX = "http://ar.gov.afip.dif.fexv1/"
+TIPO_E = 19                      # Factura E (exportación). 09/12/2026 (Gaby: "los factura E hacelos desde el facturador")
 TIMEOUT = 40
 
 # Códigos de ARCA
@@ -474,9 +478,134 @@ class Cliente:
             raise ErrorArca("ARCA rechazó el comprobante: " + ("; ".join(errs + obs) or "sin detalle"))
         return {"numero": nro, "cae": _t(det[0], "CAE"), "vto": _t(det[0], "CAEFchVto"), "obs": obs}
 
+    # ---- WSFEX: factura E de exportación de servicios (09/12/2026). Mismo certificado, servicio «wsfex».
+    def _fex(self, metodo, cuerpo="", auth=True, auth_extra=""):
+        a = ""
+        if auth:
+            tok, sig = self._ta("wsfex")
+            a = (f"<ar:Auth><ar:Token>{tok}</ar:Token><ar:Sign>{sig}</ar:Sign><ar:Cuit>{self.cuit}</ar:Cuit>"
+                 f"{auth_extra}</ar:Auth>")
+        body = ('<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" '
+                f'xmlns:ar="{NS_FEX}"><soapenv:Header/><soapenv:Body><ar:{metodo}>{a}{cuerpo}</ar:{metodo}>'
+                '</soapenv:Body></soapenv:Envelope>')
+        try:
+            resp = _post(self.url["wsfex"], body, NS_FEX + metodo)
+        except OSError as e:
+            raise ErrorArca(f"No se pudo conectar con ARCA (exportación): {e}") from e
+        doc = _xml(resp)
+        f = _fault(doc)
+        if f:
+            raise ErrorArca(f"ARCA (exportación) devolvió un error: {f}")
+        err = doc.xpath("//*[local-name()='FEXErr']")
+        if err and (_t(err[0], "ErrCode") or "0") not in ("0", ""):
+            raise ErrorArca(f"ARCA (exportación): {_t(err[0], 'ErrCode')}: {_t(err[0], 'ErrMsg')}")
+        return doc, body, resp
+
+    def fex_dummy(self):
+        doc, _, _ = self._fex("FEXDummy", auth=False)
+        return {k: _t(doc, k) for k in ("AppServer", "DbServer", "AuthServer")}
+
+    def fex_ultimo(self, pv):
+        doc, _, _ = self._fex("FEXGetLast_CMP", auth_extra=f"<ar:Pto_venta>{int(pv)}</ar:Pto_venta>"
+                                                            f"<ar:Cbte_Tipo>{TIPO_E}</ar:Cbte_Tipo>")
+        return int(_t(doc, "Cbte_nro") or 0)
+
+    def fex_ultimo_id(self):
+        doc, _, _ = self._fex("FEXGetLast_ID")
+        return int(_t(doc, "Id") or 0)
+
+    def fex_cotizacion(self, moneda="DOL"):
+        doc, _, _ = self._fex("FEXGetPARAM_Ctz", f"<ar:Mon_id>{moneda}</ar:Mon_id>")
+        v = float(_t(doc, "Mon_ctz") or 0)
+        if v <= 0:
+            raise ErrorArca("ARCA (exportación) no devolvió la cotización.")
+        return v, _t(doc, "Mon_fecha")
+
+    def _fex_param(self, metodo, cod, ds):
+        doc, _, _ = self._fex(metodo)
+        out = []
+        for n in doc.xpath("//*[local-name()='ResultGet']/*"):
+            c, d = _t(n, cod), _t(n, ds)
+            if c:
+                out.append((c, d or ""))
+        return out
+
+    def fex_paises(self):
+        """[(código, nombre)] de los países de destino (Dst_cmp)."""
+        return self._fex_param("FEXGetPARAM_DST_pais", "DST_Codigo", "DST_Ds")
+
+    def fex_cuit_paises(self):
+        """[(CUIT país, descripción)]: la CUIT genérica de cada país por tipo de persona (Cuit_pais_cliente)."""
+        return self._fex_param("FEXGetPARAM_DST_CUIT", "DST_CUIT", "DST_Ds")
+
+    def fex_consultar(self, pv, nro):
+        try:
+            doc, _, _ = self._fex("FEXGetCMP", f"<ar:Cmp><ar:Cbte_tipo>{TIPO_E}</ar:Cbte_tipo><ar:Punto_vta>{int(pv)}"
+                                               f"</ar:Punto_vta><ar:Cbte_nro>{int(nro)}</ar:Cbte_nro></ar:Cmp>")
+        except ErrorArca:
+            return None
+        return {"cae": _t(doc, "Cae"), "vto": _t(doc, "Fch_venc_Cae"), "total": float(_t(doc, "Imp_total") or 0),
+                "fecha": _t(doc, "Fecha_cbte")}
+
+    def fex_autorizar(self, c):
+        """Factura E (dict de facturador_emitir.armar_e). Igual que autorizar: si se corta, verifica antes de dar error."""
+        pv = c["pv"]
+        nro = self.fex_ultimo(pv) + 1
+        ident = self.fex_ultimo_id() + 1
+        cuerpo = _fex_xml(c, nro, ident)
+        try:
+            doc, pedido, resp = self._fex("FEXAuthorize", cuerpo)
+        except ErrorArca as e:
+            if "conectar" not in str(e):
+                self.log(metodo="FEXAuthorize", ok=0, detalle=str(e), pedido=cuerpo)
+                raise ErrorArca(f"ARCA rechazó la factura E: {e}") from e
+            time.sleep(2)
+            try:
+                ult = self.fex_ultimo(pv)
+                r = self.fex_consultar(pv, nro) if ult >= nro else None
+            except ErrorArca:
+                raise ErrorArca("Se cortó la comunicación con ARCA y no se pudo verificar si autorizó la factura E. "
+                                "No la vuelvas a emitir: verificá en ARCA en un rato.", dudoso=True) from e
+            if ult < nro:
+                raise ErrorArca(f"No se pudo pedir el CAE de la factura E (no se emitió nada): {e}") from e
+            if r and r["cae"] and abs(r["total"] - c["total"]) < 0.01:
+                return {"numero": nro, "cae": r["cae"], "vto": r["vto"], "obs": [], "recuperado": True}
+            raise ErrorArca(f"Se cortó la comunicación y ARCA tiene la factura E {nro} autorizada con otros datos. "
+                            "Revisala antes de seguir.", dudoso=True) from e
+        res = doc.xpath("//*[local-name()='FEXResultAuth']")
+        g = res[0] if res else doc
+        obs = [x for x in [_t(g, "Motivos_Obs")] if x]
+        self.log(metodo="FEXAuthorize", ok=int(_t(g, "Resultado") == "A"), detalle="; ".join(obs) or _t(g, "Resultado"),
+                 pedido=pedido, respuesta=resp)
+        if _t(g, "Resultado") != "A" or not _t(g, "Cae"):
+            raise ErrorArca("ARCA rechazó la factura E: " + ("; ".join(obs) or _t(g, "Resultado") or "sin detalle"))
+        return {"numero": int(_t(g, "Cbte_nro") or nro), "cae": _t(g, "Cae"), "vto": _t(g, "Fch_venc_Cae"), "obs": obs}
+
 
 def _f(x):
     return f"{x:.2f}"
+
+
+def _fex_xml(c, nro, ident):
+    """Cmp de FEXAuthorize para exportación de SERVICIOS (Tipo_expo 2): sin permiso de embarque ni incoterms."""
+    e = lambda v: escape(str(v or ""))
+    return ("<ar:Cmp>"
+            f"<ar:Id>{ident}</ar:Id><ar:Fecha_cbte>{c['fecha']}</ar:Fecha_cbte><ar:Cbte_Tipo>{TIPO_E}</ar:Cbte_Tipo>"
+            f"<ar:Punto_vta>{c['pv']}</ar:Punto_vta><ar:Cbte_nro>{nro}</ar:Cbte_nro><ar:Tipo_expo>2</ar:Tipo_expo>"
+            f"<ar:Permiso_existente></ar:Permiso_existente><ar:Dst_cmp>{c['dst_pais']}</ar:Dst_cmp>"
+            f"<ar:Cliente>{e(c['cliente'])[:200]}</ar:Cliente><ar:Cuit_pais_cliente>{c['cuit_pais']}</ar:Cuit_pais_cliente>"
+            f"<ar:Domicilio_cliente>{e(c['domicilio'])[:300]}</ar:Domicilio_cliente>"
+            f"<ar:Id_impositivo>{e(c.get('id_impositivo'))[:50]}</ar:Id_impositivo>"
+            f"<ar:Moneda_Id>{c['moneda']}</ar:Moneda_Id><ar:Moneda_ctz>{c['cotiz']:.6f}</ar:Moneda_ctz>"
+            f"<ar:Obs_comerciales></ar:Obs_comerciales><ar:Imp_total>{_f(c['total'])}</ar:Imp_total><ar:Obs></ar:Obs>"
+            f"<ar:Forma_pago>{e(c.get('forma_pago'))[:50]}</ar:Forma_pago><ar:Idioma_cbte>1</ar:Idioma_cbte>"
+            "<ar:Items><ar:Item><ar:Pro_codigo>1</ar:Pro_codigo>"
+            f"<ar:Pro_ds>{e(c['desc'])[:4000]}</ar:Pro_ds><ar:Pro_qty>1</ar:Pro_qty><ar:Pro_umed>7</ar:Pro_umed>"
+            f"<ar:Pro_precio_uni>{_f(c['total'])}</ar:Pro_precio_uni><ar:Pro_bonificacion>0</ar:Pro_bonificacion>"
+            f"<ar:Pro_total_item>{_f(c['total'])}</ar:Pro_total_item></ar:Item></ar:Items>"
+            f"<ar:Fecha_pago>{c['fecha_pago']}</ar:Fecha_pago>"
+            f"<ar:Can_Mis_Mon_Ext>{'S' if c.get('misma_moneda') else 'N'}</ar:Can_Mis_Mon_Ext>"
+            "</ar:Cmp>")
 
 
 def _det_xml(c, nro):

@@ -275,6 +275,59 @@ chk(ls["tipo"] == "suelta" and it["receptor"] == fa["receptor"] and it["doc_nro"
 ln = fz.factura_suelta(EST, {"receptor": "Cliente nuevo de prueba", "doc_nro": "20-90008889-3", "cond_iva": "Monotributo",
                              "concepto": "Asesoramiento", "importe": "10000", "iva": "21"}, "gaby")
 chk(ln["items"][0]["letra"] == "A" and ln["items"][0]["doc_nro"] == "20900088893", "factura suelta a uno nuevo (RI a monotributista: A)")
+# 09/12/2026 (Gaby): factura E a un cliente del exterior, por su punto de venta de exportación
+try:
+    fz.factura_suelta(EST, {"receptor": "Cliente de Afuera", "cond_iva": "Cliente del Exterior", "concepto": "Programa",
+                            "importe": "500", "moneda": "DOL", "iva": "21", "pais": "ESPAÑA", "domicilio_ext": "Calle 1, Madrid"}, "gaby")
+    chk(False, "factura E sin punto de venta E: se rechaza")
+except fz.ErrorFacturador as e:
+    chk("Punto de venta E" in str(e), f"factura E sin punto de venta E: se rechaza ({e})")
+_c = fz.config(EST); _c["pv_e"] = 6; fz.guardar_config(_c)
+le_ = fz.factura_suelta(EST, {"receptor": "Cliente de Afuera", "cond_iva": "Cliente del Exterior", "concepto": "Programa {mes}",
+                              "importe": "500", "moneda": "DOL", "iva": "21", "pais": "ESPAÑA", "domicilio_ext": "Calle 1, Madrid",
+                              "fecha_serv": "2026-12-07"}, "gaby")
+ie = le_["items"][0]
+chk(ie["letra"] == "E" and ie["pv"] == 6 and ie["iva"] == "exento" and ie["pais"] == "ESPAÑA" and ie["incluir"]
+    and ie["doc_nro"] == "", f"factura E: letra E, punto de venta 6, sin IVA, con país y domicilio ({ie})")
+
+
+class FakeFex:
+    pedidos = []
+
+    def fex_cotizacion(self, m):
+        return 1460.0, "20261214"
+
+    def fex_paises(self):
+        return [("225", "URUGUAY"), ("410", "ESPAÑA")]
+
+    def fex_cuit_paises(self):
+        return [("50000004100", "ESPAÑA - Persona Física"), ("55000004101", "ESPAÑA - Persona Jurídica"),
+                ("50000002251", "URUGUAY - Persona Física")]
+
+    def fex_autorizar(self, c):
+        FakeFex.pedidos.append((c, arca_fe._fex_xml(c, 1, 77)))
+        return {"numero": 1, "cae": "86500000000001", "vto": "20261225", "obs": []}
+
+
+class CtxE:
+    def __enter__(self):
+        return FakeFex()
+
+    def __exit__(self, *a):
+        return False
+
+
+_pe = {"robot": "facturador_emitir", "lote": le_["id"], "items": [ie], "id": "x", "fecha": "2026-12-15", "por": "gaby"}
+chk(rp._valido({**em[0], "items": [ie]}), "el robot acepta el pedido de factura E")
+_r = fe.procesar(_pe, hoy=dt.date(2026, 12, 15), fabrica=lambda c, a: CtxE())
+_c0, _x0 = FakeFex.pedidos[0] if FakeFex.pedidos else ({}, "")
+chk(_r == "OK 1 emitidas" and _c0.get("dst_pais") == 410 and _c0.get("cuit_pais") == 50000004100 and _c0.get("cotiz") == 1460.0
+    and "<ar:Cbte_Tipo>19</ar:Cbte_Tipo>" in _x0 and "<ar:Tipo_expo>2</ar:Tipo_expo>" in _x0 and "<ar:Punto_vta>6" in _x0,
+    f"robot: factura E por WSFEX con país y CUIT país de ARCA ({_r}, {_c0})")
+from robots_web import factura as _fac  # noqa: E402
+_d = _fac.datos(fz.config(EST), le_, {**ie, "resultado": {"ok": True, "nro": 1, "cae": "86500000000001", "vto": "20261225",
+                                                          "fecha": "2026-12-15", "total": 500, "cotiz": 1460}})
+chk(_d["letra"] == "E" and _d["codigo"] == "19" and _d["imp"]["iva"] == 0 and _d["pais"] == "ESPAÑA", "la factura E se ve con código 19 y sin IVA")
 for malo, msg in (({"concepto": "x", "importe": "0", "iva": "21"}, "sin importe"),
                   ({"receptor": "X", "doc_nro": "123", "cond_iva": "Responsable Inscripto", "concepto": "x", "importe": "5", "iva": "21"}, "CUIT inválido"),
                   ({"importe": "5", "iva": "21"}, "sin concepto")):

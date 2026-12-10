@@ -37,7 +37,7 @@ from . import arca_fe
 BASE = os.environ.get("ROBOTS_FACTURADOR", "/var/lib/robots/facturador")
 PUBLICO = os.environ.get("ROBOTS_PUBLICO", "/var/lib/robots/publico")
 DET_LLAVE = "WSFE llave"
-TIPO = {"A": 1, "B": 6, "C": 11}
+TIPO = {"A": 1, "B": 6, "C": 11, "E": 19}
 COND = {"Consumidor Final": 5, "Responsable Inscripto": 1, "Monotributo": 6, "IVA Exento": 4, "Cliente del Exterior": 9}
 ALIC = {"exento": -1, "0": 0, "10.5": 10.5, "21": 21}
 
@@ -155,6 +155,54 @@ def armar(it: dict, hoy: dt.date, cotiz: float, serv_hasta: str = "") -> dict:
             "misma_moneda": it["moneda"] != "PES", "cond_iva": COND.get(it.get("cond_iva"), 5)}
 
 
+def _norm(t: str) -> str:
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().upper()
+    return re.sub(r"[^A-Z0-9 ]", " ", re.sub(r"\s+", " ", t)).strip()
+
+
+def _paramfex(cli, ambiente: str) -> dict:
+    """Países y CUIT país de ARCA (exportación), guardados una semana."""
+    ruta = os.path.join(BASE, f"fex_param_{ambiente}.json")
+    d = _leer(ruta, {})
+    if d.get("fecha", "") >= (dt.date.today() - dt.timedelta(days=7)).isoformat() and d.get("paises"):
+        return d
+    d = {"fecha": dt.date.today().isoformat(), "paises": cli.fex_paises(), "cuits": cli.fex_cuit_paises()}
+    _guardar(ruta, d)
+    return d
+
+
+def pais_fex(param: dict, pais: str, tipo_persona: str = "") -> tuple[int, int]:
+    """(Dst_cmp, Cuit_pais_cliente) a partir del nombre del país ("España", "Uruguay") y el tipo de persona."""
+    n = _norm(pais)
+    if not n:
+        raise arca_fe.ErrorArca("Falta el país del cliente del exterior")
+    pa = [c for c, ds in param["paises"] if _norm(ds) == n] or [c for c, ds in param["paises"] if n in _norm(ds)]
+    if not pa:
+        raise arca_fe.ErrorArca(f"El país «{pais}» no está en la lista de ARCA (exportación): escribilo como ARCA, "
+                                "p. ej. ESPAÑA, URUGUAY, ESTADOS UNIDOS")
+    cu = [(c, _norm(ds)) for c, ds in param["cuits"] if _norm(ds).startswith(n) or n in _norm(ds)]
+    juri = "JURIDICA" in _norm(tipo_persona) or "EMPRESA" in _norm(tipo_persona)
+    pref = [c for c, ds in cu if ("JURIDICA" in ds) == juri and ("FISICA" in ds or "JURIDICA" in ds)]
+    elegido = (pref or [c for c, _ in cu] or [0])[0]
+    if not elegido:
+        raise arca_fe.ErrorArca(f"ARCA no tiene CUIT genérica para «{pais}» (exportación)")
+    return int(pa[0]), int(elegido)
+
+
+def armar_e(it: dict, hoy: dt.date, cotiz: float, param: dict) -> dict:
+    """Factura E de exportación de servicios: un solo renglón, sin IVA."""
+    dst, cuit_pais = pais_fex(param, it.get("pais"), it.get("tipo_persona_ext"))
+    if not (it.get("domicilio_ext") or "").strip():
+        raise arca_fe.ErrorArca("Falta el domicilio del cliente del exterior")
+    total = arca_fe.r2(float(it["importe"]))
+    return {"pv": int(it["pv"]), "fecha": hoy.strftime("%Y%m%d"), "dst_pais": dst, "cuit_pais": cuit_pais,
+            "cliente": it.get("receptor") or "", "domicilio": it["domicilio_ext"], "id_impositivo": it.get("id_fiscal_ext") or "",
+            "moneda": it["moneda"], "cotiz": cotiz if it["moneda"] != "PES" else 1.0, "total": total,
+            "desc": it.get("desc") or "", "fecha_pago": hoy.strftime("%Y%m%d"), "misma_moneda": it["moneda"] != "PES",
+            "forma_pago": ", ".join(it.get("cond_venta") or [])}
+
+
 def _publicar(lote: str, res: dict) -> None:
     ruta = os.path.join(PUBLICO, "facturador", f"{lote}.json")
     previo = _leer(ruta, {})
@@ -182,10 +230,16 @@ def procesar(p: dict, hoy: dt.date | None = None, fabrica=None) -> str:
                         res[it["id"]] = hechos[it["id"]]           # nunca dos veces el mismo renglón
                         continue
                     try:
-                        if it["moneda"] != "PES" and it["moneda"] not in cotiz:
-                            cotiz[it["moneda"]] = cli.cotizacion(it["moneda"])[0]
-                        c = armar(it, hoy, cotiz.get(it["moneda"], 1.0), p.get("serv_hasta") or "")
-                        r = cli.autorizar(c)
+                        if it["letra"] == "E":                      # 09/12/2026: exportación por WSFEX
+                            if it["moneda"] != "PES" and ("E", it["moneda"]) not in cotiz:
+                                cotiz[("E", it["moneda"])] = cli.fex_cotizacion(it["moneda"])[0]
+                            c = armar_e(it, hoy, cotiz.get(("E", it["moneda"]), 1.0), _paramfex(cli, amb))
+                            r = cli.fex_autorizar(c)
+                        else:
+                            if it["moneda"] != "PES" and it["moneda"] not in cotiz:
+                                cotiz[it["moneda"]] = cli.cotizacion(it["moneda"])[0]
+                            c = armar(it, hoy, cotiz.get(it["moneda"], 1.0), p.get("serv_hasta") or "")
+                            r = cli.autorizar(c)
                         res[it["id"]] = {"ok": True, "numero": f"{it['letra']} {c['pv']:05d}-{r['numero']:08d}",
                                          "nro": r["numero"], "cae": r["cae"], "vto": r["vto"], "fecha": hoy.isoformat(),
                                          "total": c["total"], "moneda": c["moneda"], "cotiz": c["cotiz"],
@@ -239,6 +293,11 @@ def tramite(p: dict) -> str:
                 partes = [f"ARCA {cli.dummy()}", f"dólar {cli.cotizacion('DOL')}"]
                 if int(p.get("pv") or 0):
                     partes.append(f"último B del punto de venta {p['pv']}: {cli.ultimo(int(p['pv']), 6)}")
+                if int(p.get("pv_e") or 0):               # 09/12/2026: punto de venta de exportación (factura E)
+                    try:
+                        partes.append(f"último E del punto de venta {p['pv_e']}: {cli.fex_ultimo(int(p['pv_e']))}")
+                    except arca_fe.ErrorArca as e:
+                        partes.append(f"factura E: {e}")
             msg = "OK conexión: " + "; ".join(str(x) for x in partes)
         else:
             msg = "OK estado"

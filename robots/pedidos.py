@@ -223,13 +223,13 @@ def _valido(p: dict) -> bool:
         ok = (p.get("accion") in ("csr", "certificado", "probar", "estado")
               and p.get("ambiente", "produccion") in ("produccion", "homologacion")
               and isinstance(p.get("razon_social", ""), str) and len(p.get("razon_social", "")) <= 120
-              and str(p.get("pv", 0)).isdigit()
+              and str(p.get("pv", 0)).isdigit() and str(p.get("pv_e", 0)).isdigit()
               and (p["accion"] != "certificado" or (isinstance(p.get("crt"), str) and len(p["crt"]) <= 20000
                                                     and "BEGIN CERTIFICATE" in p["crt"])))
     if ok and p["robot"] == "facturador_emitir":
         its = p.get("items")
         ok = (re.fullmatch(r"[\w-]{6,80}", str(p.get("lote", ""))) is not None and isinstance(its, list) and 0 < len(its) <= 500
-              and all(isinstance(x, dict) and re.fullmatch(r"\d{11}", str(x.get("emisor", ""))) and x.get("letra") in ("A", "B", "C")
+              and all(isinstance(x, dict) and re.fullmatch(r"\d{11}", str(x.get("emisor", ""))) and x.get("letra") in ("A", "B", "C", "E")
                       and x.get("moneda") in ("PES", "DOL") and isinstance(x.get("importe"), (int, float)) and x["importe"] > 0
                       and x.get("ambiente") in ("produccion", "homologacion") and int(x.get("pv") or 0) > 0
                       and re.fullmatch(r"[\w-]{6,90}", str(x.get("id", ""))) for x in its))

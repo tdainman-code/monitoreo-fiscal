@@ -67,11 +67,13 @@ def registrar(app, A):
                         flash("Certificado enviado al robot: en un minuto se ve si quedó guardado", "ok")
                 elif acc == "cert_probar":
                     c = fz.config(cuit)
-                    A.pedidos.encolar_facturador_cert(cuit, "probar", session["usuario"], ambiente=c["ambiente"], pv=c["pv"])
+                    A.pedidos.encolar_facturador_cert(cuit, "probar", session["usuario"], ambiente=c["ambiente"], pv=c["pv"],
+                                                      pv_e=c.get("pv_e") or 0)
                     flash("Prueba de conexión pedida", "ok")
                 elif acc == "config":
                     c = fz.config(cuit)
                     c["pv"] = int(fz._num(f.get("pv")))
+                    c["pv_e"] = int(fz._num(f.get("pv_e")))          # 09/12/2026: factura E
                     c["ambiente"] = "homologacion" if f.get("ambiente") == "homologacion" else "produccion"
                     c["activo"] = f.get("activo") == "1"
                     c["emision_automatica"] = f.get("emision_automatica") == "1"
