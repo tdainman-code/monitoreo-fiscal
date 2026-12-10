@@ -111,10 +111,11 @@ def _base(page) -> str:
     return m[1] if m else "https://app1.comarb.gob.ar/siferewebconsultas/"
 
 
-def leer(page, cuit: str, ir, hoy: date | None = None) -> str:
-    """ir(url): navega dentro de SIFERE Web Consultas (con el arreglo http -> https del robot de SIFERE)."""
+def leer(page, cuit: str, ir, hoy: date | None = None, pers: list | None = None) -> str:
+    """ir(url): navega dentro de SIFERE Web Consultas (con el arreglo http -> https del robot de SIFERE).
+    pers: [(año, mes)]; por defecto los 2 últimos meses cerrados (10/12/2026: la corrida de 3 años pasa 36)."""
     hoy = hoy or date.today()
-    pers = bib.periodos(hoy)                               # los 2 últimos meses cerrados
+    pers = pers or bib.periodos(hoy)
     (a1, m1), (a2, m2) = pers[0], pers[-1]
     pasos = []
     ir(urljoin(_base(page), f"srbPadron.do?method=buscar&mesDesdeStr={m1:02d}&anioDesdeStr={a1}"

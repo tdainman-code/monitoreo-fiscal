@@ -137,4 +137,11 @@ _p = sf.leer_deducciones([[["CUIT Agente", "Fecha", "Tipo", "Letra", "Nº Compro
 chk(_r == [{"cuit_agente": "30715778722", "fecha": "29/09/2026", "tipo": "Otros", "letra": "Blanco", "comprobante": "0000",
             "importe": 272.94, "comprobante_origen": "0000000038755222573"}] and len(_p) == 1 and _p[0]["importe"] == 4221.68,
     "SIFERE: detalle de retenciones y percepciones de la DDJJ (sin la fila Total)")
+from robots import robot_sircar as _sc  # noqa: E402
+_s = _sc.leer_tabla([[["Agente", "Mes/Año", "DDJJ", "Rect", "Nro Comprob", "Tipo Comprob", "Letra Comprob", "Régimen", "Monto Sujeto",
+                       "Alícuota", "Monto Percibido", "Fecha Percepción", "Tipo Op", "Nro Const Orig"],
+                      ["30-99999999-3 - AGENTE DE PRUEBA S.R.L.", "9/2024", "11111111", "2", "1234567890", "Otros comprob. de Crédito",
+                       "Z", "201", "-$178.463,20", "2.5", "-$4.461,58", "29/09/2024", "", ""], ["Total"] + [""] * 13]])
+chk(len(_s) == 1 and _s[0]["cuit_agente"] == "30999999993" and _s[0]["importe"] == -4461.58 and _s[0]["fecha"] == "29/09/2024",
+    "SIRCAR: percepciones informadas por los agentes (con notas de crédito en negativo)")
 print("TODO OK" if ok else "FALLAS"); sys.exit(0 if ok else 1)

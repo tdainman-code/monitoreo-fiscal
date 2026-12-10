@@ -261,7 +261,7 @@ def leer_liquidacion(texto: str) -> dict:
     return {k: v for k, v in out.items()}
 
 
-# Detalle de las deducciones (Gaby, 10/12/2026, AFFINITO): en la Liquidación Mensual de cada jurisdicción, el ícono a la
+# Detalle de las deducciones (Gaby, 10/12/2026): en la Liquidación Mensual de cada jurisdicción, el ícono a la
 # izquierda de "Total Retenciones soportadas" / "Total de Recaudaciones Bancarias soportadas" / "Total Percepciones a
 # deducir" / "Total Percepciones Aduaneras a deducir" abre una ventana (popupSfrDdjj.do) con la lista:
 #   Retenciones:  CUIT Agente | F Retención | Tipo | Letra | Nº Comprobante | Nº Comprobante Origen | Importe
@@ -473,7 +473,7 @@ def leer_pagos(page, cuit: str, jurs: list[str], http_comarb: list[str], meses: 
     return f"{sum(len(v['pagos']) for v in res['jurisdicciones'].values())} pagos en {len(jurs)} jurisdicciones"
 
 
-def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
+def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False, tres_anios: bool = False):
     carpeta = os.path.join(DATOS, cuit, "sifere")
 
     def fn(ctx, portal):
@@ -577,7 +577,10 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
                         raise
                 arca.pausa(1.0, 2.0)
                 _pasar_a_https(page, http_comarb)
-            estado["_sircreb"] = robot_sircreb.leer(page, cuit, ir)
+            pers_sb = None
+            if tres_anios:                         # 10/12/2026: corrida de 3 años: SIRCREB de los 36 meses
+                pers_sb = [(int(p[:4]), int(p[5:])) for p in arca.periodos_ultimos(36)]
+            estado["_sircreb"] = robot_sircreb.leer(page, cuit, ir, pers=pers_sb)
         except Exception as e:
             estado["_sircreb"] = f"ERROR {type(e).__name__}: {str(e).splitlines()[0][:150]}"
             try:
@@ -587,6 +590,21 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
                                                           "captura": os.path.basename(caps[-1]) if caps else ""})
             except Exception:
                 pass
+        if tres_anios:                             # SIRCAR: retenciones y percepciones informadas por los agentes
+            from . import robot_sircar
+
+            def ir2(url):
+                try:
+                    page.goto(url, wait_until="domcontentloaded", timeout=60_000)
+                except Exception:
+                    if not page.url.startswith(("chrome-error", "http://")) and not http_comarb:
+                        raise
+                arca.pausa(1.0, 2.0)
+                _pasar_a_https(page, http_comarb)
+            try:
+                estado["_sircar"] = robot_sircar.leer(page, cuit, ir2, _jurisdicciones_cliente(cuit), 36)
+            except Exception as e2:
+                estado["_sircar"] = f"ERROR {type(e2).__name__}: {str(e2).splitlines()[0][:150]}"
         page.close()
         return dict(estado)
     return fn
@@ -690,9 +708,9 @@ def leer_deuda(page, cuit: str, http_comarb: list[str], anios: int = 15) -> str:
     return f"{len(jurs)} jurisdicciones, deuda ${res['deuda_total']:,.2f}"
 
 
-def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, periodos=None, **_):
+def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, periodos=None, tres_anios=False, **_):
     periodos = periodos or ([periodo] if periodo else arca.periodos_ultimos(12))
     estado: dict = {}
-    r = arca.ejecutar(usuario, clave, [("sifere", paso(cuit, periodos, estado))],
+    r = arca.ejecutar(usuario, clave, [("sifere", paso(cuit, periodos, estado, tres_anios=tres_anios))],
                       os.path.join(DATOS, cuit, "capturas"), visible)
     return {"cuit": cuit, "periodos": estado, "reingresos": r["_reingresos"], "archivos": {"sifere": {"alertas": []}}}

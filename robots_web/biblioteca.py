@@ -264,6 +264,43 @@ def excel_convenio(cuit: str) -> bytes:
     for col, w in zip("ABCDEFGHIJK", (10, 8, 20, 8, 18, 15, 15, 15, 15, 18, 16)):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = "A2"
+    # 10/12/2026: lo TOMADO en cada DDJJ (detalle de cada retención/percepción) y lo INFORMADO por los agentes (SIRCAR)
+    nom = {"retenciones": "Retención", "recaudaciones_bancarias": "Recaudación bancaria", "percepciones": "Percepción",
+           "percepciones_aduaneras": "Percepción aduanera"}
+    w2 = wb.create_sheet("Tomadas en DDJJ")
+    w2.append(["Período", "Jurisdicción", "Concepto", "CUIT agente", "Fecha", "Tipo", "Letra", "Comprobante", "Comprobante origen", "Importe"])
+    for r in sorted(glob.glob(os.path.join(datos.DATOS, cuit, "sifere", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")), reverse=True):
+        try:
+            with open(r, encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            continue
+        for j, v in sorted((d.get("jurisdicciones") or {}).items()):
+            for k, lista in ((v or {}).get("deducciones") or {}).items():
+                if isinstance(lista, list):
+                    for x in lista:
+                        w2.append([os.path.basename(r)[:7], JUR_CM.get(j, j), nom.get(k, k), x.get("cuit_agente"), x.get("fecha"),
+                                   x.get("tipo"), x.get("letra"), x.get("comprobante"), x.get("comprobante_origen", ""), x.get("importe")])
+    sc = sorted(glob.glob(os.path.join(datos.DATOS, cuit, "sircar", "????-??-??.json")))
+    w3 = wb.create_sheet("Informadas SIRCAR")
+    w3.append(["Tipo", "Jurisdicción", "CUIT agente", "Agente", "Mes/Año", "DDJJ agente", "Comprobante", "Tipo comprob.", "Letra",
+               "Régimen", "Monto sujeto", "Alícuota", "Importe", "Fecha"])
+    if sc:
+        try:
+            with open(sc[-1], encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            d = {}
+        for tipo in ("retenciones", "percepciones"):
+            for j, lista in sorted((d.get(tipo) or {}).items()):
+                for x in lista:
+                    w3.append([tipo[:-2].capitalize(), JUR_CM.get(j, j), x.get("cuit_agente"), x.get("agente"), x.get("mes"),
+                               x.get("ddjj"), x.get("comprobante"), x.get("tipo"), x.get("letra"), x.get("regimen"),
+                               x.get("monto_sujeto"), x.get("alicuota"), x.get("importe"), x.get("fecha")])
+    for w in (w2, w3):
+        for c in w[1]:
+            c.font = Font(bold=True, name="Arial")
+        w.freeze_panes = "A2"
     b = io.BytesIO()
     wb.save(b)
     return b.getvalue()

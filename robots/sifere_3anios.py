@@ -3,7 +3,8 @@
 Lee en SIFERE Web Consultas, mes por mes, las DDJJ mensuales (CM03) de los últimos 36 meses con la liquidación de cada
 jurisdicción: impuesto determinado, saldo a favor anterior, retenciones, recaudaciones bancarias (SIRCREB),
 percepciones y percepciones aduaneras tomadas, y lo que quedó a favor o a pagar. Todo queda en la Biblioteca del cliente
-(DATOS/<cuit>/sifere/<periodo>.json) para comparar alícuotas, conciliar retenciones/percepciones y armar el ranking de
+(DATOS/<cuit>/sifere/<periodo>.json), con el detalle de cada retención y percepción tomada; además
+SIRCREB de los 36 meses y SIRCAR (lo que informaron los agentes, DATOS/<cuit>/sircar/) para comparar alícuotas, conciliar retenciones/percepciones y armar el ranking de
 saldos a favor de Ingresos Brutos. Es el mismo robot de SIFERE de todos los meses, con 36 meses en vez de 12; lo ya
 bajado no se vuelve a bajar. Corre una vez por cliente (marca _tres_anios.json), de noche y de a tandas.
 """
@@ -39,7 +40,7 @@ def pendientes(cuits: list[str]) -> list[str]:
 
 def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, **_):
     periodos = arca.periodos_ultimos(MESES)
-    r = robot_sifere.correr(cuit, None, usuario, clave, metodo, visible, periodos=periodos)
+    r = robot_sifere.correr(cuit, None, usuario, clave, metodo, visible, periodos=periodos, tres_anios=True)
     est = r.get("periodos") or {}
     faltan = [p for p in periodos if p not in est or str(est[p]).startswith("sin dato")]
     if not faltan:
