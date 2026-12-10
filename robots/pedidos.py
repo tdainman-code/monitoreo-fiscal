@@ -462,6 +462,10 @@ def procesar_rapidos() -> int:
 
 def procesar() -> int:
     lista = _procesar_avisos([(r, p) for r, p in pendientes() if not _no_es_hora(p) and p["robot"] not in RAPIDOS])
+    if en_descanso():                                       # 10/12/2026: pausa entre tandas: solo lo pedido a mano
+        lista = [(r, p) for r, p in lista if not p.get("reintento")]
+        if not lista:
+            return 0
     try:                                                     # mails a clientes que ya llegaron a su hora (28/11/2026)
         from . import avisos
         avisos.enviar_cola(solo_programados=True)
@@ -510,9 +514,30 @@ def _carril_rapido(lista) -> int:
     return _correr_lista(rapidos, rapido=True) if rapidos else 0
 
 
-TANDA_MIN = 15      # 08/12/2026: 500 reintentos tuvieron tomado el servidor toda la tarde (no se instalaban versiones
-                    # y la diaria de las 20:00 no arrancaba): la corrida de pedidos suelta el candado cada 15 minutos;
+TANDA_MIN = 40      # 08/12/2026: 500 reintentos tuvieron tomado el servidor toda la tarde (no se instalaban versiones
+                    # y la diaria de las 20:00 no arrancaba): la corrida de pedidos suelta el candado cada tanto;
                     # lo que queda sigue en la bandeja y lo toma la próxima pasada (cada minuto)
+# 10/12/2026 (Gaby): "en tandas de 30 a 45 minutos y una pausa de 5 intermedia para lo que piden los chicos": después
+# de cada tanda, 5 minutos en los que solo entra lo pedido a mano (no los reintentos masivos)
+DESCANSO_MIN = 5
+DESCANSO = os.environ.get("ROBOTS_DESCANSO", "/tmp/robots_pedidos_descanso")
+
+
+def en_descanso(ahora: dt.datetime | None = None) -> bool:
+    try:
+        with open(DESCANSO, encoding="utf-8") as f:
+            hasta = dt.datetime.fromisoformat(f.read().strip())
+    except (OSError, ValueError):
+        return False
+    return (ahora or dt.datetime.now()) < hasta
+
+
+def _empezar_descanso() -> None:
+    try:
+        with open(DESCANSO, "w", encoding="utf-8") as f:
+            f.write((dt.datetime.now() + dt.timedelta(minutes=DESCANSO_MIN)).isoformat(timespec="seconds"))
+    except OSError:
+        pass
 
 
 def _correr_lista(lista, rapido: bool = False) -> int:
@@ -522,6 +547,8 @@ def _correr_lista(lista, rapido: bool = False) -> int:
     mias = {os.path.basename(r) for r, _ in lista}
     for ruta, p in lista:
         if not rapido and (dt.datetime.now() - t0).total_seconds() > TANDA_MIN * 60:
+            if any(x.get("reintento") for _, x in lista):
+                _empezar_descanso()
             break
         # 08/12/2026: un pedido hecho a mano (0prio_) que llegó después corta la tanda para entrar enseguida
         if not rapido and not os.path.basename(ruta).startswith("0prio_") and hechos:
