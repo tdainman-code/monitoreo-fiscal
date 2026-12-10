@@ -632,6 +632,9 @@ def regimen_detectado(cuit: str) -> dict | None:
             return {"regimen_iibb": "Local", "jurisdicciones_iibb": prov}
     # 09/12/2026 (Gaby): "cualquier régimen simplificado de IIBB solo puede estar unido al monotributo: le corresponde IIBB
     # solo en la jurisdicción de su domicilio" (Buenos Aires -> ARBA, CABA -> AGIP; nunca la clave de otra)
+    mu = monotributo_datos(cuit)                    # 10/12/2026: Monotributo Unificado (credencial / Inicio)
+    if mu.get("unificado") and mu.get("unificado_jurisdiccion"):
+        return {"regimen_iibb": "Simplificado (monotributo unificado)", "jurisdicciones_iibb": mu["unificado_jurisdiccion"]}
     if es_monotributista(cuit):
         doms = registral(cuit).get("domicilios") or []
         d = next((x for x in doms if re.search(r"fiscal", x.get("tipo") or "", re.I)), doms[0] if doms else None)
@@ -656,6 +659,16 @@ def registral_constancia(cuit: str) -> dict | None:
     if not jur:
         return None
     return {"regimen_iibb": reg, "jurisdicciones_iibb": ", ".join(sorted(set(jur), key=jur.index))}
+
+
+def monotributo_datos(cuit: str) -> dict:
+    """Lo que leyó el robot en el Inicio de Monotributo y en la credencial de pago (F.1520)."""
+    return (_leer(_ultimo(os.path.join(DATOS, cuit, "ccma", "*.json"))) or {}).get("monotributo") or {}
+
+
+def monotributo_unificado(cuit: str) -> bool:
+    """Monotributo Unificado (Gaby 10/12/2026): el IIBB simplificado va dentro de la cuota de ARCA."""
+    return bool(monotributo_datos(cuit).get("unificado"))
 
 
 def es_monotributista(cuit: str) -> bool:
@@ -1646,7 +1659,7 @@ def fallas(cuit: str) -> list[dict]:
     # con domicilio fiscal en la Provincia de Buenos Aires, ARBA corresponde SIEMPRE. Sin CIT cargada, o con ARBA marcado
     # "No corresponde" (o fuera de las jurisdicciones de la ficha), no se bajan sus percepciones: se avisa primero.
     try:
-        if jurisdiccion_domicilio(cuit) == "Buenos Aires":
+        if jurisdiccion_domicilio(cuit) == "Buenos Aires" and not monotributo_unificado(cuit):
             tiene = (al_dia.get("ARBA") or {}).get("estado") in ("cargada", "pendiente")
             fuera_ficha = "arba_dfe" in no_corresponde_por_ficha(cuit)
             if not tiene or "ARBA" in nc or fuera_ficha:
@@ -1729,6 +1742,10 @@ def no_corresponde_por_ficha(cuit: str) -> set[str]:
             out.add("agip")
         if not re.search(r"buenos aires|bs\.? ?as|provincia|902|arba", jur):
             out.update({"arba", "arba_dfe"})
+    # 10/12/2026 (Gaby, credencial F.1520 "Reg. Simplificado Iibb Arba"): con Monotributo Unificado el IIBB se paga con
+    # la cuota de ARCA: no se reclaman la CIT de ARBA ni la Clave Ciudad de AGIP
+    if monotributo_unificado(cuit):
+        out.update({"agip", "arba", "arba_dfe", "padron_cm", "sifere", "sifere_3anios", "sirpei"})
     if reg and "convenio" not in reg:
         # 10/12/2026: quien no es de Convenio Multilateral no tiene SIFERE (DDJJ, 3 años ni SIRPEI)
         out.update({"padron_cm", "sifere", "sifere_3anios", "sirpei"})

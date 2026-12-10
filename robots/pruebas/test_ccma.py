@@ -181,4 +181,21 @@ with sync_playwright() as p:
     t = _vc.leer_tildado(pg.evaluate(_vc.JS_TILDAR, [[["autonomo", _vc.SECCIONES["autonomo"]]], ""]))
     chk(len(t) == 2, "sin período: todo lo impago de autónomos (como antes)")
     b.close()
+# 10/12/2026 (Gaby): Monotributo Unificado y próximo vencimiento en el Inicio de Monotributo (datos inventados)
+from robots.robot_ccma import leer_monotributo as _lm  # noqa: E402
+_u = _lm("PERSONA DE PRUEBA\nCUIT 20-99999999-0\nCategoría C LOCACIONES DE SERVICIOS\nPróximo período de recategorización: "
+         "Enero 2027\nPróximo vencimiento Tu próximo vencimiento es el 21-dic-2026 y el importe a pagar es $95.280,12.\n"
+         "Monotributo Unificado Por tu domicilio fiscal, tu cuota de monotributo incluye el impuesto de la Provincia de Buenos Aires")
+assert _u["unificado"] and _u["unificado_jurisdiccion"] == "Buenos Aires" and _u["categoria"] == "C", _u
+assert _u["proximo_importe"] == 95280.12 and _u["proxima_recategorizacion"] == "Enero 2027", _u
+assert not (_lm("CUIT 20-99999999-0 Categoría A LOCACIONES DE SERVICIOS Inicio") or {}).get("unificado")
+from robots.robot_ccma import leer_credencial as _lc  # noqa: E402
+_c = _lc("F. 1520 Credencial de Pago MONOTRIBUTO UNIFICADO C.U.I.T.: 20-99999999-0 PERSONA DE PRUEBA Código Único de Revista "
+         "11111111111-1 Impuesto Integrado: Categoría B LOCACIONES DE SERVICIOS $ 10.000,00 Autónomos: B - ACTIVO $ 20.000,00 "
+         "Obra Social: APORTANTE SIN ADHERENTES $ 30.000,00 Reg. Simplificado Iibb Arba $ 5.000,00 Contribución Municipal: "
+         "PUEBLO DE PRUEBA No Aporta Total a pagar: $ 65.000,00")
+assert _c["unificado"] and _c["iibb_jurisdiccion"] == "Buenos Aires" and _c["total"] == 65000.0 and _c["categoria"] == "B", _c
+assert _c["municipio"] == "PUEBLO DE PRUEBA" and _c["municipal"] == 0.0 and _c["cur"] == "11111111111-1", _c
+print("unificado OK")
+
 sys.exit(0 if ok else 1)
