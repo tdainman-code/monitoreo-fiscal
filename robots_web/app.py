@@ -244,6 +244,9 @@ def inicio():
         import threading
         threading.Thread(target=datos.completar_todos, daemon=True).start()
         threading.Thread(target=_mensajes_del_dia, daemon=True).start()
+        if session.get("rol") == "admin":           # 10/12/2026: el APOC del tablero se calcula en segundo plano
+            threading.Thread(target=datos.calcular_apoc_todos, args=([c["cuit"] for c in datos.lista_clientes(None)],),
+                             daemon=True).start()
     except Exception:
         pass
     q = request.args.get("q", "").strip()
@@ -263,9 +266,12 @@ def inicio():
         x["encargado"] = enc.get(c["cuit"], "")
         x["encargado_nombre"] = nombres.get(x["encargado"], x["encargado"])
         x["tags"] = _que_pasa(x)
-        x["apoc"] = datos.apoc_resumen(c["cuit"]) if session.get("rol") == "admin" else {"n": 0, "iva": 0.0}
-        if x["apoc"]["n"]:
-            x["tags"].insert(0, ("rojo", f"APOC: {x['apoc']['n']} comprobante(s), IVA " + _p(x["apoc"]["iva"])))
+        try:
+            x["apoc"] = datos.apoc_resumen(c["cuit"]) if session.get("rol") == "admin" else {"n": 0, "iva": 0.0}
+            if x["apoc"]["n"]:
+                x["tags"].insert(0, ("rojo", f"APOC: {x['apoc']['n']} comprobante(s), IVA " + _p(x["apoc"]["iva"])))
+        except Exception:
+            x["apoc"] = {"n": 0, "iva": 0.0}
         filas.append(x)
     filas.sort(key=lambda x: (ORDEN[x["semaforo"]], (x.get("razon_social") or x["cuit"]).upper()))
     cuenta = {k: sum(1 for f in filas if f["semaforo"] == k) for k in ORDEN}

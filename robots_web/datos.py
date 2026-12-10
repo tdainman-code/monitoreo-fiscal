@@ -1109,7 +1109,7 @@ def apoc_12_meses(cuit: str, hoy: date | None = None) -> dict:
     aparezca una fiscalización"): compras de los últimos 12 meses del Libro IVA a proveedores de la base APOC de ARCA
     (la baja el robot una vez por semana) + observados de Nuestra Parte computados (riesgo ALTO del cruce)."""
     hoy = hoy or date.today()
-    base = _leer(os.path.join(DATOS, "apoc", "apoc.json")) or {}
+    base = _base_apoc()
     desde = f"{hoy.year - 1}-{hoy.month:02d}"
     filas = []
     if base:
@@ -1133,22 +1133,48 @@ def apoc_12_meses(cuit: str, hoy: date | None = None) -> dict:
 
 
 _APOC_CACHE: dict = {}
+_APOC_BASE: dict = {}
+
+
+def _base_apoc() -> dict:
+    """La base APOC (miles de CUIT) se lee una vez y se vuelve a leer solo si el archivo cambió."""
+    ruta = os.path.join(DATOS, "apoc", "apoc.json")
+    try:
+        mt = os.path.getmtime(ruta)
+    except OSError:
+        return {}
+    if _APOC_BASE.get("mt") != mt:
+        _APOC_BASE.update(mt=mt, base=_leer(ruta) or {})
+    return _APOC_BASE["base"]
 
 
 def apoc_resumen(cuit: str) -> dict:
     """10/12/2026 (Gaby: botón de APOC en el tablero, para los admin): cantidad de compras a proveedores APOC y
-    observados (riesgo alto) de los últimos 12 meses, con el IVA. Guardado 10 minutos (el tablero lo pide por cliente)."""
-    import time as _t
+    observados (riesgo alto) de los últimos 12 meses, con el IVA. El tablero NO lo calcula mientras se abre (eran 400
+    clientes × 12 meses de Libro IVA: la página tardaba demasiado): devuelve lo ya calculado y calcular_apoc_todos
+    lo completa en segundo plano."""
     k = _APOC_CACHE.get(cuit)
-    if k and _t.time() - k[0] < 600:
-        return k[1]
+    return k[1] if k else {"n": 0, "iva": 0.0}
+
+
+def calcular_apoc_todos(cuits: list[str]) -> None:
+    import time as _t
+    if _APOC_CACHE.get("_corriendo"):
+        return
+    _APOC_CACHE["_corriendo"] = True
     try:
-        ap = apoc_12_meses(cuit)
-        r = {"n": len(ap["alto"]) + len(ap["observados_alto"]), "iva": ap["iva_alto"]}
-    except Exception:
-        r = {"n": 0, "iva": 0.0}
-    _APOC_CACHE[cuit] = (_t.time(), r)
-    return r
+        for c in cuits:
+            k = _APOC_CACHE.get(c)
+            if k and _t.time() - k[0] < 3600:
+                continue
+            try:
+                ap = apoc_12_meses(c)
+                r = {"n": len(ap["alto"]) + len(ap["observados_alto"]), "iva": ap["iva_alto"]}
+            except Exception:
+                r = {"n": 0, "iva": 0.0}
+            _APOC_CACHE[c] = (_t.time(), r)
+    finally:
+        _APOC_CACHE.pop("_corriendo", None)
 
 
 def alertas_del_dia(solo: set | None = None) -> list[dict]:
