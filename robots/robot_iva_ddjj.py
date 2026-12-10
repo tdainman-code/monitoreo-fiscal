@@ -198,9 +198,23 @@ def no_inscripto(cuit: str) -> bool:
     return iva_activo_registral(cuit) is False
 
 
+def sin_iva_hace_2_anios(cuit: str) -> bool:
+    """La lista de DDJJ de IVA presentadas (presentadas.json) tiene filas y la última es de hace más de 2 años."""
+    import datetime as _dt
+    try:
+        with open(os.path.join(DATOS, cuit, "iva_ddjj", "presentadas.json"), encoding="utf-8") as fh:
+            pers = [x.get("periodo") or "" for x in json.load(fh)]
+    except (OSError, ValueError, TypeError):
+        return False
+    pers = [p for p in pers if re.match(r"\d{4}-\d{2}$", p)]
+    return bool(pers) and max(pers) < (_dt.date.today() - _dt.timedelta(days=730)).strftime("%Y-%m")
+
+
 def es_inscripto(cuit: str) -> bool:
     """¿Tiene DDJJ de IVA? 03/12/2026: antes se usaba solo la 'categoría' que deja el robot de Libro IVA, y un cliente al
     que una vez no le apareció el botón del Portal IVA (falla de la página) quedaba como 'monotributo' para siempre."""
+    if sin_iva_hace_2_anios(cuit):                     # 10/12/2026: la última DDJJ presentada tiene más de 2 años
+        return False
     c = condicion_ficha(cuit)                         # 04/12/2026: la ficha manda
     if c:
         return c == "Responsable inscripto"
@@ -461,6 +475,17 @@ def paso(cuit: str, estado: dict, meses: int = 2):
             estado["_servicio"] = "sin DDJJ de IVA presentadas"
             _estado(cuit, estado="sin DDJJ", error="la lista de DDJJ de IVA presentadas está vacía", texto=_texto(page)[:2000])
         errores = []
+        # 10/12/2026 (Gaby: "pide abrir DDJJ de IVA con fecha viejísima y ahora es monotributo hace tiempo"): solo las
+        # DDJJ de los últimos 2 años. Si la última presentada es más vieja, hoy no presenta IVA: no es un error.
+        import datetime as _dt
+        limite = (_dt.date.today() - _dt.timedelta(days=730)).strftime("%Y-%m")
+        if filas and filas[0]["periodo"] < limite:
+            estado["_servicio"] = f"no presenta IVA desde {filas[0]['periodo']} (¿monotributo / exento?)"
+            _estado(cuit, estado="sin DDJJ", error=f"la última DDJJ de IVA presentada es de {filas[0]['periodo']}: "
+                                                   "no presenta IVA hace más de 2 años")
+            page.close()
+            return dict(estado)
+        filas = [f for f in filas if f["periodo"] >= limite]
         for f in filas[:meses]:
             per = f["periodo"]
             if _ya_leida(cuit, f):

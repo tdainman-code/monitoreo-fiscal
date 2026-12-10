@@ -143,5 +143,11 @@ from robots import robot_mis_comprobantes as _rmc  # noqa: E402
 ok(_rmc._rango("2026-12", dt.date(2026, 12, 4)) == "01/12/2026 - 04/12/2026"
    and _rmc._rango("2026-11", dt.date(2026, 12, 4)) == "01/11/2026 - 30/11/2026",
    "Mis Comprobantes: mes en curso hasta hoy (sin fecha futura); meses cerrados completos")
+# 10/12/2026: la última DDJJ de IVA presentada es de hace más de 2 años (hoy monotributo): no se la busca más
+_C9 = "20999999990"
+os.makedirs(os.path.join(os.environ["ROBOTS_DATOS"], _C9, "iva_ddjj"))
+json.dump([{"periodo": "2014-04"}, {"periodo": "2013-12"}], open(os.path.join(os.environ["ROBOTS_DATOS"], _C9, "iva_ddjj", "presentadas.json"), "w"))
+ok(r.sin_iva_hace_2_anios(_C9) and not r.es_inscripto(_C9) and not r.falta_leer(_C9),
+   "DDJJ de IVA: si la última presentada es de 2014, no se la abre ni se lo cuenta como inscripto")
 print("FALLAS:", fallas)
 sys.exit(1 if fallas else 0)
