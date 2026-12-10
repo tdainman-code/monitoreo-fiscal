@@ -74,7 +74,7 @@
     data-nombre="{{ nombre|upper }}" data-buscar="{{ (nombre ~ ' ' ~ c.cuit ~ ' ' ~ cuit_fmt(c.cuit))|lower }}"
     data-afavor="{{ c.a_favor or 0 }}" data-deuda="{{ c.deuda_vencida or 0 }}" data-ddjj="{{ c.ddjj or 0 }}" data-cuotas="{{ c.cuotas_impagas or 0 }}"
     data-dfe="{{ c.dfe_sin_abrir or 0 }}" data-clave="{{ 1 if c.clave_mal else 0 }}" data-enc="{{ c.encargado or '-' }}"
-    data-dias="{{ c.dias if c.dias is not none else 9999 }}">
+    data-dias="{{ c.dias if c.dias is not none else 9999 }}" data-apoc="{{ c.apoc.n if c.apoc else 0 }}">
   <td><span class="punto {{ c.semaforo }}" title="{{ c.motivo }}"></span></td>
   <td class="t-cliente"><a href="{{ url_for('cliente', cuit=c.cuit) }}"><b>{{ nombre }}</b></a>
     <div class="sutil">{{ cuit_fmt(c.cuit) }}{% if c.semaforo == 'gris' %} · sin datos todavía{% endif %}</div>
@@ -105,7 +105,7 @@
   try { const g = JSON.parse(sessionStorage.getItem('tablero') || 'null');            // al volver de una ficha, quedan los filtros
         if (g && !st.q && !st.estado) { Object.assign(st, g, {temas: new Set(g.temas || [])}); buscar.value = st.q; } } catch (e) {}
   const pasa = {deuda: r => +r.dataset.deuda > 0, ddjj: r => +r.dataset.ddjj > 0, cuotas: r => +r.dataset.cuotas > 0,
-                dfe: r => +r.dataset.dfe > 0, clave: r => r.dataset.clave === '1', viejos: r => +r.dataset.dias > 10 && +r.dataset.dias < 9999};
+                dfe: r => +r.dataset.dfe > 0, clave: r => r.dataset.clave === '1', apoc: r => +r.dataset.apoc > 0, viejos: r => +r.dataset.dias > 10 && +r.dataset.dias < 9999};
   function aplicar() {
     const q = st.q.trim().toLowerCase().replace(/[-.\s]/g, '');
     let n = 0;

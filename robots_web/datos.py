@@ -1132,6 +1132,25 @@ def apoc_12_meses(cuit: str, hoy: date | None = None) -> dict:
             "observados_alto": obs}
 
 
+_APOC_CACHE: dict = {}
+
+
+def apoc_resumen(cuit: str) -> dict:
+    """10/12/2026 (Gaby: botón de APOC en el tablero, para los admin): cantidad de compras a proveedores APOC y
+    observados (riesgo alto) de los últimos 12 meses, con el IVA. Guardado 10 minutos (el tablero lo pide por cliente)."""
+    import time as _t
+    k = _APOC_CACHE.get(cuit)
+    if k and _t.time() - k[0] < 600:
+        return k[1]
+    try:
+        ap = apoc_12_meses(cuit)
+        r = {"n": len(ap["alto"]) + len(ap["observados_alto"]), "iva": ap["iva_alto"]}
+    except Exception:
+        r = {"n": 0, "iva": 0.0}
+    _APOC_CACHE[cuit] = (_t.time(), r)
+    return r
+
+
 def alertas_del_dia(solo: set | None = None) -> list[dict]:
     """Lo urgente (ALTA) de todos los clientes, para la pantalla 'Alertas del día'."""
     out = []

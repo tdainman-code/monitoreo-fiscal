@@ -263,6 +263,9 @@ def inicio():
         x["encargado"] = enc.get(c["cuit"], "")
         x["encargado_nombre"] = nombres.get(x["encargado"], x["encargado"])
         x["tags"] = _que_pasa(x)
+        x["apoc"] = datos.apoc_resumen(c["cuit"]) if session.get("rol") == "admin" else {"n": 0, "iva": 0.0}
+        if x["apoc"]["n"]:
+            x["tags"].insert(0, ("rojo", f"APOC: {x['apoc']['n']} comprobante(s), IVA " + _p(x["apoc"]["iva"])))
         filas.append(x)
     filas.sort(key=lambda x: (ORDEN[x["semaforo"]], (x.get("razon_social") or x["cuit"]).upper()))
     cuenta = {k: sum(1 for f in filas if f["semaforo"] == k) for k in ORDEN}
@@ -274,12 +277,19 @@ def inicio():
         ("clave", "Clave inválida", sum(1 for x in filas if x["clave_mal"]), None),
         ("viejos", "Sin actualizar (+10 días)", sum(1 for x in filas if x["dias"] is not None and x["dias"] > 10), None),
     ]
+    if session.get("rol") == "admin":                   # 10/12/2026 (Gaby): APOC de los últimos 12 meses, solo admin
+        temas.append(("apoc", "APOC (12 meses)", sum(1 for x in filas if x["apoc"]["n"]),
+                      sum(x["apoc"]["iva"] for x in filas) or None))
     encargados_lista = sorted({x["encargado"] for x in filas if x["encargado"]}, key=lambda u: nombres.get(u, u).upper())
     return render_template("inicio.html", filas=filas, q=q, f=filtro, cuenta=cuenta, temas=temas, total=len(filas),
                            solo_mios=not es_admin, es_admin=es_admin, nombres=nombres, encargados_lista=encargados_lista,
                            sin_encargado=sum(1 for x in filas if not x["encargado"]),
                            aviso_oficina=datos.aviso_oficina() if session.get("rol") == "admin" else None,
                            en_curso=datos.corrida_en_curso() if session.get("rol") == "admin" else None)
+
+
+def _p(v: float) -> str:
+    return "$ " + f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def _que_pasa(r: dict) -> list[tuple]:
