@@ -54,6 +54,13 @@ $TAG limpieza de logs de mas de 60 dias
 30 5 * * 0 find \$HOME/logs -name '*.log' -mtime +60 -delete $TAG
 EOT
 )
+# 10/12/2026 (Gaby: "frená todas las corridas"): con el archivo nube/PAUSA en el repositorio no queda ninguna corrida
+# ni pedido programado (solo la limpieza de logs) y se cortan los robots que estén corriendo. Se reanuda borrando PAUSA.
+if [ -f "$HOME/app/nube/PAUSA" ] || [ -f /opt/monitoreo/repo/nube/PAUSA ]; then
+  NUEVAS=$(echo "$NUEVAS" | grep -E "^\s*#|find .HOME/logs" || true)
+  pkill -u "$(id -un)" -f "robots\.(correr|pedidos|almacen_claves|avisos)" 2>/dev/null || true
+  echo "PAUSA: corridas, pedidos y claves frenados"
+fi
 ACTUAL=$(crontab -l 2>/dev/null || true)
 [ -n "$ACTUAL" ] && echo "$ACTUAL" > "$HOME/crontab_antes_$(date +%Y%m%d_%H%M%S).txt"
 { echo "$ACTUAL" | grep -v "$TAG"; echo "$NUEVAS"; } | sed '/^$/d' | crontab - || { echo "ERROR al instalar el crontab"; exit 1; }
