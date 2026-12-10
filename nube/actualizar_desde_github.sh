@@ -107,6 +107,11 @@ CRON
     printf '%s\n' "# Copia semanal de los datos del Monitoreo fiscal (la instala actualizar_desde_github.sh)" \
       "30 3 * * 0 root /usr/local/sbin/monitoreo_backup.sh" > /etc/cron.d/monitoreo-backup
     chmod 644 /etc/cron.d/monitoreo-backup
+    # código para que la máquina de la oficina se traiga la copia semanal (se muestra en Más -> Sistema a los admin)
+    if [ ! -s /var/lib/robots-web/backup_token ]; then
+      head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' > /var/lib/robots-web/backup_token
+    fi
+    chown root:web /var/lib/robots-web/backup_token; chmod 640 /var/lib/robots-web/backup_token
   fi
   systemctl restart robots-web
   flock -u 9

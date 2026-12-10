@@ -38,3 +38,19 @@ else
   rm -f "$ARCH.tmp"; anotar "ERROR al armar la copia"; exit 1
 fi
 ls -1t "$DEST"/monitoreo_*.tar.gz 2>/dev/null | tail -n +$((GUARDAR + 1)) | xargs -r rm -f
+# 10/12/2026 (Gaby): copia para el servidor de la oficina, SIN claves (ni el almacén ni las llaves de /etc/robots).
+# La web la entrega con un código (Más -> Sistema) y la máquina de la oficina se la trae los domingos.
+OF=/var/backups/monitoreo-oficina
+mkdir -p "$OF"; chown root:web "$OF" 2>/dev/null; chmod 750 "$OF"
+SIN_CLAVES=""
+for d in /var/lib/robots /var/lib/robots-web /var/lib/robots-bandeja; do [ -d "$d" ] && SIN_CLAVES="$SIN_CLAVES $d"; done
+AO="$OF/monitoreo_datos_$(date +%F).tar.gz"
+nice -n 19 ionice -c3 tar --exclude='capturas' --exclude='*.log' --exclude='almacen.db*' --exclude='backup_token' \
+    --exclude='sobres' -czf "$AO.tmp" $SIN_CLAVES 2>>"$LOG"
+if [ "$?" -le 1 ] && [ -s "$AO.tmp" ]; then
+  mv "$AO.tmp" "$AO"; chown root:web "$AO" 2>/dev/null; chmod 640 "$AO"
+  anotar "OK copia para la oficina (sin claves) $(basename "$AO") $(du -h "$AO" | cut -f1)"
+else
+  rm -f "$AO.tmp"; anotar "ERROR al armar la copia para la oficina"
+fi
+ls -1t "$OF"/monitoreo_datos_*.tar.gz 2>/dev/null | tail -n +3 | xargs -r rm -f

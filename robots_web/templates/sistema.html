@@ -36,6 +36,15 @@
   {% if oficina.version != paquete.version %}<form method="post" action="{{ url_for('oficina_instalada') }}"><input type="hidden" name="csrf" value="{{ csrf() }}">
    <button>Ya lo instalé en la oficina</button></form>{% endif %}
 </div>{% else %}<p class="sutil">El paquete se arma solo con la próxima versión que instale el servidor.</p>{% endif %}
+<h2 id="backup">Copias de seguridad de los datos</h2>
+<p>Todos los domingos a las 03:30 el servidor arma una copia de los datos (se guardan las 4 últimas, en la nube) y otra
+<b>sin claves</b> para el servidor de la oficina. {% if backup.ultima %}Última copia para la oficina: <b>{{ backup.ultima }}</b>.{% else %}<span class="sutil">Todavía no se armó ninguna (la primera, el domingo).</span>{% endif %}</p>
+<p><b>Servidor de la oficina</b> (una sola vez): bajar <a href="{{ url_for('static', filename='traer_backup_oficina.sh') }}" download>traer_backup_oficina.sh</a>,
+subirlo con WinSCP a la máquina y en su consola correr:</p>
+{% if backup.codigo %}<pre>sudo bash traer_backup_oficina.sh --instalar {{ backup.codigo }}</pre>
+<p class="sutil">Ese código es solo para traer la copia: no lo compartas. Desde ahí, los domingos a las 06:00 la oficina se trae la copia a /var/backups/monitoreo-nube (guarda 8).</p>
+{% else %}<p class="sutil">El código aparece después de la próxima actualización del servidor.</p>{% endif %}
+<p class="sutil">Para una copia fuera de los dos lugares: activar los backups automáticos en el panel de Vultr (servidor → Backups).</p>
 <h2>Cómo cambiar el robot o la web</h2>
 <p>Pedile el cambio a Claude Code sobre el repositorio de GitHub. Cuando el cambio queda en la rama <b>main</b>, el servidor
 lo detecta (cada 5 minutos), <b>corre las pruebas</b> y, si pasan, lo instala sin cortar una corrida en curso. Si fallan, no lo

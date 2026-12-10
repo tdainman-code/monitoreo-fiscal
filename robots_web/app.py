@@ -799,6 +799,30 @@ def estado_iva_ddjj_publico():
     return jsonify(r)
 
 
+def _backup_token() -> str:
+    try:
+        with open(os.path.join(usuarios.BASE, "backup_token"), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+@app.route("/backup/datos-semanal")
+def backup_datos_semanal():
+    """10/12/2026 (Gaby): la máquina de la oficina se trae la copia semanal de los datos (SIN claves) con el código
+    que se ve en Más -> Sistema. Sin el código correcto: 404."""
+    import hmac
+    tok = _backup_token()
+    dado = request.headers.get("X-Backup-Token", "") or request.args.get("codigo", "")
+    if not tok or not hmac.compare_digest(tok, dado):
+        abort(404)
+    arch = sorted(glob.glob("/var/backups/monitoreo-oficina/monitoreo_datos_*.tar.gz"))
+    if not arch:
+        abort(404)
+    usuarios.registrar("oficina", "bajó la copia semanal de datos", os.path.basename(arch[-1]), _ip())
+    return send_file(arch[-1], as_attachment=True, download_name=os.path.basename(arch[-1]))
+
+
 @app.route("/version")
 def version_publica():
     """29/11/2026 (Gaby): versión instalada (solo número y fechas, sin datos de nadie) para que la máquina de la
@@ -845,6 +869,18 @@ def sistema_destrabar():
     return redirect(url_for("sistema"))
 
 
+def _estado_backup() -> dict:
+    """Copias semanales de los datos (en la nube y la que se trae la oficina) y el código para la oficina."""
+    arch = sorted(glob.glob("/var/backups/monitoreo-oficina/monitoreo_datos_*.tar.gz"))
+    ult = ""
+    if arch:
+        try:
+            ult = f"{os.path.basename(arch[-1])[16:26]} ({os.path.getsize(arch[-1]) // 1048576} MB)"
+        except OSError:
+            pass
+    return {"codigo": _backup_token(), "ultima": ult}
+
+
 @app.route("/sistema")
 @requiere_admin
 def sistema():
@@ -858,7 +894,7 @@ def sistema():
     return render_template("sistema.html", version=v_local, nube=_version_nube(v_local), cambios=leer("actualizaciones.json", []),
                            pedidos_listo=pedidos.listo(), claves_listo=claves.listo(),
                            paquete=datos.paquete_oficina(), oficina=datos.oficina_instalada(),
-                           pend_inst=datos.pendientes_instalar())
+                           pend_inst=datos.pendientes_instalar(), backup=_estado_backup())
 
 
 @app.route("/sistema/oficina/<archivo>")
