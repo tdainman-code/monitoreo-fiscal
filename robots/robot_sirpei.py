@@ -89,6 +89,16 @@ def leer_filas(filas: list[dict]) -> list[dict]:
     return out
 
 
+def _cartel(texto: str) -> str:
+    """El renglón del aviso que muestra COMARB en la página después de apretar el botón (si lo hay)."""
+    for r in texto.splitlines():
+        r = r.strip()
+        if re.search(r"\bno\b|rechaz|no corresponde|no puede|no es posible|error|exclu", r, re.I) and len(r) > 15 \
+                and not re.search(r"Exento\s*/\s*Excluido|Restablecer", r, re.I):
+            return r
+    return ""
+
+
 def paso(cuit: str, estado: dict, hoy: dt.date | None = None):
     hoy = hoy or dt.date.today()
 
@@ -132,10 +142,12 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None):
                     ahora and (ahora["alicuota"] == 0 or re.search(r"Restablecer", ahora["boton"], re.I)))
                 if quedo:
                     hechos.append({"jur": f["jur"], "nombre": f["nombre"], "alicuota_antes": f["alicuota"]})
-                elif otro:         # COMARB contestó que no (cartel): no se vuelve a pedir en esa jurisdicción
-                    nuevos_rech[f["jur"]] = otro[0][:300]
-                else:              # no quedó y no hubo cartel: error de esta vez, se reintenta otra noche
-                    errores.append(f["jur"] + (" (no apareció la pregunta de confirmación)" if not pidio else ""))
+                elif apreto:
+                    # Gaby 10/12/2026: "el cartel que aparece siempre es un NO". Se apretó el botón y no quedó exenta:
+                    # esa jurisdicción no se vuelve a pedir (venga el cartel como ventana del navegador o en la página).
+                    nuevos_rech[f["jur"]] = (otro[0] if otro else _cartel(txt_click) or "no quedó exenta")[:300]
+                else:              # no se pudo apretar el botón (página que no cargó, etc.): se reintenta otra noche
+                    errores.append(f["jur"] + " (no se pudo apretar el botón)")
                 probando = None
             ya = [f["jur"] for f in filas if re.search(r"Restablecer", f["boton"], re.I)]
             listos = {h["jur"] for h in hechos} | set(nuevos_rech) | {e[:3] for e in errores}
@@ -148,12 +160,15 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None):
             fila = page.locator("tr").filter(has_text=re.compile(rf"^\s*{f['jur']}\s*-")).filter(
                 has=page.locator("input[type=button], input[type=submit], button"))
             boton = fila.first.locator("input[type=button], input[type=submit], button").first
+            apreto = False
             try:
                 with page.expect_navigation(wait_until="domcontentloaded", timeout=30_000):
-                    boton.click()
+                    boton.click(timeout=20_000)
+                    apreto = True
             except Exception:
                 pass
             arca.pausa(1.5, 2.5)
+            txt_click = sf._texto(page)
             probando = (f, list(dialogos))
         if nuevos_rech:
             rech.update({j: {"mensaje": m, "fecha": hoy.isoformat(), "cuit": cuit} for j, m in nuevos_rech.items()})
