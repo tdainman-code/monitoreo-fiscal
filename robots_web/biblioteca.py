@@ -214,8 +214,11 @@ def meses_guardados(cuit: str, n: int = 12, hoy: date | None = None) -> list[dic
     hoy = hoy or date.today()
     d = hoy.replace(day=1)
     out = []
-    for _ in range(n):
-        d = (d - timedelta(days=1)).replace(day=1)
+    # 10/12/2026: también el mes en curso (la constancia de inscripción se baja en el mes y no aparecía)
+    meses = [d] + [None] * n
+    for k in range(1, n + 1):
+        meses[k] = (meses[k - 1] - timedelta(days=1)).replace(day=1)
+    for d in meses:
         per = f"{d.year}-{d.month:02d}"
         base = os.path.join(datos.DATOS, cuit)
         mc = [x for x in ("recibidos.csv", "emitidos.csv") if os.path.exists(os.path.join(base, per, x))]
