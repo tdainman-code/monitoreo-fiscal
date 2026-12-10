@@ -22,7 +22,7 @@
   <form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">
   <table class="tabla"><thead><tr><th></th><th>Organismo</th><th>Fuente</th><th>Se usa en</th><th>Robot</th></tr></thead><tbody>
   {% for f in fuentes %}<tr><td><input type="checkbox" name="f_{{ f[0] }}" value="1" {{ 'checked' if f[0] in elegidas }}></td>
-    <td>{{ f[1] }}</td><td>{{ f[2] }}</td><td class="sutil">{{ f[4] }}</td><td class="sutil">{{ 'listo' if f[3] else 'pendiente de relevar' }}</td></tr>{% endfor %}
+    <td>{{ f[1] }}</td><td>{{ f[2] }}</td><td class="sutil">{{ f[4] }}</td><td class="sutil">{{ texto_robot.get(f[0]) or ('listo' if f[3] else 'pendiente de relevar') }}</td></tr>{% endfor %}
   </tbody></table>
   <p><button>Guardar</button> <span class="sutil">Queda registrado quién lo cambió y cuándo.</span></p></form>
   <form method="post" action="{{ url_for('pedir_corrida', cuit=c.cuit) }}" class="en-linea"><input type="hidden" name="csrf" value="{{ csrf() }}">

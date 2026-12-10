@@ -46,6 +46,10 @@ FUENTES = [
     ("sirpei", "COMARB", "SIRPEI (percepciones en importaciones)", False, "IIBB importadores"),
 ]
 NOMBRE = {f[0]: f"{f[1]} · {f[2]}" for f in FUENTES}
+# 10/12/2026: fuentes que ya baja otro robot (no van mes por mes en la tabla de abajo, pero no están "pendientes")
+TEXTO_ROBOT = {"constancia": "listo (Datos registrales / corrida mensual; arriba, «Constancia de inscripción»)",
+               "sircupa": "listo (viene con SIRCREB)",
+               "sircar": "listo (corrida de Convenio 3 años; Excel de Convenio)"}
 DISPONIBLE = {f[0]: f[3] for f in FUENTES}
 ESTADOS = {"bajado": "Bajado", "sin_mov": "Sin movimientos", "pendiente": "Pendiente", "error": "Error",
            "robot": "Robot pendiente", "no": "—"}

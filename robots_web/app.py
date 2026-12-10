@@ -2176,7 +2176,7 @@ def biblioteca_cliente(cuit):
                 for x in capturas]
     return render_template("biblioteca_cliente.html", c=info, meses=meses, fuentes=bib.FUENTES, elegidas=elegidas, diag=diag,
                            capturas=capturas, conciliaciones=bib.conciliaciones(cuit), guardados=bib.meses_guardados(cuit),
-                           convenio=bib.convenio_meses(cuit), constancias=bib.constancias(cuit),
+                           convenio=bib.convenio_meses(cuit), constancias=bib.constancias(cuit), texto_robot=bib.TEXTO_ROBOT,
                            por_defecto=not isinstance(dc.get("importables"), list), estados=bib.ESTADOS)
 
 
