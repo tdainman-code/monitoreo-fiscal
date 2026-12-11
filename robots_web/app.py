@@ -2519,7 +2519,12 @@ def completar_jurisdicciones():
         abort(403)
     cuits = sorted({f["cuit"] for f in datos.fallas_todos(_solo()) if datos.grupo_falla(f) == "sin_clave"
                     and not ((usuarios.datos_cliente(f["cuit"]) or {}).get("jurisdicciones_iibb") or "").strip()})
-    pares = [(c, p) for c in cuits for p in ("padron_cm", "sistema_registral")]
+    pares = [(c, "padron_cm") for c in cuits]           # primero el Padrón Web de todos (tope de 300 pedidos)
+    # 11/12/2026 (Gaby): a los de Convenio sin jurisdicciones, también la última DDJJ de SIFERE (el detalle por
+    # jurisdicción 901, 902… dice dónde liquida); a los que no son de Convenio no, porque no tienen SIFERE
+    pares += [(c, "sifere") for c in cuits
+              if "convenio" in str((usuarios.datos_cliente(c) or {}).get("regimen_iibb") or "").lower()]
+    pares += [(c, "sistema_registral") for c in cuits]
     try:
         n, s = pedidos.reintentar(pares, session["usuario"])
         usuarios.registrar(session["usuario"], f"completar jurisdicciones: {n} pedidos", "", _ip())
