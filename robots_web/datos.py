@@ -1759,7 +1759,8 @@ def no_corresponde_por_ficha(cuit: str) -> set[str]:
     # 10/12/2026 (Gaby, credencial F.1520 "Reg. Simplificado Iibb Arba"): con Monotributo Unificado el IIBB se paga con
     # la cuota de ARCA: no se reclaman la CIT de ARBA ni la Clave Ciudad de AGIP
     # 11/12/2026: la ficha dice "Régimen simplificado" (IIBB del monotributo, unificado con la cuota de ARCA)
-    if monotributo_unificado(cuit) or "simplificado" in str(d.get("regimen_iibb") or "").lower():
+    # 11/12/2026 (Gaby): a los exentos de IIBB les correspondería la clave, pero nunca van a hacer el trámite: no se reclama
+    if monotributo_unificado(cuit) or re.search(r"simplificado|exento", str(d.get("regimen_iibb") or ""), re.I):
         out.update({"agip", "arba", "arba_dfe", "padron_cm", "sifere", "sifere_3anios", "sirpei"})
     if reg and "convenio" not in reg:
         # 10/12/2026: quien no es de Convenio Multilateral no tiene SIFERE (DDJJ, 3 años ni SIRPEI)
