@@ -661,6 +661,20 @@ def registral_constancia(cuit: str) -> dict | None:
     return {"regimen_iibb": reg, "jurisdicciones_iibb": ", ".join(sorted(set(jur), key=jur.index))}
 
 
+def motivo_sin_jurisdicciones(cuit: str) -> str:
+    """Por qué no se pudieron completar las jurisdicciones de IIBB de la ficha (11/12/2026, para Para corregir)."""
+    r = registral(cuit)
+    if not r:
+        return "sin datos registrales ni constancia bajada todavía"
+    if es_monotributista(cuit):
+        return "monotributista: falta que el robot lea la credencial de Monotributo"
+    if not r.get("regimen_iibb") and not any(str(i.get("codigo")) == "5900" for i in r.get("impuestos") or []):
+        return "la constancia / Sistema Registral no dice el régimen de IIBB"
+    if not r.get("jurisdicciones"):
+        return "la constancia dice el régimen pero no las jurisdicciones"
+    return "hay datos pero no se completó la ficha (se completa al abrir el Tablero)"
+
+
 def monotributo_datos(cuit: str) -> dict:
     """Lo que leyó el robot en el Inicio de Monotributo y en la credencial de pago (F.1520)."""
     return (_leer(_ultimo(os.path.join(DATOS, cuit, "ccma", "*.json"))) or {}).get("monotributo") or {}

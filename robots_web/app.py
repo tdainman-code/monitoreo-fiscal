@@ -2762,9 +2762,22 @@ def robots():
                            en_curso=_en_curso_visible(), fallas=fallas, causas=datos.causas_fallas(fallas),
                            robot_de_parte=pedidos.ROBOT_DE_PARTE, ve_todos=_ve_todos(), pausados=pedidos.pausados(),
                            cruce_apoc=datos._leer(os.path.join(datos.PUBLICO, "cruce_apoc", "estado.json")),
-                           sin_jur=len({f["cuit"] for f in fallas if f["grupo"] == "sin_clave"
+                           sin_jur=len(_sj := {f["cuit"]: f.get("razon_social") or f["cuit"] for f in fallas if f["grupo"] == "sin_clave"
                                         and not str((usuarios.datos_cliente(f["cuit"]) or {}).get("jurisdicciones_iibb") or "").strip()}),
+                           sin_jur_motivos=_motivos_sin_jur(_sj),
                            programadas=datos.corridas_programadas() if session.get("rol") == "admin" else None)
+
+
+def _motivos_sin_jur(sj: dict) -> list:
+    """11/12/2026: los clientes sin jurisdicciones de IIBB agrupados por el motivo, para saber qué falta."""
+    g: dict = {}
+    for c, n in sj.items():
+        try:
+            m = datos.motivo_sin_jurisdicciones(c)
+        except Exception:
+            m = "no se pudo revisar"
+        g.setdefault(m, []).append({"cuit": c, "razon_social": n})
+    return sorted(g.items(), key=lambda x: -len(x[1]))
 
 
 def _en_curso_visible():

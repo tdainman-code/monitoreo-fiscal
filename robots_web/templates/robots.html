@@ -29,6 +29,9 @@
  (claves, delegaciones), si es del robot (mandá la pantalla y se le enseña) o si se reintenta solo.
  {% if sin_jur %}<b>{{ sin_jur }} cliente(s) con claves de AGIP/ARBA faltantes no tienen las jurisdicciones de IIBB en la ficha:</b> al completarlas
  (o cuando el robot baje su constancia), los que no tributan en CABA o Buenos Aires salen solos de la lista.{% endif %}</p>
+{% if sin_jur_motivos %}<details><summary>Por qué no se completaron esas {{ sin_jur }} fichas</summary><ul>
+{% for m, cs in sin_jur_motivos %}<li><b>{{ cs|length }}</b> · {{ m }} <details><summary>ver</summary>{% for x in cs %}<a href="{{ url_for('cliente', cuit=x.cuit) }}">{{ x.razon_social or cuit_fmt(x.cuit) }}</a>{{ ', ' if not loop.last }}{% endfor %}</details></li>
+{% endfor %}</ul></details>{% endif %}
 <table class="tabla chica" id="t-causas"><thead><tr><th>Clientes</th><th>Qué</th><th>Causa</th><th>Quién / qué hacer</th></tr></thead><tbody>
 {% for c in causas %}<tr data-g="{{ c.grupo }}"><td class="num"><b>{{ c.n }}</b></td><td data-l="Qué">{{ c.nombre }}</td>
  <td data-l="Causa" class="sutil">{{ c.causa }}{% if c.captura %} · <a href="{{ url_for('captura_robot', cuit=c.captura[0], archivo=c.captura[1]) }}" target="_blank">ver pantalla</a>{% endif %}
