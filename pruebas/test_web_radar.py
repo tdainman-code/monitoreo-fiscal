@@ -1543,6 +1543,9 @@ ok(datos.no_corresponde_por_ficha(C3) == {"agip", "padron_cm", "sifere", "sifere
 _cc = "30888888884"
 escribir(f"{D}/{_cc}/sistema_registral/2026-12-10.json", {"regimen_iibb": "Convenio Multilateral", "impuestos": [],
          "jurisdicciones": [{"codigo": "902", "nombre": "Buenos Aires"}, {"codigo": "921", "nombre": "Santa Fe"}]})
+_cs = "20777777771"
+usuarios.guardar_datos_cliente(_cs, {"regimen_iibb": "Régimen simplificado", "jurisdicciones_iibb": "BUENOS AIRES"}, "prueba")
+ok({"agip", "arba"} <= datos.no_corresponde_por_ficha(_cs), "para corregir: régimen simplificado -> no se reclaman ARBA ni AGIP")
 ok(datos.regimen_detectado(_cc) == {"regimen_iibb": "Convenio Multilateral", "jurisdicciones_iibb": "Buenos Aires, Santa Fe"},
    "régimen: de la constancia de inscripción (Convenio con sus jurisdicciones)")
 usuarios.guardar_datos_cliente(C3, {**_d3, "jurisdicciones_iibb": "CABA, Buenos Aires", "regimen_iibb": "Convenio Multilateral"}, "gabriel")
