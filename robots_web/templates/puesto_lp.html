@@ -16,9 +16,11 @@
 <td style="text-align:right">{{ m(f.bruto) }}</td><td>{{ f.comprobante }}</td></tr>{% endfor %}
 <tr><td colspan="7" style="text-align:right">Total a precio sugerido</td><td style="text-align:right">{{ m(b.sugerido) }}</td><td></td></tr>
 <tr><td colspan="7" style="text-align:right"><b>Bruto (precio de venta)</b></td><td style="text-align:right"><b>{{ m(b.bruto) }}</b></td><td></td></tr>
+<tr><td colspan="7" style="text-align:right">IVA 10,5 % de la venta</td><td style="text-align:right">{{ m(b.iva_venta) }}</td><td></td></tr>
 <tr><td colspan="7" style="text-align:right">Comisión {{ '%g' % (b.comision_pct * 100) ~ '%' if b.comision_pct is not none else '' }}</td>
 <td style="text-align:right">{% if b.comision is not none %}−{{ m(b.comision) }}{% else %}<a href="{{ url_for('puesto_ficha', cuit=c.cuit) }}">cargar en la ficha</a>{% endif %}</td><td></td></tr>
-<tr><td colspan="7" style="text-align:right"><b>Neto al proveedor</b> <span class="sutil">(sin IVA: falta confirmar cómo va)</span></td><td style="text-align:right"><b>{{ m(b.neto) }}</b></td><td></td></tr></table>
+<tr><td colspan="7" style="text-align:right">IVA 10,5 % de la comisión</td><td style="text-align:right">{% if b.iva_comision is not none %}−{{ m(b.iva_comision) }}{% endif %}</td><td></td></tr>
+<tr><td colspan="7" style="text-align:right"><b>Neto al proveedor</b></td><td style="text-align:right"><b>{{ m(b.neto) }}</b></td><td></td></tr></table>
 {% if b.sin_tabla %}<p style="color:#b45309">Sin tabla de depreciación (se usa el precio sugerido): {{ b.sin_tabla|join(', ') }}. Agregalos a la planilla de productos.</p>{% endif %}{% endif %}
 <p><button>Recalcular</button></p></form>{% endif %}
 {% endblock %}

@@ -479,6 +479,7 @@ def resumen(cuit: str) -> dict:
 
 
 # ------------------------------------------------------------------ borrador del líquido producto
+IVA = 0.105                   # frutas y hortalizas: 10,5 % (la venta y la comisión)
 ALIAS = {"PINA": "Ananá", "ANANA": "Ananá", "PLATANO": "Banana", "MANDARINA": "Mandarina", "PAPA": "Papa", "ZAPALLO": "Zapallo anco",
          "MORRON": "Morrón", "PIMIENTO": "Morrón", "CHAMPINON": "Champiñón", "HONGO": "Champiñón"}
 
@@ -530,9 +531,14 @@ def borrador_lp(cuit: str, proveedor: str, desde: str = "", hasta: str = "", hor
         filas.append({**x, "i": i, "base": (base or {}).get("producto", ""), "baja_hora": (base or {}).get("baja_hora"),
                       "estimado": est, "venta": venta, "bruto": round((x.get("bultos") or 0) * (venta or 0), 2),
                       "sugerido_total": round((x.get("bultos") or 0) * (x.get("precio") or 0), 2)})
+    # 12/12/2026 (Gaby): frutas y verduras van al 10,5 %, y la comisión también ("lo accesorio sigue la suerte de lo
+    # principal"). Neto al proveedor = (bruto − comisión) × 1,105 — la misma cuenta con la que Tropical arma su precio.
     bruto = round(sum(f["bruto"] for f in filas), 2)
+    iva_venta = round(bruto * IVA, 2)
     comision = round(bruto * com, 2) if com is not None else None
+    iva_com = round(comision * IVA, 2) if comision is not None else None
+    neto = round(bruto + iva_venta - comision - iva_com, 2) if comision is not None else None
     return {"proveedor": proveedor, "desde": desde, "hasta": hasta, "horas": horas, "filas": filas, "bruto": bruto,
             "sugerido": round(sum(f["sugerido_total"] for f in filas), 2), "comision_pct": com, "comision": comision,
-            "neto": round(bruto - comision, 2) if comision is not None else None,
+            "iva_pct": IVA, "iva_venta": iva_venta, "iva_comision": iva_com, "neto": neto,
             "sin_tabla": sorted({f["producto"] for f in filas if not f["base"]})}

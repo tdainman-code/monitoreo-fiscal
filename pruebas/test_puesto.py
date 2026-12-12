@@ -118,6 +118,12 @@ chk(pa.producto_base("PIÑA ECUADOR", pa_base)["producto"] == "Ananá" and pa.pr
     "avisos: producto de la tabla de depreciación")
 chk(pa.precio_estimado(21000, {"baja_hora": 0.01}, 10) == 18900 and pa.precio_estimado(21000, {"baja_hora": 0.02}, 80) == 0,
     "avisos: el precio sugerido baja con las horas y no queda negativo")
+_d0 = pu.puestero(C); _d0["comision"] = 0.05; pu._guardar(pu._ruta(C), _d0)
+pa.guardar(C, "Proveedor X", [{"fecha": "2026-12-01", "producto": "CEREZA X", "bultos": 10.0, "precio": 20004.76, "importe": 0,
+                               "comprobante": "1", "aviso": "", "kg_bulto": None, "origen": "", "puestero": ""}], "x", "prueba")
+_b = pa.borrador_lp(C, "Proveedor X", horas=0)
+chk(_b["iva_venta"] == round(_b["bruto"] * 0.105, 2) and abs(_b["neto"] - 210_000) < 1,
+    f"LP: IVA 10,5 % de la venta y de la comisión; neto = (bruto − comisión) × 1,105 ({_b['neto']})")
 chk(pa.asignar("PEREZ JUAN CARLOS", {"20000000001": "Perez Juan Carlos", "20000000002": "Gomez Ana"}) == "20000000001",
     "avisos: asigna el puestero por el nombre")
 # Facturación nocturna a consumidor final (importes al azar parecidos a los reales)
