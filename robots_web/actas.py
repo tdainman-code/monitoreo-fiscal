@@ -30,6 +30,7 @@ TIPOS_SOCIEDAD = ("S.A.", "S.R.L.", "S.A.S.", "Fideicomiso", "Otra")
 ESTADOS = ("borrador", "firmada", "transcripta", "anulada")
 EXT_ESCANEO = (".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx")
 DIAS_ACTA_BALANCE = 120          # 4 meses del cierre (art. 234 LGS)
+DIAS_AVISO_MANDATO = 120         # Gaby 12/12/2026: avisar el vencimiento de las autoridades meses antes
 
 
 class ErrorActas(Exception):
@@ -157,6 +158,10 @@ def leer(cuit: str) -> dict:
     s.setdefault("autoridades", [])        # [{"cargo", "nombre", "dni"}]
     s.setdefault("mandato_vence", "")      # aaaa-mm-dd
     s.setdefault("socios", [])             # [{"nombre", "dni", "cantidad", "valor"}]
+    s.setdefault("mandato_ejercicios", "")  # duración del mandato según el estatuto ("3"; "indeterminado")
+    s.setdefault("designacion_fecha", "")  # aaaa-mm-dd de la última designación de autoridades
+    s.setdefault("documentos", [])         # estatuto y modificaciones: [{"archivo", "tipo", "fecha", "ejercicios", "fragmento"}]
+    s.setdefault("balances", {})           # {cierre aaaa-mm-dd: {"resultado", "patrimonio_neto", "capital", "archivo", "subido"}}
     d.setdefault("actas", [])
     return d
 
@@ -200,7 +205,7 @@ def presidente(s: dict) -> str:
 def guardar_sociedad(cuit: str, form: dict) -> None:
     d = leer(cuit)
     s = d["sociedad"]
-    for k in ("tipo", "denominacion", "sede", "ciudad", "cierre", "mandato_vence"):
+    for k in ("tipo", "denominacion", "sede", "ciudad", "cierre", "mandato_vence", "mandato_ejercicios", "designacion_fecha"):
         if k in form:
             s[k] = str(form.get(k) or "").strip()[:200]
     if s["tipo"] and s["tipo"] not in TIPOS_SOCIEDAD:
@@ -209,6 +214,10 @@ def guardar_sociedad(cuit: str, form: dict) -> None:
         raise ErrorActas("El cierre de ejercicio va como día/mes (por ejemplo 31/12)")
     if s["mandato_vence"] and not _fecha(s["mandato_vence"]):
         raise ErrorActas("Fecha de vencimiento del mandato inválida")
+    if s["designacion_fecha"] and not _fecha(s["designacion_fecha"]):
+        raise ErrorActas("Fecha de la última designación inválida")
+    if s["mandato_ejercicios"] and not re.fullmatch(r"\d{1,2}|indeterminado", s["mandato_ejercicios"].lower()):
+        raise ErrorActas("Duración del mandato: cantidad de ejercicios (por ejemplo 3) o «indeterminado»")
     for lista, campos in (("autoridades", ("cargo", "nombre", "dni")), ("socios", ("nombre", "dni", "cantidad", "valor"))):
         filas = []
         for i in range(40):
@@ -218,6 +227,163 @@ def guardar_sociedad(cuit: str, form: dict) -> None:
         if any(k.startswith(f"{lista}-") for k in form):
             s[lista] = filas
     guardar(cuit, d)
+
+
+# ------------------------------------------------------------------ estatuto, modificaciones y balance (Gaby 12/12/2026)
+_NUM_LETRA = {"un": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9,
+              "diez": 10}
+
+
+def texto_documento(nombre: str, contenido: bytes) -> str:
+    """Texto de un PDF, Word (.docx), Excel (.xlsx) o .txt."""
+    ext = os.path.splitext(nombre or "")[1].lower()
+    try:
+        if ext == ".pdf":
+            from pypdf import PdfReader
+            return "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(contenido)).pages[:80])
+        if ext == ".docx":
+            from docx import Document
+            doc = Document(io.BytesIO(contenido))
+            lineas = [p.text for p in doc.paragraphs]
+            for t in doc.tables:
+                for r in t.rows:
+                    lineas.append(" | ".join(c.text.strip() for c in r.cells))
+            return "\n".join(lineas)
+        if ext in (".xlsx", ".xlsm"):
+            from openpyxl import load_workbook
+            wb = load_workbook(io.BytesIO(contenido), data_only=True, read_only=True)
+            return "\n".join(" | ".join("" if v is None else str(v) for v in r)
+                             for ws in wb.worksheets for r in ws.iter_rows(values_only=True) if any(v is not None for v in r))
+        if ext == ".txt":
+            return contenido.decode("utf-8", "replace")
+    except ImportError:
+        raise ErrorActas("El lector de ese tipo de archivo todavía no está instalado en el servidor")
+    except Exception as e:
+        raise ErrorActas(f"No se pudo leer el archivo: {e}")
+    raise ErrorActas("Subilo en PDF, Word (.docx) o Excel (.xlsx). Los .doc viejos: abrilos en Word y guardalos como .docx")
+
+
+def leer_mandato(texto: str) -> dict:
+    """Duración del mandato de las autoridades según el estatuto: {'ejercicios': 3} / {'indeterminado': True} / {}."""
+    t = re.sub(r"\s+", " ", texto or "")
+    pat = (r"(?:duran?|durar[aá]n?|permanecer[aá]n?|ser[aá]n? (?:elegidos|designados))[^.]{0,120}?"
+           r"(?:t[eé]rmino de |por |en sus (?:funciones|cargos) )?(?P<n>\d{1,2}|un|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)"
+           r"(?: \(\d+\))? ejercicios?")
+    m = re.search(pat, t, re.I)
+    if m:
+        n = m["n"].lower()
+        return {"ejercicios": int(n) if n.isdigit() else _NUM_LETRA[n], "fragmento": m[0][:300]}
+    m = re.search(r"[^.]{0,160}(?:tiempo indeterminado|plazo de duraci[oó]n de la sociedad|por todo el t[eé]rmino de "
+                  r"(?:duraci[oó]n|vigencia) de la sociedad)[^.]{0,80}", t, re.I)
+    if m and re.search(r"gerent|administra|director|cargo", m[0], re.I):
+        return {"indeterminado": True, "fragmento": m[0].strip()[:300]}
+    return {}
+
+
+_ETIQ_BALANCE = {
+    "resultado": r"resultado (?:neto |final )?del ejercicio|ganancia \(?p[eé]rdida\)? (?:neta )?del ejercicio|"
+                 r"(?:ganancia|p[eé]rdida|utilidad) (?:neta )?del ejercicio|resultado final",
+    "patrimonio_neto": r"total (?:del )?patrimonio neto|patrimonio neto total|total p\.? ?n\.?$",
+    "capital": r"^\s*capital(?: social| suscripto| suscrito)?\s*$",
+}
+
+
+def _importe_celda(t: str) -> float | None:
+    t = str(t or "").strip()
+    neg = t.startswith("(") and t.endswith(")") or t.startswith("-")
+    t2 = re.sub(r"[^\d.,]", "", t)
+    if not re.search(r"\d", t2):
+        return None
+    v = _num(t2)
+    return -v if neg else v
+
+
+def leer_balance(texto: str) -> dict:
+    """Resultado del ejercicio, patrimonio neto y capital de un balance en Excel o Word (primer importe a la derecha de la
+    etiqueta: la columna del ejercicio actual)."""
+    out = {}
+    for linea in (texto or "").splitlines():
+        celdas = [c.strip() for c in re.split(r"\s*\|\s*|\t|\s{3,}|\.{4,}", linea) if c.strip()]
+        for i, c in enumerate(celdas):
+            for k, pat in _ETIQ_BALANCE.items():
+                if k in out or not re.search(pat, c, re.I):
+                    continue
+                for v in celdas[i + 1:]:
+                    n = _importe_celda(v)
+                    if n is not None and (abs(n) >= 1 or k != "capital"):
+                        out[k] = round(n, 2)
+                        break
+    return out
+
+
+def subir_documento(cuit: str, tipo_doc: str, nombre: str, contenido: bytes, por: str, cierre: str = "") -> dict:
+    """Estatuto / modificación: guarda el archivo y lee la duración del mandato. Balance: lee resultado y patrimonio."""
+    if tipo_doc not in ("estatuto", "modificacion", "balance"):
+        raise ErrorActas("Tipo de documento inválido")
+    if not contenido or len(contenido) > 25_000_000:
+        raise ErrorActas("Archivo vacío o de más de 25 MB")
+    ext = os.path.splitext(nombre or "")[1].lower()
+    if ext not in (".pdf", ".docx", ".xlsx", ".xlsm", ".txt"):
+        raise ErrorActas("Subilo en PDF, Word (.docx) o Excel (.xlsx). Los .doc viejos: abrilos en Word y guardalos como .docx")
+    texto = texto_documento(nombre, contenido)
+    d = leer(cuit)
+    s = d["sociedad"]
+    carpeta = os.path.join(BASE, cuit)
+    os.makedirs(carpeta, exist_ok=True)
+    hoy = dt.date.today()
+    arch = f"{hoy.isoformat()}_{tipo_doc}_{uuid.uuid4().hex[:6]}{ext}"
+    with open(os.path.join(carpeta, arch), "wb") as fh:
+        fh.write(contenido)
+    if tipo_doc == "balance":
+        c = _fecha(cierre) or ultimo_cierre(s, hoy)
+        if not c:
+            raise ErrorActas("Falta la fecha de cierre del ejercicio del balance")
+        datos = leer_balance(texto)
+        s["balances"][c.isoformat()] = {**datos, "archivo": arch, "subido": hoy.isoformat(), "por": por}
+        guardar(cuit, d)
+        return {"tipo": "balance", "cierre": c.isoformat(), **datos}
+    m = leer_mandato(texto)
+    doc = {"archivo": arch, "tipo": tipo_doc, "fecha": hoy.isoformat(), "por": por, "nombre": (nombre or "")[:120], **m}
+    s["documentos"].append(doc)
+    if m.get("ejercicios"):           # la última modificación manda
+        s["mandato_ejercicios"] = str(m["ejercicios"])
+    elif m.get("indeterminado"):
+        s["mandato_ejercicios"] = "indeterminado"
+    guardar(cuit, d)
+    return doc
+
+
+def designacion(d: dict) -> dt.date | None:
+    """Fecha de la última designación de autoridades: la del acta más nueva de autoridades (no anulada) o la cargada."""
+    fs = [_fecha(a["fecha"]) for a in d["actas"] if a["tipo"] in ("autoridades", "aceptacion_cargos") and a["estado"] != "anulada"]
+    fs = [f for f in fs if f]
+    cargada = _fecha(d["sociedad"].get("designacion_fecha"))
+    return max(fs + ([cargada] if cargada else []), default=None)
+
+
+def vencimiento_mandato(d: dict) -> tuple[dt.date | None, str]:
+    """(fecha, cómo se calculó). Cargado a mano manda; si no, estatuto + última designación: los directores elegidos en la
+    asamblea que trata el ejercicio N duran X ejercicios y siguen hasta la asamblea que trata el ejercicio N + X (dentro
+    de los 4 meses de su cierre)."""
+    s = d["sociedad"]
+    manual = _fecha(s.get("mandato_vence"))
+    if manual:
+        return manual, "cargado a mano"
+    x = str(s.get("mandato_ejercicios") or "")
+    if not x.isdigit():
+        return None, ("por tiempo indeterminado (estatuto)" if x == "indeterminado" else "")
+    des = designacion(d)
+    if not des:
+        return None, f"el estatuto dice {x} ejercicio(s); falta la fecha de la última designación"
+    c0 = ultimo_cierre(s, des + dt.timedelta(days=1))
+    if not c0:
+        return None, f"el estatuto dice {x} ejercicio(s); falta el cierre de ejercicio"
+    try:
+        cf = c0.replace(year=c0.year + int(x))
+    except ValueError:
+        cf = c0.replace(year=c0.year + int(x), day=28)
+    return cf + dt.timedelta(days=DIAS_ACTA_BALANCE), (f"{x} ejercicio(s) según el estatuto desde la designación del "
+                                                       f"{des:%d/%m/%Y}: hasta la asamblea del balance al {cf:%d/%m/%Y}")
 
 
 # ------------------------------------------------------------------ modelos
@@ -633,17 +799,20 @@ def recordatorios(cuit: str, hoy: dt.date | None = None) -> list[dict]:
         hecha = any(a["tipo"] == "balance" and a.get("ejercicio") == c.isoformat() and a["estado"] != "anulada"
                     for a in d["actas"])
         limite = c + dt.timedelta(days=DIAS_ACTA_BALANCE)
-        if not hecha:
+        bal = (s.get("balances") or {}).get(c.isoformat())
+        if not hecha and bal and hoy <= limite:
+            out.append({"nivel": "amarillo", "texto": f"Se subió el balance al {c:%d/%m/%Y}: falta el acta de aprobación (hasta el {limite:%d/%m/%Y})"})
+        elif not hecha:
             if hoy > limite:
                 out.append({"nivel": "rojo", "texto": f"Falta el acta de aprobación del balance al {c:%d/%m/%Y}: el plazo de 4 meses venció el {limite:%d/%m/%Y}"})
             elif (hoy - c).days <= DIAS_ACTA_BALANCE:
                 out.append({"nivel": "amarillo", "texto": f"Cerró el ejercicio el {c:%d/%m/%Y}: preparar el acta de aprobación del balance (hasta el {limite:%d/%m/%Y})"})
-    mv = _fecha(s.get("mandato_vence"))
+    mv, como = vencimiento_mandato(d)
     if mv:
         if mv < hoy:
-            out.append({"nivel": "rojo", "texto": f"Venció el mandato de las autoridades el {mv:%d/%m/%Y}: falta el acta de designación"})
-        elif (mv - hoy).days <= 60:
-            out.append({"nivel": "amarillo", "texto": f"Vence el mandato de las autoridades el {mv:%d/%m/%Y}: preparar el acta de designación"})
+            out.append({"nivel": "rojo", "texto": f"Venció el mandato de las autoridades el {mv:%d/%m/%Y} ({como}): falta el acta de designación"})
+        elif (mv - hoy).days <= DIAS_AVISO_MANDATO:
+            out.append({"nivel": "amarillo", "texto": f"Vence el mandato de las autoridades el {mv:%d/%m/%Y} ({como}): preparar el acta de designación"})
     for a in d["actas"]:
         try:
             edad = (hoy - dt.date.fromisoformat(a["fecha"])).days

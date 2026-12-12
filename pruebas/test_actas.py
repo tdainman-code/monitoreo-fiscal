@@ -42,7 +42,8 @@ chk("ACTA DE ASAMBLEA" in t and "art. 237" in t and "Acciones" in t and "ANEXO" 
 for tipo in ac.MODELOS:
     chk(len(ac.armar(C, tipo, {"fecha": "2026-05-01"})) > 200, f"modelo {tipo}: arma sin datos opcionales")
 a = ac.nueva(C, "balance", {"fecha": "2026-04-10", "cierre_ejercicio": "2025-12-31"}, "prueba")
-chk(ac.recordatorios(C, dt.date(2026, 4, 20)) == [], "con el acta del balance hecha, no hay recordatorio del balance")
+chk(not [x for x in ac.recordatorios(C, dt.date(2026, 4, 20)) if "balance" in x["texto"]],
+    "con el acta del balance hecha, no hay recordatorio del balance")
 ac.actualizar(C, a["id"], {"texto": "texto corregido"}, "prueba")
 chk(ac.acta(C, a["id"])[1]["texto"] == "texto corregido", "el borrador se puede corregir")
 ac.guardar_escaneo(C, a["id"], "firmada.pdf", b"%PDF-1.4 prueba", "prueba")
@@ -71,5 +72,34 @@ try:
     chk(False, "no deja leer archivos de afuera")
 except ac.ErrorActas:
     chk(True, "no deja leer archivos de afuera")
+# estatuto y balance (Gaby 12/12/2026: "subir estatutos y modificaciones y sacás la fecha en que debe renovar")
+m = ac.leer_mandato("ARTÍCULO NOVENO: La administración está a cargo de un directorio. Los directores duran tres (3) "
+                    "ejercicios en sus funciones y pueden ser reelegidos.")
+chk(m.get("ejercicios") == 3, f"estatuto: los directores duran tres ejercicios ({m})")
+chk(ac.leer_mandato("La gerencia estará a cargo de uno o más gerentes, socios o no, por tiempo indeterminado.").get("indeterminado"),
+    "estatuto: gerentes por tiempo indeterminado")
+chk(ac.leer_mandato("Duran en sus cargos 2 ejercicios").get("ejercicios") == 2, "estatuto: con número")
+C3 = "30777777771"
+ac.guardar_sociedad(C3, {"tipo": "S.A.", "cierre": "31/12", "socios-0-nombre": "Juan Prueba", "socios-0-cantidad": "100", "socios-0-valor": "1"})
+doc = ac.subir_documento(C3, "estatuto", "estatuto.txt", "Los directores duran tres ejercicios en sus funciones.".encode(), "prueba")
+chk(doc.get("ejercicios") == 3 and ac.leer(C3)["sociedad"]["mandato_ejercicios"] == "3", "estatuto subido: guarda 3 ejercicios")
+ac.nueva(C3, "autoridades", {"fecha": "2024-04-20", "nuevas_autoridades": "Presidente: Juan Prueba"}, "prueba")
+mv, como = ac.vencimiento_mandato(ac.leer(C3))
+chk(mv == dt.date(2027, 4, 30), f"mandato: elegido en 04/2024 (ejercicio 2023) x 3 ejercicios → asamblea del balance 2026, hasta el 30/04/2027 ({mv}, {como})")
+r = ac.recordatorios(C3, dt.date(2027, 1, 10))
+chk(any("Vence el mandato" in x["texto"] for x in r), "aviso del mandato 4 meses antes")
+txt = "ESTADO DE RESULTADOS | 31/12/2025 | 31/12/2024\nVentas | 50.000.000 | 40.000.000\nResultado del ejercicio | 3.250.000,50 | (1.000.000)\n" \
+      "Capital social | 100 | 100\nTotal del Patrimonio Neto | 9.876.543,21 | 6.000.000"
+b = ac.leer_balance(txt)
+chk(b == {"resultado": 3250000.5, "capital": 100.0, "patrimonio_neto": 9876543.21}, f"balance: resultado, capital y PN del año actual ({b})")
+chk(ac.leer_balance("Ganancia (Pérdida) del ejercicio | (1.234,00)")["resultado"] == -1234.0, "balance: pérdida entre paréntesis")
+ac.subir_documento(C3, "balance", "balance.txt", txt.encode(), "prueba", "2025-12-31")
+r = ac.recordatorios(C3, dt.date(2026, 2, 10))
+chk(any("Se subió el balance" in x["texto"] for x in r), f"con el balance subido avisa que falta el acta ({r})")
+try:
+    ac.subir_documento(C3, "estatuto", "viejo.doc", b"x", "prueba")
+    chk(False, "un .doc viejo pide guardarlo como .docx")
+except ac.ErrorActas as e:
+    chk(".docx" in str(e), "un .doc viejo pide guardarlo como .docx")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

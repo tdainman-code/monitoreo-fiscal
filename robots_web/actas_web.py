@@ -48,6 +48,26 @@ def registrar(app, A):
                 if f.get("accion") == "sociedad":
                     ac.guardar_sociedad(cuit, f.to_dict())
                     flash("Datos de la sociedad guardados", "ok")
+                elif f.get("accion") == "documento":
+                    arch = request.files.get("archivo")
+                    if not arch or not arch.filename:
+                        raise ac.ErrorActas("Elegí el archivo")
+                    r = ac.subir_documento(cuit, f.get("tipo_doc", ""), arch.filename, arch.read(25_000_001),
+                                           session["usuario"], f.get("cierre_balance", ""))
+                    A.usuarios.registrar(session["usuario"], "actas: documento", f"{cuit} {r.get('tipo')}", A._ip())
+                    if r.get("tipo") == "balance":
+                        faltan = [n for k, n in (("resultado", "el resultado del ejercicio"), ("patrimonio_neto", "el patrimonio neto"))
+                                  if k not in r]
+                        flash(f"Balance al {r['cierre'][8:]}/{r['cierre'][5:7]}/{r['cierre'][:4]} guardado"
+                              + (f": resultado $ {r['resultado']:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+                                 if "resultado" in r else "")
+                              + (f". No encontré {' ni '.join(faltan)}: se completa a mano en el acta" if faltan else ""),
+                              "error" if faltan else "ok")
+                    else:
+                        flash("Documento guardado. " + (f"Mandato de las autoridades: {r['ejercicios']} ejercicio(s)."
+                              if r.get("ejercicios") else "Mandato por tiempo indeterminado." if r.get("indeterminado")
+                              else "No encontré la duración del mandato: cargala a mano en los datos de la sociedad."),
+                              "ok" if (r.get("ejercicios") or r.get("indeterminado")) else "error")
                 elif f.get("accion") == "nueva":
                     a = ac.nueva(cuit, f.get("tipo", ""), f.to_dict(), session["usuario"])
                     A.usuarios.registrar(session["usuario"], "actas: nueva", f"{cuit} {a['tipo']}", A._ip())
@@ -65,10 +85,13 @@ def registrar(app, A):
                          else "S.A." if re.search(r"\bS\.?\s?A\.?$|SOCIEDAD AN[OÓ]NIMA", rs)
                          else "Fideicomiso" if "FIDEICOMISO" in rs else "")
         tipo = request.args.get("tipo") or ""
-        return render_template("actas_cliente.html", c=info, s=s, socios=ac.socios_calc(s), actas=d["actas"],
+        cierre = ac.ultimo_cierre(s, dt.date.today())
+        bal = (s.get("balances") or {}).get(cierre.isoformat()) if cierre else None
+        mv, como = ac.vencimiento_mandato(d)
+        return render_template("actas_cliente.html", c=info, s=s, bal=bal, mandato=(mv, como), designacion=ac.designacion(d), socios=ac.socios_calc(s), actas=d["actas"],
                                recordatorios=ac.recordatorios(cuit), modelos=ac.MODELOS, comunes=ac.CAMPOS_COMUNES,
                                tipo=tipo if tipo in ac.MODELOS else "", tipos=ac.TIPOS_SOCIEDAD,
-                               cierre=ac.ultimo_cierre(s, dt.date.today()), hoy=dt.date.today().isoformat())
+                               cierre=cierre, hoy=dt.date.today().isoformat())
 
     @app.route("/cliente/<cuit>/actas/<aid>", methods=["GET", "POST"])
     @A.requiere_login
