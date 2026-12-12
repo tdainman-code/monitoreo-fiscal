@@ -98,7 +98,7 @@ instalar_desde() {   # $1 = carpeta con robots/ y robots_web/
       || /opt/robots-web/venv/bin/pip install -q --no-cache-dir openpyxl \
       || echo "$(date) ERROR: no se pudo instalar openpyxl en la web" >> "$LOG"
   # 12/12/2026: carga libre del facturador (PDF) y actas (Word) en la web
-  for m in "pypdf:pypdf" "docx:python-docx"; do
+  for m in "pypdf:pypdf" "docx:python-docx" "python_calamine:python-calamine"; do   # calamine: Excel viejo (.xls) de los proveedores
     /opt/robots-web/venv/bin/python -c "import ${m%%:*}" 2>/dev/null || /opt/robots-web/venv/bin/pip install -q "${m#*:}" \
         || echo "$(date) ERROR: no se pudo instalar ${m#*:} en la web" >> "$LOG"
   done
