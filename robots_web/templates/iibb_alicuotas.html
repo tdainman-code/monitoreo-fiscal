@@ -29,6 +29,7 @@
  <td class="num" style="{{ 'color:var(--rojo);font-weight:600' if f.ahorro_mes > 0 }}">{{ f.ahorro_mes|pesos if f.ahorro_mes else '—' }}</td>
  <td>{% if f.sin_movimiento %}<div>⚪ sin movimiento en {{ f.meses_vistos }} meses: ¿dar de baja la actividad?</div>{% endif %}
  {% if f.industria %}<div>🏭 también declara industria ({{ f.industria.codigo }}, {{ f.industria.alicuota|dec }} %): si lo vendido es producción propia, va con la alícuota de industria · {{ f.industria.ahorro_mes|pesos }}/mes</div>{% endif %}
+ {% if f.alicuota_informada is not none and f.alicuota_informada != f.alicuota %}<div>📋 ARBA tiene informada {{ f.alicuota_informada|dec }} % y se declaró {{ f.alicuota|dec }} %{% if f.motivo_alicuota %} ({{ f.motivo_alicuota }}){% endif %}</div>{% endif %}
  {% if f.fuente != 'Convenio' %}<div class="sutil">{{ f.fuente }}</div>{% endif %}</td></tr>{% endfor %}
 </tbody></table>
 {% else %}<p class="sutil">Todavía no hay actividades leídas. El robot las toma del detalle de la DDJJ de Convenio en la corrida completa del fin de semana

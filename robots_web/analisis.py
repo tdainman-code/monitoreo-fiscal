@@ -790,7 +790,8 @@ def alicuotas_iibb(cuits_nombres: list[tuple[str, str]], hoy=None) -> list[dict]
                           "codigo": k[1], "descripcion": a.get("descripcion") or "",
                           "alicuota": float(a["alicuota"]), "base": a.get("base_imponible") or 0.0,
                           "impuesto": a.get("impuesto"),
-                          "sin_movimiento": len(bases) >= 6 and not any(b > 0 for b in bases), "meses_vistos": len(bases)})
+                          "sin_movimiento": len(bases) >= 6 and not any(b > 0 for b in bases), "meses_vistos": len(bases),
+                          "alicuota_informada": a.get("alicuota_informada"), "motivo_alicuota": a.get("motivo_alicuota") or ""})
     minimo: dict = {}
     for f in filas:
         k = (f["jur"], f["codigo"])

@@ -72,5 +72,13 @@ from robots.robot_arba import leer_actividades as _la  # noqa: E402
 _acts = _la([["620100", "Servicios de consultores en informática", "800.000,00", "3,50 %", "28.000,00"], ["Total", "800.000,00"]])
 ok(_acts == [{"codigo": "620100", "descripcion": "Servicios de consultores en informática", "alicuota": 3.5,
               "base_imponible": 800000.0}], "ARBA: actividad, alícuota y base de la DJ")
+_t = [["Actividad", "Tipo act.", "M. imponible", "Ali. inf.", "Ali. dj.", "I. determinado", "M. mínimo", "Motivo cambio alícuota", "Acciones"],
+      ["107121", "Secundaria", "$ 11.821.788,73", "0,00", "1,50", "$ 177.326,80", "$ 10.967,00", "", ""],
+      ["472112", "Secundaria", "$ 0,00", "3,50", "3,50", "", "$ 10.967,00", "", ""],
+      ["472171", "Principal", "$ 55.206,62", "3,50", "3,50", "$ 1.932,20", "$ 10.967,00", "", ""]]
+_a2 = {a["codigo"]: a for a in _la(_t)}
+ok(_a2["107121"]["alicuota"] == 1.5 and _a2["107121"]["base_imponible"] == 11821788.73 and _a2["107121"]["alicuota_informada"] == 0.0
+   and _a2["472112"]["base_imponible"] == 0.0 and _a2["472171"]["tipo_actividad"] == "Principal",
+   "ARBA: «Listado de actividades y alícuotas» (captura del 12/12/2026)")
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)

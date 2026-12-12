@@ -250,21 +250,55 @@ def _detalle(page, comprobante: str, cuit: str, periodo: str) -> dict:
         raise arca.ErrorRobot(f"ARBA: no se encontró 'Impuesto determinado de período' en la DJ {comprobante}")
     grav = re.search(r"Monto imponible declarado total\s*\$?\s*([\d\.]+,\d{2})", txt)
     tipo = re.search(r"Tipo de DJ:\s*(\S+)", txt)
-    try:                       # 12/12/2026: actividades de la DJ (para la revisión de alícuotas); si no se leen, no falla
-        acts = leer_actividades(page.evaluate("""() => [...document.querySelectorAll('tr')].map(r =>
-            [...r.cells].map(c => c.innerText.replace(/\\s+/g, ' ').trim()))"""))
+    m_ant = re.search(r"Ingreso a[ñn]o anterior\s*\$?\s*([\d\.]+,\d{2})", txt)
+    # 12/12/2026 (capturas de Gaby): "Gravados $ … · Carga de la DJ" abre listActividadesVerifIncons.do con el
+    # "Listado de actividades y alícuotas": Actividad | Tipo act. | M. imponible | Ali. inf. | Ali. dj. | I. determinado |
+    # M. mínimo | Motivo cambio alícuota. Solo se lee (el robot sigue después con una búsqueda nueva).
+    acts = []
+    try:
+        acep = page.get_by_role("button", name=re.compile(r"^\s*Aceptar\s*$", re.I))   # cartel "Mensaje" de ARBA
+        if acep.count() and acep.first.is_visible():
+            acep.first.click()
+            arca.pausa(0.5, 1.0)
+        link = page.get_by_text(re.compile(r"Carga de la DJ", re.I))
+        if link.count():
+            with page.expect_navigation(wait_until="domcontentloaded", timeout=45_000):
+                link.first.click()
+            arca.pausa(1.0, 2.0)
+            if cuit not in re.sub(r"\D", "", page.inner_text("body")[:3000]):
+                raise arca.CuitEquivocado("ARBA: el listado de actividades no muestra el CUIT del cliente")
+            acts = leer_actividades(page.evaluate("""() => [...document.querySelectorAll('tr')].map(r =>
+                [...r.cells].map(c => c.innerText.replace(/\\s+/g, ' ').trim()))"""))
+    except arca.CuitEquivocado:
+        raise
     except Exception:
         acts = []
     return {"cuit": cuit, "periodo": periodo, "comprobante": comprobante, "tipo": tipo[1] if tipo else "",
             "impuesto_determinado": importe(m_imp[1]), "base_imponible": importe(grav[1]) if grav else None,
-            "actividades": acts}
+            "ingreso_anio_anterior": importe(m_ant[1]) if m_ant else None, "actividades": acts}
 
 
 def leer_actividades(filas: list[list[str]]) -> list[dict]:
-    """Renglones de la DJ con código de actividad (6 dígitos), alícuota (%) y monto imponible. Sin la pantalla relevada
-    todavía: se toma el renglón que tiene un código NAES y, de sus importes, la alícuota (el número chico con decimales,
-    hasta 20) y la base (el mayor)."""
+    """El "Listado de actividades y alícuotas" de la DJ: Actividad | Tipo act. | M. imponible | Ali. inf. | Ali. dj. |
+    I. determinado | M. mínimo | Motivo cambio alícuota. Si la tabla viene distinta, se toma de cada renglón con código
+    NAES la alícuota (número chico con decimales) y la base (el mayor)."""
+    enc = next((f for f in filas or [] if any(re.search(r"Ali\.? ?dj", c or "", re.I) for c in f)), None)
     out = []
+    if enc:
+        col = lambda pat: next((i for i, c in enumerate(enc) if re.search(pat, c or "", re.I)), None)  # noqa: E731
+        i_act, i_tipo, i_base = col(r"^Actividad"), col(r"Tipo"), col(r"imponible")
+        i_inf, i_dj, i_det, i_min, i_mot = col(r"Ali\.? ?inf"), col(r"Ali\.? ?dj"), col(r"determinado"), col(r"m[ií]nimo"), col(r"Motivo")
+        for f in filas:
+            if f is enc or i_act is None or len(f) <= max(x for x in (i_act, i_dj, i_base) if x is not None):
+                continue
+            if not re.fullmatch(r"\d{6}", f[i_act] or ""):
+                continue
+            num = lambda i: importe(re.sub(r"[^\d.,-]", "", f[i])) if i is not None and i < len(f) and re.search(r"\d", f[i] or "") else None  # noqa: E731
+            out.append({"codigo": f[i_act], "descripcion": "", "tipo_actividad": f[i_tipo] if i_tipo is not None else "",
+                        "base_imponible": num(i_base) or 0.0, "alicuota": num(i_dj), "alicuota_informada": num(i_inf),
+                        "impuesto": num(i_det), "minimo": num(i_min),
+                        "motivo_alicuota": (f[i_mot] if i_mot is not None and i_mot < len(f) else "")[:200]})
+        return [a for a in out if a["alicuota"] is not None]
     for f in filas or []:
         cod = next((c for c in f if re.fullmatch(r"\d{6}", c or "")), None)
         if not cod:
