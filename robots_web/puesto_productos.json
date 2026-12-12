@@ -1,0 +1,434 @@
+{
+ "productos": [
+  {
+   "producto": "Lechuga",
+   "grupo": "Hortaliza de hoja",
+   "unidad": "jaula",
+   "vida_util_horas": 48,
+   "merma": 0.1,
+   "baja_hora": 0.02,
+   "tolerancia": 0.15,
+   "observaciones": "Perecibilidad muy alta. Hoja: se marchita en 1-2 días sin frío (mismo grupo que radicheta en UNL 2013, puesto sin frío a 19,5 °C). La mantecosa dura menos que la criolla."
+  },
+  {
+   "producto": "Acelga",
+   "grupo": "Hortaliza de hoja",
+   "unidad": "atado",
+   "vida_util_horas": 48,
+   "merma": 0.1,
+   "baja_hora": 0.02,
+   "tolerancia": 0.15,
+   "observaciones": "Perecibilidad muy alta. UNL 2013, puesto sin frío a 19,5 °C: descarte total al día 2."
+  },
+  {
+   "producto": "Espinaca",
+   "grupo": "Hortaliza de hoja",
+   "unidad": "atado",
+   "vida_util_horas": 36,
+   "merma": 0.15,
+   "baja_hora": 0.02,
+   "tolerancia": 0.15,
+   "observaciones": "Perecibilidad muy alta. UNL 2013, puesto sin frío a 19,5 °C: 25-37 % descartado al día 1, total al día 2."
+  },
+  {
+   "producto": "Rúcula",
+   "grupo": "Hortaliza de hoja",
+   "unidad": "atado",
+   "vida_util_horas": 24,
+   "merma": 0.15,
+   "baja_hora": 0.02,
+   "tolerancia": 0.15,
+   "observaciones": "Perecibilidad muy alta. UNL 2013, puesto sin frío a 19,5 °C: 36-38 % descartado al día 1, total al día 2. Pierde ~1,9 % de peso por día a 20 °C (Udelar 2023)."
+  },
+  {
+   "producto": "Perejil",
+   "grupo": "Hortaliza de hoja",
+   "unidad": "atado",
+   "vida_util_horas": 48,
+   "merma": 0.1,
+   "baja_hora": 0.02,
+   "tolerancia": 0.15,
+   "observaciones": "Perecibilidad muy alta. Aromática de hoja: sin frío no se recomienda guardar (CPMA); se estima como las hojas tiernas. Dura más con los tallos en agua."
+  },
+  {
+   "producto": "Cebolla de verdeo",
+   "grupo": "Hortaliza de hoja",
+   "unidad": "atado",
+   "vida_util_horas": 96,
+   "merma": 0.07,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. UNL 2013, puesto sin frío a 19,5 °C: descarte total al día 4."
+  },
+  {
+   "producto": "Puerro",
+   "grupo": "Hortaliza de hoja",
+   "unidad": "atado",
+   "vida_util_horas": 96,
+   "merma": 0.05,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. UNL 2013, puesto sin frío a 19,5 °C: descarte total al día 4."
+  },
+  {
+   "producto": "Apio",
+   "grupo": "Hortaliza de hoja",
+   "unidad": "atado",
+   "vida_util_horas": 96,
+   "merma": 0.07,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. Estimado: en frío dura semanas, sin frío se deshidrata en pocos días; similar a verdeo y puerro."
+  },
+  {
+   "producto": "Repollo",
+   "grupo": "Hortaliza de hoja",
+   "unidad": "bolsa",
+   "vida_util_horas": 168,
+   "merma": 0.03,
+   "baja_hora": 0.004,
+   "tolerancia": 0.07,
+   "observaciones": "Perecibilidad media. Estimado: hoja compacta, resiste; con frío 2-3 semanas (CPMA). Pierde hojas externas."
+  },
+  {
+   "producto": "Brócoli",
+   "grupo": "Hortaliza",
+   "unidad": "cajón",
+   "vida_util_horas": 48,
+   "merma": 0.08,
+   "baja_hora": 0.02,
+   "tolerancia": 0.15,
+   "observaciones": "Perecibilidad muy alta. Muy perecedero: amarillea en 1-2 días sin frío; vida corta aun en condiciones óptimas (NCSU)."
+  },
+  {
+   "producto": "Coliflor",
+   "grupo": "Hortaliza",
+   "unidad": "cajón",
+   "vida_util_horas": 96,
+   "merma": 0.05,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. Estimado: con frío 2 semanas (CPMA); sin frío mancha y ablanda en 3-4 días."
+  },
+  {
+   "producto": "Tomate",
+   "grupo": "Hortaliza",
+   "unidad": "cajón",
+   "vida_util_horas": 96,
+   "merma": 0.07,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. 3-4 días a temperatura ambiente hasta madurar (CPMA). No necesita frío. Si llega pintón dura más."
+  },
+  {
+   "producto": "Morrón",
+   "grupo": "Hortaliza",
+   "unidad": "cajón",
+   "vida_util_horas": 120,
+   "merma": 0.05,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. Estimado: con frío 1 semana (CPMA); a ambiente arruga en 4-5 días."
+  },
+  {
+   "producto": "Berenjena",
+   "grupo": "Hortaliza",
+   "unidad": "cajón",
+   "vida_util_horas": 96,
+   "merma": 0.05,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. Estimado: con frío 5 días (CPMA); sensible al frío y a golpes."
+  },
+  {
+   "producto": "Pepino",
+   "grupo": "Hortaliza",
+   "unidad": "cajón",
+   "vida_util_horas": 96,
+   "merma": 0.05,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. Estimado: con frío 1 semana (CPMA); se deshidrata y amarillea."
+  },
+  {
+   "producto": "Zapallito",
+   "grupo": "Hortaliza",
+   "unidad": "cajón",
+   "vida_util_horas": 72,
+   "merma": 0.05,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. Estimado: hortaliza de fruto inmadura, muy perecedera (UF/IFAS); con frío 1 semana (CPMA)."
+  },
+  {
+   "producto": "Choclo",
+   "grupo": "Hortaliza",
+   "unidad": "bolsa",
+   "vida_util_horas": 48,
+   "merma": 0.05,
+   "baja_hora": 0.02,
+   "tolerancia": 0.15,
+   "observaciones": "Perecibilidad muy alta. 2-3 días a temperatura ambiente (estudio de choclo dulce, 2021); pierde azúcar y se seca rápido."
+  },
+  {
+   "producto": "Zanahoria",
+   "grupo": "Hortaliza",
+   "unidad": "bolsa",
+   "vida_util_horas": 168,
+   "merma": 0.03,
+   "baja_hora": 0.004,
+   "tolerancia": 0.07,
+   "observaciones": "Perecibilidad media. Estimado: raíz de baja perecibilidad (UF/IFAS); sin frío se ablanda en alrededor de 1 semana."
+  },
+  {
+   "producto": "Remolacha",
+   "grupo": "Hortaliza",
+   "unidad": "atado",
+   "vida_util_horas": 96,
+   "merma": 0.05,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. Se vende en atado con hojas: las hojas se marchitan en 3-4 días; la raíz sola dura mucho más."
+  },
+  {
+   "producto": "Zapallo anco",
+   "grupo": "Hortaliza",
+   "unidad": "kg",
+   "vida_util_horas": 504,
+   "merma": 0.02,
+   "baja_hora": 0.001,
+   "tolerancia": 0.05,
+   "observaciones": "Perecibilidad baja. Zapallo de invierno: 1 semana según guía hogareña (CPMA), en práctica de mercado varias semanas si está curado y sano."
+  },
+  {
+   "producto": "Champiñón",
+   "grupo": "Hortaliza",
+   "unidad": "cajón",
+   "vida_util_horas": 24,
+   "merma": 0.1,
+   "baja_hora": 0.02,
+   "tolerancia": 0.15,
+   "observaciones": "Perecibilidad muy alta. Muy perecedero: se oscurece en 1 día sin frío; con frío 5 días (CPMA)."
+  },
+  {
+   "producto": "Papa",
+   "grupo": "Tubérculo y bulbo",
+   "unidad": "bolsa",
+   "vida_util_horas": 336,
+   "merma": 0.02,
+   "baja_hora": 0.004,
+   "tolerancia": 0.07,
+   "observaciones": "Perecibilidad media. 1-2 semanas a temperatura ambiente, en lugar fresco, seco y oscuro (CPMA). Verdea con la luz."
+  },
+  {
+   "producto": "Batata",
+   "grupo": "Tubérculo y bulbo",
+   "unidad": "bolsa",
+   "vida_util_horas": 336,
+   "merma": 0.02,
+   "baja_hora": 0.004,
+   "tolerancia": 0.07,
+   "observaciones": "Perecibilidad media. 2 semanas a temperatura ambiente (CPMA). No va a cámara fría."
+  },
+  {
+   "producto": "Cebolla",
+   "grupo": "Tubérculo y bulbo",
+   "unidad": "bolsa",
+   "vida_util_horas": 504,
+   "merma": 0.01,
+   "baja_hora": 0.001,
+   "tolerancia": 0.05,
+   "observaciones": "Perecibilidad baja. 3-4 semanas a temperatura ambiente en bolsa de red (CPMA)."
+  },
+  {
+   "producto": "Ajo",
+   "grupo": "Tubérculo y bulbo",
+   "unidad": "cajón",
+   "vida_util_horas": 1440,
+   "merma": 0.01,
+   "baja_hora": 0.001,
+   "tolerancia": 0.05,
+   "observaciones": "Perecibilidad baja. De semanas a meses a temperatura ambiente en lugar seco y ventilado (CPMA). Se toman 60 días."
+  },
+  {
+   "producto": "Banana",
+   "grupo": "Fruta",
+   "unidad": "cajón",
+   "vida_util_horas": 96,
+   "merma": 0.05,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. Madura a temperatura ambiente; una vez madura dura 2-4 días según la temperatura."
+  },
+  {
+   "producto": "Manzana",
+   "grupo": "Fruta",
+   "unidad": "cajón",
+   "vida_util_horas": 168,
+   "merma": 0.02,
+   "baja_hora": 0.004,
+   "tolerancia": 0.07,
+   "observaciones": "Perecibilidad media. Menos de 7 días a temperatura ambiente (guías de extensión de EE. UU.); con frío 1-2 meses."
+  },
+  {
+   "producto": "Pera",
+   "grupo": "Fruta",
+   "unidad": "cajón",
+   "vida_util_horas": 96,
+   "merma": 0.05,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. Estimado: en heladera 2-4 días (U. de Florida); a temperatura ambiente madura y se ablanda, por eso se toman 4 días."
+  },
+  {
+   "producto": "Naranja",
+   "grupo": "Fruta",
+   "unidad": "bolsa",
+   "vida_util_horas": 168,
+   "merma": 0.02,
+   "baja_hora": 0.004,
+   "tolerancia": 0.07,
+   "observaciones": "Perecibilidad media. 1 semana a temperatura ambiente (CPMA)."
+  },
+  {
+   "producto": "Mandarina",
+   "grupo": "Fruta",
+   "unidad": "cajón",
+   "vida_util_horas": 120,
+   "merma": 0.03,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. 1 semana a temperatura ambiente (CPMA); se toma menos que la naranja porque se ablanda y se deshidrata antes."
+  },
+  {
+   "producto": "Limón",
+   "grupo": "Fruta",
+   "unidad": "cajón",
+   "vida_util_horas": 168,
+   "merma": 0.02,
+   "baja_hora": 0.004,
+   "tolerancia": 0.07,
+   "observaciones": "Perecibilidad media. 1 semana a temperatura ambiente (CPMA)."
+  },
+  {
+   "producto": "Pomelo",
+   "grupo": "Fruta",
+   "unidad": "cajón",
+   "vida_util_horas": 168,
+   "merma": 0.02,
+   "baja_hora": 0.004,
+   "tolerancia": 0.07,
+   "observaciones": "Perecibilidad media. 1 semana a temperatura ambiente (CPMA)."
+  },
+  {
+   "producto": "Uva",
+   "grupo": "Fruta",
+   "unidad": "cajón",
+   "vida_util_horas": 48,
+   "merma": 0.07,
+   "baja_hora": 0.02,
+   "tolerancia": 0.15,
+   "observaciones": "Perecibilidad muy alta. 1 día sobre la mesada según guías hogareñas; en cajón ventilado se estiman 2 días. Se desgrana y pudre."
+  },
+  {
+   "producto": "Frutilla",
+   "grupo": "Fruta",
+   "unidad": "cajón",
+   "vida_util_horas": 24,
+   "merma": 0.1,
+   "baja_hora": 0.02,
+   "tolerancia": 0.15,
+   "observaciones": "Perecibilidad muy alta. 1-2 días como máximo aun en heladera (CPMA, U. de Florida); a temperatura ambiente se toma 1 día."
+  },
+  {
+   "producto": "Durazno",
+   "grupo": "Fruta",
+   "unidad": "cajón",
+   "vida_util_horas": 72,
+   "merma": 0.07,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. Estimado: en heladera 2-4 días (U. de Florida); a temperatura ambiente madura rápido y se golpea, por eso se toman 3 días."
+  },
+  {
+   "producto": "Ciruela",
+   "grupo": "Fruta",
+   "unidad": "cajón",
+   "vida_util_horas": 96,
+   "merma": 0.05,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. Estimado: en heladera 2-4 días (U. de Florida); a temperatura ambiente se toman 4 días."
+  },
+  {
+   "producto": "Kiwi",
+   "grupo": "Fruta",
+   "unidad": "cajón",
+   "vida_util_horas": 168,
+   "merma": 0.02,
+   "baja_hora": 0.004,
+   "tolerancia": 0.07,
+   "observaciones": "Perecibilidad media. Madura lento a temperatura ambiente; con frío 1-2 semanas una vez maduro (CPMA)."
+  },
+  {
+   "producto": "Palta",
+   "grupo": "Fruta",
+   "unidad": "cajón",
+   "vida_util_horas": 96,
+   "merma": 0.05,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. Madura a temperatura ambiente en 3-6 días; una vez madura dura poco. Depende de cómo llega."
+  },
+  {
+   "producto": "Ananá",
+   "grupo": "Fruta",
+   "unidad": "unidad",
+   "vida_util_horas": 96,
+   "merma": 0.03,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. No se recomienda a temperatura ambiente (CPMA); con frío 3-7 días. Se estima 4 días."
+  },
+  {
+   "producto": "Melón",
+   "grupo": "Fruta",
+   "unidad": "unidad",
+   "vida_util_horas": 120,
+   "merma": 0.03,
+   "baja_hora": 0.01,
+   "tolerancia": 0.1,
+   "observaciones": "Perecibilidad alta. Estimado: madura a temperatura ambiente; en heladera 5 días (UC); entero se toman 5 días."
+  },
+  {
+   "producto": "Sandía",
+   "grupo": "Fruta",
+   "unidad": "unidad",
+   "vida_util_horas": 168,
+   "merma": 0.02,
+   "baja_hora": 0.004,
+   "tolerancia": 0.07,
+   "observaciones": "Perecibilidad media. Algunos días a temperatura ambiente (CPMA); entera y sana se estima 1 semana."
+  }
+ ],
+ "fuentes": [
+  "Fuentes y criterios usados para completar la hoja Productos (12/12/2026)",
+  "Todos los valores son una PROPUESTA para revisar con los puesteros: cambian con la temporada, el origen y cómo llega la mercadería.",
+  "1. Vida útil (horas)",
+  "Es la vida en el puesto SIN cámara de frío, a unos 20-25 °C. Regla general: cada 10 °C más de temperatura, la vida útil se reduce a la mitad (Universidad Estatal de Carolina del Norte, NCSU).",
+  "En verano, con más de 30 °C en el puesto, conviene acortar las hortalizas de hoja y las frutas blandas.",
+  "Si el puestero tiene cámara de frío, la vida útil es varias veces mayor: hay que cargar un valor distinto para ese puestero.",
+  "Hortalizas de hoja: estudio en puestos de Santa Fe sin frío, a 19,5 °C (Revista FAVE, UNL, 2014): rúcula, radicheta, espinaca y acelga se descartan del todo al día 2; cebolla de verdeo y puerro al día 4.",
+  "Resto: guía de conservación de la Canadian Produce Marketing Association (CPMA) y guías de extensión de universidades de EE. UU. (Florida, California). Donde no hay dato a temperatura ambiente, se estimó a partir de la vida en frío y la perecibilidad del grupo (Kader, U. de Florida); esos casos dicen «Estimado» en Observaciones.",
+  "2. Merma normal (%)",
+  "Encuesta a 66 operadores del Mercado Central de Buenos Aires (UNTREF, 2016): residuo diario menor al 5 % en hortalizas pesadas y frutas, alrededor del 5-10 % en hortalizas de fruto y del 10 al 20 % o más en hortalizas de hoja.",
+  "3. Baja de precio por hora y tolerancia del stock",
+  "No hay fuente: son reglas de negocio propuestas según la perecibilidad, para que el robot tenga un punto de partida.",
+  "Perecibilidad muy alta (hasta 48 h): baja 2 % por hora, tolerancia 15 %.",
+  "Perecibilidad alta (49 a 120 h): baja 1 % por hora, tolerancia 10 %.",
+  "Perecibilidad media (121 a 336 h): baja 0,4 % por hora, tolerancia 7 %.",
+  "Perecibilidad baja (más de 336 h): baja 0,1 % por hora, tolerancia 5 %.",
+  "Ejemplo: en 10 horas de noche, una lechuga baja 20 % y una bolsa de papa 1 %."
+ ],
+ "version": "2026-12-12"
+}

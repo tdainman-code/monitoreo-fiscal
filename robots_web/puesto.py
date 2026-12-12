@@ -1,0 +1,285 @@
+"""Puesto (nombre provisorio): facturación de puesteros mayoristas de frutas y verduras — versión 0.1, sin emitir nada.
+
+Especificación de Gabriel (12/12/2026, "Sistema de facturación de puesteros (Puesto)"): que cada puestero facture
+todos los días las ventas reales a consumidor final, en lugar de todo junto a fin de mes. La versión 0.1 es para
+probar: ficha del puestero con sus productos, estadística de cómo se facturó (12 meses de Libro IVA), estacionalidad y
+un plan diario SIMULADO. No emite, no toca claves (lo que necesite de ARCA lo pide a la bandeja del robot) y lee los
+datos del Monitoreo en solo lectura.
+
+Criterio que el sistema respeta y muestra (spec, "Controles obligatorios"): cada factura tiene que representar ventas
+reales de ese día, respaldadas por entregas (DTV-e, comandas). El plan diario es una referencia para ver si lo
+facturado va en línea con lo que se vende; no es una meta para facturar sin ventas.
+"""
+from __future__ import annotations
+
+import calendar
+import datetime as dt
+import glob
+import json
+import os
+import re
+
+from . import datos
+
+BASE = os.path.join(os.environ.get("ROBOTS_WEB_DATOS", "/var/lib/robots-web"), "puesto")
+PRODUCTOS_BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "puesto_productos.json")
+TIPOS_LP = {60, 61}           # Cuenta de venta y líquido producto A / B
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+         "noviembre", "diciembre"]
+
+
+class ErrorPuesto(Exception):
+    pass
+
+
+def _leer(ruta, defecto):
+    try:
+        with open(ruta, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return defecto
+
+
+def _guardar(ruta, d):
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    with open(ruta + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1)
+    os.replace(ruta + ".tmp", ruta)
+
+
+def productos_base() -> list[dict]:
+    return _leer(PRODUCTOS_BASE, {}).get("productos") or []
+
+
+def fuentes() -> list[str]:
+    return _leer(PRODUCTOS_BASE, {}).get("fuentes") or []
+
+
+# ------------------------------------------------------------------ puesteros
+def _ruta(cuit):
+    if not re.fullmatch(r"\d{11}", cuit or ""):
+        raise ErrorPuesto("CUIT inválido")
+    return os.path.join(BASE, "puesteros", f"{cuit}.json")
+
+
+def puesteros() -> list[str]:
+    return sorted(f[:-5] for f in os.listdir(os.path.join(BASE, "puesteros"))
+                  if re.fullmatch(r"\d{11}\.json", f)) if os.path.isdir(os.path.join(BASE, "puesteros")) else []
+
+
+def puestero(cuit: str) -> dict:
+    d = _leer(_ruta(cuit), {})
+    d.setdefault("cuit", cuit)
+    for k, v in (("consignatario", True), ("camara_frio", False), ("mercado", ""), ("puesto", ""), ("productos", {})):
+        d.setdefault(k, v)
+    return d
+
+
+def alta(cuit: str, por: str) -> None:
+    if os.path.exists(_ruta(cuit)):
+        raise ErrorPuesto("Ese puestero ya está cargado")
+    d = puestero(cuit)
+    d["alta"] = {"por": por, "fecha": dt.date.today().isoformat()}
+    _guardar(_ruta(cuit), d)
+
+
+def baja(cuit: str) -> None:
+    try:
+        os.remove(_ruta(cuit))
+    except OSError:
+        pass
+
+
+def _pct(v) -> float | None:
+    t = str(v or "").strip().replace("%", "").replace(",", ".")
+    if not t:
+        return None
+    try:
+        return float(t) / 100
+    except ValueError:
+        raise ErrorPuesto(f"Porcentaje inválido: {v}")
+
+
+def guardar_ficha(cuit: str, form: dict) -> None:
+    d = puestero(cuit)
+    d["consignatario"] = form.get("consignatario") == "si"
+    d["camara_frio"] = form.get("camara_frio") == "si"
+    d["mercado"] = str(form.get("mercado") or "").strip()[:80]
+    d["puesto"] = str(form.get("puesto") or "").strip()[:40]
+    prods = {}
+    for i, p in enumerate(productos_base()):
+        if form.get(f"p{i}-usa") != "on":
+            prods[p["producto"]] = {"usa": False}
+            continue
+        x = {"usa": True}
+        try:
+            vu = str(form.get(f"p{i}-vida") or "").strip()
+            if vu and float(vu) != p["vida_util_horas"]:
+                x["vida_util_horas"] = float(vu)
+        except ValueError:
+            raise ErrorPuesto(f"{p['producto']}: vida útil inválida")
+        for k, campo in (("merma", "merma"), ("baja_hora", "baja"), ("tolerancia", "tol")):
+            v = _pct(form.get(f"p{i}-{campo}"))
+            if v is not None and abs(v - p[k]) > 1e-9:
+                x[k] = v
+        prods[p["producto"]] = x
+    d["productos"] = prods
+    _guardar(_ruta(cuit), d)
+
+
+def productos(cuit: str) -> list[dict]:
+    """Los productos con los parámetros del puestero (los de la planilla, salvo los que se cambiaron)."""
+    d = puestero(cuit)
+    out = []
+    for p in productos_base():
+        x = d["productos"].get(p["producto"]) or {}
+        q = {**p, **{k: v for k, v in x.items() if k != "usa"}, "usa": x.get("usa", True),
+             "cambiado": sorted(k for k in x if k != "usa")}
+        if d["camara_frio"] and "vida_util_horas" not in x:
+            q["vida_util_horas_frio"] = None        # con cámara: cargar la vida útil en frío (spec: "editables por puestero")
+        out.append(q)
+    return out
+
+
+# ------------------------------------------------------------------ comprobantes de venta (Libro IVA)
+def _fecha(t) -> dt.date | None:
+    t = str(t or "").strip()
+    for f in ("%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            return dt.datetime.strptime(t[:10], f).date()
+        except ValueError:
+            pass
+    return None
+
+
+def clase(c: dict) -> str:
+    """lp: líquido producto · identificado: A/B con CUIT o DNI · cf: consumidor final sin identificar."""
+    if int(c.get("tipo") or 0) in TIPOS_LP:
+        return "lp"
+    return "identificado" if (re.sub(r"\D", "", str(c.get("cuit") or "")).strip("0")) else "cf"
+
+
+def comprobantes(cuit: str, hasta: dt.date | None = None, meses: int = 12) -> tuple[list[dict], list[str]]:
+    """Comprobantes de venta de los últimos `meses` meses cerrados (desde los Libros IVA del Monitoreo).
+    Devuelve (comprobantes con fecha y clase, períodos que faltan)."""
+    hasta = hasta or dt.date.today()
+    pers = []
+    a, m = hasta.year, hasta.month
+    for _ in range(meses):
+        m -= 1
+        if m == 0:
+            a, m = a - 1, 12
+        pers.append(f"{a}-{m:02d}")
+    out, faltan = [], []
+    for per in sorted(pers):
+        d = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{per}.json"), None)
+        comps = (d or {}).get("comprobantes_ventas")
+        if comps is None:
+            faltan.append(per)
+            continue
+        for c in comps:
+            f = _fecha(c.get("fecha"))
+            if not f:
+                continue
+            out.append({"fecha": f, "periodo": per, "tipo": int(c.get("tipo") or 0), "total": float(c.get("total") or 0),
+                        "clase": clase(c)})
+    return out, faltan
+
+
+def estadistica(cuit: str, hasta: dt.date | None = None) -> dict:
+    comps, faltan = comprobantes(cuit, hasta)
+    meses: dict = {}
+    dow = {c: [0.0] * 7 for c in ("lp", "identificado", "cf")}
+    dia_mes = {c: [0.0] * 31 for c in ("lp", "identificado", "cf")}
+    cf_por_dia: dict = {}
+    for c in comps:
+        m = meses.setdefault(c["periodo"], {"lp": 0.0, "identificado": 0.0, "cf": 0.0, "cf_n": 0, "ult3": 0.0, "total": 0.0})
+        m[c["clase"]] += c["total"]
+        m["total"] += c["total"]
+        dow[c["clase"]][c["fecha"].weekday()] += c["total"]
+        dia_mes[c["clase"]][c["fecha"].day - 1] += c["total"]
+        ultimo = calendar.monthrange(c["fecha"].year, c["fecha"].month)[1]
+        if c["fecha"].day > ultimo - 3:
+            m["ult3"] += c["total"]
+        if c["clase"] == "cf" and c["total"] > 0:
+            m["cf_n"] += 1
+            cf_por_dia[c["fecha"]] = cf_por_dia.get(c["fecha"], 0) + 1
+    tot = {k: round(sum(m[k] for m in meses.values()), 2) for k in ("lp", "identificado", "cf", "total", "ult3")}
+    cf_n = sum(m["cf_n"] for m in meses.values())
+    for m in meses.values():
+        m["ult3_pct"] = round(m["ult3"] / m["total"], 4) if m["total"] else 0.0
+        m["cf_prom"] = round(m["cf"] / m["cf_n"], 2) if m["cf_n"] else 0.0
+    return {"meses": dict(sorted(meses.items())), "faltan": faltan, "totales": tot,
+            "ult3_pct": round(tot["ult3"] / tot["total"], 4) if tot["total"] else 0.0,
+            "dow": {k: [round(x, 2) for x in v] for k, v in dow.items()},
+            "dia_mes": {k: [round(x, 2) for x in v] for k, v in dia_mes.items()},
+            "cf_facturas": cf_n, "cf_promedio": round(tot["cf"] / cf_n, 2) if cf_n else 0.0,
+            "cf_dias_con_facturas": len(cf_por_dia),
+            "cf_facturas_por_dia": round(cf_n / len(cf_por_dia), 1) if cf_por_dia else 0.0}
+
+
+# ------------------------------------------------------------------ estacionalidad
+def mercado_coeficientes() -> list[float | None]:
+    """Referencia general del mercado por mes (ingresos mensuales del Mercado Central), cargada a mano: 12 coeficientes."""
+    v = _leer(os.path.join(BASE, "mercado.json"), {}).get("coeficientes")
+    return v if isinstance(v, list) and len(v) == 12 else [None] * 12
+
+
+def guardar_mercado(valores: list) -> None:
+    out = []
+    for v in valores:
+        t = str(v or "").strip().replace(",", ".")
+        out.append(float(t) if t else None)
+    if len(out) != 12:
+        raise ErrorPuesto("Faltan meses")
+    _guardar(os.path.join(BASE, "mercado.json"), {"coeficientes": out, "fecha": dt.date.today().isoformat()})
+
+
+def estacionalidad(cuit: str, hasta: dt.date | None = None) -> dict:
+    """Coeficientes propios del puestero, de lo que refleja el día real: facturas a identificados y líquidos producto
+    (spec). Mes: total del mes / promedio mensual. Día de la semana: peso del día × 7 (1 = un día promedio)."""
+    comps, faltan = comprobantes(cuit, hasta)
+    reales = [c for c in comps if c["clase"] in ("identificado", "lp")]
+    por_mes = [0.0] * 12
+    meses_vistos = set()
+    por_dow = [0.0] * 7
+    for c in reales:
+        por_mes[c["fecha"].month - 1] += c["total"]
+        meses_vistos.add(c["fecha"].month)
+        por_dow[c["fecha"].weekday()] += c["total"]
+    prom = sum(por_mes) / len(meses_vistos) if meses_vistos else 0
+    coef_mes = [round(x / prom, 3) if prom and (i + 1) in meses_vistos else None for i, x in enumerate(por_mes)]
+    tdow = sum(por_dow)
+    coef_dow = [round(x * 7 / tdow, 3) if tdow else None for x in por_dow]
+    return {"mes": coef_mes, "dow": coef_dow, "base": round(sum(x["total"] for x in reales), 2),
+            "comprobantes": len(reales), "faltan": faltan, "mercado": mercado_coeficientes()}
+
+
+# ------------------------------------------------------------------ plan diario simulado
+def plan_mes(cuit: str, anio: int, mes: int, hoy: dt.date | None = None) -> dict:
+    """Meta del mes = consumidor final del mismo mes del año anterior (por ahora, spec), repartida por día según el
+    peso del día de la semana del puestero. Solo muestra: no emite ni propone facturas."""
+    hoy = hoy or dt.date.today()
+    per_ant = f"{anio - 1}-{mes:02d}"
+    d = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{per_ant}.json"), None)
+    if not d or d.get("comprobantes_ventas") is None:
+        return {"meta": None, "dias": [], "periodo_base": per_ant,
+                "motivo": f"falta el Libro IVA de {MESES[mes - 1]} {anio - 1}"}
+    cf = [c for c in d["comprobantes_ventas"] if clase(c) == "cf"]
+    meta = round(sum(float(c.get("total") or 0) for c in cf), 2)
+    n_ant = sum(1 for c in cf if float(c.get("total") or 0) > 0)
+    prom = meta / n_ant if n_ant else 0
+    est = estacionalidad(cuit, dt.date(anio, mes, 1))
+    pesos_dow = [x if x is not None else 1.0 for x in est["dow"]]
+    ndias = calendar.monthrange(anio, mes)[1]
+    dias = [dt.date(anio, mes, i) for i in range(1, ndias + 1)]
+    pesos = [pesos_dow[x.weekday()] for x in dias]
+    tp = sum(pesos) or 1
+    filas = []
+    for x, p in zip(dias, pesos):
+        imp = round(meta * p / tp, 2)
+        filas.append({"fecha": x, "dia": DIAS[x.weekday()], "peso": round(p, 3), "importe": imp,
+                      "facturas": max(1, round(imp / prom)) if prom and imp > 0 else 0, "pasado": x < hoy})
+    return {"meta": meta, "periodo_base": per_ant, "promedio_factura": round(prom, 2), "dias": filas,
+            "facturas": sum(f["facturas"] for f in filas), "estacionalidad": est}

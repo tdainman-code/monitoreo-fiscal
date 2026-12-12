@@ -1,0 +1,70 @@
+"""Puesto v0.1 (12/12/2026): estadística de facturación, estacionalidad y plan simulado. Libro IVA inventado."""
+import datetime as dt
+import json
+import os
+import sys
+import tempfile
+
+T = tempfile.mkdtemp()
+os.environ["ROBOTS_WEB_DATOS"] = os.path.join(T, "web")
+os.environ["ROBOTS_DATOS"] = os.path.join(T, "datos")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from robots_web import datos, puesto as pu  # noqa: E402
+
+datos.DATOS = os.path.join(T, "datos")
+pu.BASE = os.path.join(T, "web", "puesto")
+ok = True
+
+
+def chk(c, m):
+    global ok
+    print(("✔ " if c else "✘ ") + m)
+    ok = ok and bool(c)
+
+
+C = "30999999993"
+
+
+def libro(per, comps):
+    os.makedirs(os.path.join(datos.DATOS, C, "libro_iva"), exist_ok=True)
+    json.dump({"comprobantes_ventas": comps}, open(os.path.join(datos.DATOS, C, "libro_iva", f"{per}.json"), "w"))
+
+
+# 2025-11 (base del plan) y 2026-01..2026-11: cada mes, una A a un identificado el lunes 3 / martes, un LP, y CF
+# concentrado a fin de mes (como factura hoy el facturista)
+for a, m in [(2025, 11)] + [(2026, x) for x in range(1, 12)]:
+    per = f"{a}-{m:02d}"
+    comps = [{"fecha": f"{a}-{m:02d}-05", "tipo": 1, "cuit": "30111111118", "total": 1000.0},
+             {"fecha": f"{a}-{m:02d}-06", "tipo": 60, "cuit": "20222222223", "total": 500.0}]
+    ult = 30 if m != 2 else 28
+    comps += [{"fecha": f"{a}-{m:02d}-{ult}", "tipo": 6, "cuit": "0", "total": 300.0} for _ in range(10)]
+    comps += [{"fecha": f"{a}-{m:02d}-10", "tipo": 6, "cuit": "", "total": 200.0}]
+    libro(per, comps)
+pu.alta(C, "prueba")
+e = pu.estadistica(C, dt.date(2026, 12, 12))
+chk(e["faltan"] == ["2025-12"] and len(e["meses"]) == 11, f"12 meses cerrados: lee los 11 que hay y dice cuál falta ({e['faltan']})")
+chk(e["totales"]["cf"] == 11 * 3200 and e["totales"]["identificado"] == 11000 and e["totales"]["lp"] == 5500,
+    "separa consumidor final, identificados y líquidos producto")
+chk(e["ult3_pct"] > 0.6 and e["cf_facturas"] == 121 and round(e["cf_promedio"], 2) == round(3200 / 11, 2),
+    f"concentración a fin de mes y factura promedio a CF ({e['ult3_pct']})")
+est = pu.estacionalidad(C, dt.date(2026, 12, 12))
+chk(est["mes"][2] == 1.0 and est["mes"][11] is None, "coeficiente por mes (sin datos: vacío)")
+chk(sum(x or 0 for x in est["dow"]) == 7.0, f"coeficientes por día de la semana suman 7 ({est['dow']})")
+plan = pu.plan_mes(C, 2026, 11, dt.date(2026, 11, 15))
+chk(plan["meta"] == 3200.0 and abs(sum(d["importe"] for d in plan["dias"]) - 3200) < 1, "plan: meta = CF del mismo mes del año anterior, repartida")
+chk(all(d["importe"] == 0 for d in plan["dias"] if d["peso"] == 0), "plan: los días sin movimiento real no llevan facturación")
+chk(pu.plan_mes(C, 2028, 3)["meta"] is None, "plan: sin el mes del año anterior, avisa")
+f = {"consignatario": "si", "camara_frio": "si", "mercado": "Mercado Central", "puesto": "123"}
+for i, p in enumerate(pu.productos_base()):
+    f[f"p{i}-usa"] = "on"
+    f[f"p{i}-vida"] = str(p["vida_util_horas"])
+    f[f"p{i}-merma"] = str(p["merma"] * 100)
+    f[f"p{i}-baja"] = str(p["baja_hora"] * 100)
+    f[f"p{i}-tol"] = str(p["tolerancia"] * 100)
+f["p0-vida"] = "120"
+pu.guardar_ficha(C, f)
+ps = pu.productos(C)
+chk(len(ps) == 41 and ps[0]["vida_util_horas"] == 120 and ps[0]["cambiado"] == ["vida_util_horas"] and not ps[1]["cambiado"],
+    "ficha: 41 productos de la planilla; lo cambiado para el puestero queda marcado")
+print("fin", "OK" if ok else "CON FALLAS")
+sys.exit(0 if ok else 1)

@@ -187,6 +187,13 @@ r = cl.get("/")
 ok("BH SOLUCIONES" in r.text and r.text.count("punto rojo") >= 2, "panel con semáforo (incluye D/C crítica / AGIP)")
 ok("relación D/C crítica" in r.text or "aviso(s) de AGIP" in r.text, "motivo del rojo nuevo en el panel")
 r = cl.get(f"/cliente/{C2}")
+# 12/12/2026: Puesto v0.1 (pantallas)
+from robots_web import puesto as _pu  # noqa: E402
+_pu.BASE = os.path.join(os.environ.get("ROBOTS_WEB_DATOS", "/tmp"), "puesto")
+ok(cl.get("/puesto").status_code == 200, "puesto: lista de puesteros")
+cl.post("/puesto", data={"csrf": token(cl.get("/puesto").text), "accion": "alta", "cuit": C2})
+ok(all(cl.get(u).status_code == 200 for u in (f"/puesto/{C2}", f"/puesto/{C2}/estadistica", f"/puesto/{C2}/plan", "/puesto/mercado")),
+   "puesto: ficha, estadística, plan y referencia del mercado")
 # 12/12/2026: actas (pantallas)
 _ra = cl.get(f"/cliente/{C2}/actas?tipo=balance")
 ok(_ra.status_code == 200 and "Armar el borrador" in _ra.text and "Datos de la sociedad" in _ra.text, "actas: pantalla del cliente con el modelo")

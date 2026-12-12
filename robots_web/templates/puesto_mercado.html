@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block titulo %}Referencia del mercado{% endblock %}
+{% block cuerpo %}
+<h1>📈 Referencia general del mercado por mes</h1>
+<p class="sutil">Coeficiente de cada mes según los ingresos mensuales que publica el Mercado Central (1 = un mes promedio; 1,10 = 10 % más). Se usa para comparar con la estacionalidad propia de cada puestero.</p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><table class="tabla"><tr>{% for m in meses %}<th>{{ m[:3] }}</th>{% endfor %}</tr><tr>
+{% for v in coef %}<td><input name="m{{ loop.index0 }}" value="{{ ('%g'|format(v)).replace('.', ',') if v is not none else '' }}" style="width:60px"></td>{% endfor %}</tr></table>
+<p><button>Guardar</button></p></form>
+{% endblock %}

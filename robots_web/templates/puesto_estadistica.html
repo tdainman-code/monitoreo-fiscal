@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% block titulo %}Estadística · {{ c.razon_social }}{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('puesto_inicio') }}">← Puesteros</a> · <a href="{{ url_for('puesto_plan', cuit=c.cuit) }}">📅 Plan del mes</a></p>
+<h1>📊 Cómo se facturó · {{ c.razon_social or c.cuit }}</h1>
+{% if e.faltan %}<form method="post" class="caja" style="padding:8px 10px;background:#fef3c7"><input type="hidden" name="csrf" value="{{ csrf() }}">
+Faltan {{ e.faltan|length }} mes(es) de Libro IVA: {{ e.faltan|join(', ') }}. <button>Pedir los 12 meses al robot</button></form>{% endif %}
+{% set t = e.totales %}
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
+<div class="kpi"><span class="sutil">Consumidor final</span><b>{{ t.cf|pesos }}</b><small>{{ e.cf_facturas }} facturas · prom. {{ e.cf_promedio|pesos }}</small></div>
+<div class="kpi"><span class="sutil">Identificados (A/B con CUIT o DNI)</span><b>{{ t.identificado|pesos }}</b></div>
+<div class="kpi"><span class="sutil">Líquidos producto</span><b>{{ t.lp|pesos }}</b></div>
+<div class="kpi amarillo"><span class="sutil">Facturado en los últimos 3 días del mes</span><b>{{ '%.0f'|format(e.ult3_pct * 100) }} %</b></div>
+<div class="kpi"><span class="sutil">Facturas a CF por día con facturas</span><b>{{ e.cf_facturas_por_dia|dec }}</b><small>{{ e.cf_dias_con_facturas }} días</small></div></div>
+
+<h2>Por mes</h2>
+{% set mx = (e.meses.values()|map(attribute='total')|max) if e.meses else 0 %}
+<table class="tabla"><tr><th>Mes</th><th>Consumidor final</th><th>Identificados</th><th>Líquidos producto</th><th>Últimos 3 días</th><th>Facturas CF</th><th>Prom. CF</th><th></th></tr>
+{% for per, m in e.meses.items() %}<tr><td>{{ meses[per[5:]|int - 1] }} {{ per[:4] }}</td><td class="num">{{ m.cf|pesos }}</td><td class="num">{{ m.identificado|pesos }}</td><td class="num">{{ m.lp|pesos }}</td>
+<td class="num" style="{{ 'color:var(--rojo);font-weight:600' if m.ult3_pct > 0.5 }}">{{ '%.0f'|format(m.ult3_pct * 100) }} %</td><td class="num">{{ m.cf_n }}</td><td class="num">{{ m.cf_prom|pesos }}</td>
+<td style="width:180px"><div style="display:flex;height:12px">{% for k, col in (('cf', '#f59e0b'), ('identificado', '#2563eb'), ('lp', '#16a34a')) %}<span style="background:{{ col }};width:{{ (m[k] / mx * 180) if mx and m[k] > 0 else 0 }}px"></span>{% endfor %}</div></td></tr>{% endfor %}</table>
+<p class="sutil">🟧 consumidor final · 🟦 identificados · 🟩 líquidos producto</p>
+
+<h2>Por día de la semana</h2>
+{% set dmx = [e.dow.cf|max, e.dow.identificado|max, e.dow.lp|max]|max %}
+<table class="tabla"><tr><th>Día</th><th>Consumidor final</th><th>Identificados</th><th>Líquidos producto</th><th>Coef. propio</th></tr>
+{% for i in range(7) %}<tr><td>{{ dias[i] }}</td>{% for k in ('cf', 'identificado', 'lp') %}<td class="num">{{ e.dow[k][i]|pesos }}</td>{% endfor %}<td class="num">{{ est.dow[i]|dec if est.dow[i] is not none else '—' }}</td></tr>{% endfor %}</table>
+
+<h2>Por día del mes (consumidor final)</h2>
+{% set cmx = e.dia_mes.cf|max %}
+<div style="display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid #ccc">{% for v in e.dia_mes.cf %}<div title="día {{ loop.index }}: {{ v|pesos }}" style="flex:1;background:#f59e0b;height:{{ (v / cmx * 100) if cmx and v > 0 else 0 }}%"></div>{% endfor %}</div>
+<div style="display:flex;gap:2px;font-size:10px" class="sutil">{% for v in e.dia_mes.cf %}<div style="flex:1;text-align:center">{{ loop.index }}</div>{% endfor %}</div>
+
+<h2>Estacionalidad por mes</h2>
+<p class="sutil">Coeficiente propio: lo facturado a identificados + líquidos producto de cada mes sobre el promedio (reflejan el día real). Referencia del mercado: <a href="{{ url_for('puesto_mercado') }}">cargada a mano</a>.</p>
+<table class="tabla"><tr><th>Mes</th>{% for m in meses %}<th>{{ m[:3] }}</th>{% endfor %}</tr>
+<tr><td>Propio</td>{% for v in est.mes %}<td class="num">{{ v|dec if v is not none else '—' }}</td>{% endfor %}</tr>
+<tr><td>Mercado</td>{% for v in est.mercado %}<td class="num">{{ v|dec if v is not none else '—' }}</td>{% endfor %}</tr></table>
+{% endblock %}

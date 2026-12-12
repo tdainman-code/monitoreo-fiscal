@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Monitoreo">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
-<title>{% block titulo %}Estudio{% endblock %} · Monitoreo fiscal</title>
+<title>{% block titulo %}Estudio{% endblock %} · {{ 'Puesto' if (request.endpoint or '').startswith('puesto') else 'Monitoreo fiscal' }}</title>
 </head>
 <body class="{{ 'con-menu' if session.usuario }}">
 <div id="cargando" aria-hidden="true" style="display:block"><div class="barra-c"></div><span>Cargando…</span></div>
@@ -60,7 +60,18 @@ background:#334155;color:#fff;border:0;border-radius:99px;cursor:pointer}#en-cur
 @keyframes carga{0%{transform:scaleX(0)}60%{transform:scaleX(.8)}100%{transform:scaleX(1);opacity:.3}}
 body.navegando{cursor:progress}
 </style>
-{% if session.usuario %}
+{% if session.usuario and (request.endpoint or '').startswith('puesto') %}
+<aside class="lateral">
+  <a class="marca" href="{{ url_for('puesto_inicio') }}"><span class="logo" style="background:#16a34a">P</span><span>Puesto<br><small>facturación de puesteros</small></span></a>
+  <nav>
+    {% set ep = request.endpoint or '' %}
+    <a class="{{ 'activo' if ep != 'puesto_mercado' }}" href="{{ url_for('puesto_inicio') }}"><i>🥬</i><span>Puesteros</span></a>
+    <a class="{{ 'activo' if ep == 'puesto_mercado' }}" href="{{ url_for('puesto_mercado') }}"><i>📈</i><span>Referencia del mercado</span></a>
+    <a href="{{ url_for('inicio') }}"><i>←</i><span>Monitoreo fiscal</span></a>
+  </nav>
+  <div class="yo"><span class="avatar">{{ (session.nombre or '?')[:1] }}</span>{{ session.nombre }}<a class="salir" href="{{ url_for('salir') }}">Salir</a></div>
+</aside>
+{% elif session.usuario %}
 <aside class="lateral">
   <a class="marca" href="{{ url_for('inicio') }}"><span class="logo">MF</span><span>Monitoreo<br><small>fiscal</small></span></a>
   <nav>
