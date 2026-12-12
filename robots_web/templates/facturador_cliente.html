@@ -63,13 +63,20 @@ Subir el .crt de ARCA: <input type="file" name="crt" accept=".crt,.pem,.cer"> <b
 
 <h2 id="facturas-sueltas">➕ Nueva factura (facturas sueltas)</h2>
 <p class="sutil" style="margin-top:-4px">De una sola vez: un adicional de un cliente recurrente o algo nuevo. Cargás una o varias, se arman juntas, las revisás y las confirmás (nunca se emiten solas).</p>
-{% macro fila_s(i) %}<tr class="nueva">
-<td><input name="s-{{ i }}-receptor" list="clientes-s" class="s-rec" placeholder="cliente…" style="min-width:230px"></td>
-<td><input name="s-{{ i }}-doc_nro" class="s-doc" style="min-width:115px"></td>
-<td><select name="s-{{ i }}-cond_iva" class="s-cond" style="min-width:165px">{% for k in cond_receptor %}<option {{ 'selected' if k == ('Responsable Inscripto' if c.condicion == 'RI' else 'Consumidor Final') }}>{{ k }}</option>{% endfor %}</select></td>
-<td><input name="s-{{ i }}-concepto" placeholder="Adicional: … {mes}" style="min-width:240px"></td>
-<td><input name="s-{{ i }}-importe" class="s-val num" style="min-width:110px"></td>
-<td><select name="s-{{ i }}-moneda" class="s-mon" style="min-width:70px"><option value="PES">$</option><option value="DOL">USD</option></select></td>
+<details class="caja" {{ 'open' if not libre }} style="margin:6px 0 10px"><summary><b>📎 Carga libre:</b> pegá lo que mandó el cliente o subí el archivo, y lo paso a la planilla</summary>
+<form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="leer_libre">
+<textarea name="texto" rows="5" style="width:100%;max-width:900px" placeholder="Pegá el mensaje de WhatsApp o el mail. Un renglón por factura, por ejemplo:&#10;Juan Pérez 20-12345678-9 $150.000 por honorarios noviembre&#10;Empresa Ejemplo SA USD 300 por diseño web"></textarea>
+<p style="margin:6px 0">o archivo: <input type="file" name="archivo" accept=".xlsx,.xlsm,.csv,.pdf,.txt,image/*,audio/*"> <button>Leer y armar la vista previa</button></p>
+<small class="sutil">Lee Excel, CSV, PDF, el .txt del chat exportado de WhatsApp y fotos (si está habilitado el lector de imágenes). Audios: en WhatsApp mantené apretado el audio → «Transcribir» y pegá el texto. Nada se emite: queda en la planilla de abajo para corregir, y después se revisa el lote como siempre.</small>
+</form></details>
+{% if libre %}<p class="caja" style="background:#ecfdf5;border:1px solid #86efac;padding:6px 10px">Vista previa de la carga libre: {{ libre|length }} factura(s). Corregí lo marcado en amarillo y tocá «Armar la nueva factura para revisar».</p>{% endif %}
+{% macro fila_s(i, p={}) %}<tr class="nueva"{% if p.aviso %} style="background:#fef9c3"{% endif %}>
+<td><input name="s-{{ i }}-receptor" list="clientes-s" class="s-rec" placeholder="cliente…" style="min-width:230px" value="{{ p.receptor or '' }}">{% if p.aviso %}<br><small style="color:#b45309">⚠ {{ p.aviso }}</small>{% endif %}{% if p.origen %}<br><small class="sutil" title="{{ p.origen }}">«{{ p.origen[:60] }}»</small>{% endif %}</td>
+<td><input name="s-{{ i }}-doc_nro" class="s-doc" style="min-width:115px" value="{{ p.doc_nro or '' }}"></td>
+<td><select name="s-{{ i }}-cond_iva" class="s-cond" style="min-width:165px">{% for k in cond_receptor %}<option {{ 'selected' if k == (p.cond_iva or ('Responsable Inscripto' if c.condicion == 'RI' else 'Consumidor Final')) }}>{{ k }}</option>{% endfor %}</select></td>
+<td><input name="s-{{ i }}-concepto" placeholder="Adicional: … {mes}" style="min-width:240px" value="{{ p.concepto or '' }}"></td>
+<td><input name="s-{{ i }}-importe" class="s-val num" style="min-width:110px" value="{{ ('{:,.2f}'.format(p.importe).replace(',', 'X').replace('.', ',').replace('X', '.')) if p.importe else '' }}"></td>
+<td><select name="s-{{ i }}-moneda" class="s-mon" style="min-width:70px"><option value="PES">$</option><option value="DOL" {{ 'selected' if p.moneda == 'DOL' }}>USD</option></select></td>
 {% if c.condicion == 'RI' %}<td><select name="s-{{ i }}-iva" style="min-width:90px">{% for x in ivas %}<option value="{{ x }}" {{ 'selected' if x == '21' }}>{{ 'Exento' if x == 'exento' else x ~ ' %' }}</option>{% endfor %}</select></td>{% endif %}
 <td><select name="s-{{ i }}-tipo_concepto" style="min-width:120px"><option value="2">Servicios</option><option value="1">Productos</option><option value="3">Prod. y serv.</option></select></td>
 <td><input type="date" name="s-{{ i }}-fecha_serv" value="{{ hoy }}"></td>
@@ -80,7 +87,7 @@ Subir el .crt de ARCA: <input type="file" name="crt" accept=".crt,.pem,.cer"> <b
 {% for x in conocidos if x.doc not in vistos %}<option value="{{ x.receptor }}" data-doc="{{ x.doc }}" data-cond="{{ x.cond_iva }}" data-mon="{{ x.moneda }}" data-val="">{{ x.doc }} · última {{ x.ultima }}</option>{% endfor %}</datalist>
 <div class="planilla-caja"><table class="planilla"><thead><tr><th>Cliente</th><th>CUIT / DNI</th><th>Condición IVA</th><th>Concepto (lo que dice la factura)</th>
 <th>Importe</th><th>Mon.</th>{% if c.condicion == 'RI' %}<th>IVA</th>{% endif %}<th>Tipo</th><th>Fecha del servicio</th><th>País (factura E)</th><th>Domicilio (factura E)</th></tr></thead>
-<tbody id="filas-s">{% for k in range(3) %}{{ fila_s(k) }}{% endfor %}</tbody></table></div>
+<tbody id="filas-s">{% if libre %}{% for p in libre %}{{ fila_s(loop.index0, p) }}{% endfor %}{% else %}{% for k in range(3) %}{{ fila_s(k) }}{% endfor %}{% endif %}</tbody></table></div>
 <p style="margin:8px 0"><button type="button" class="gris" id="mas-s">+ agregar fila</button> <button>➕ Armar la nueva factura para revisar</button>
 <small class="sutil">{% if c.condicion == 'RI' %}En la A el importe es el neto sin IVA; en la B, el precio final. {% endif %}{mes} se reemplaza por el mes de la fecha del servicio.</small></p>
 </form>

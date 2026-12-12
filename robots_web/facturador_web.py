@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
+import os
+import secrets
 import re
 
 from flask import Response, abort, flash, redirect, render_template, request, session, url_for
@@ -139,6 +142,29 @@ def registrar(app, A):
                     if not puede_admin():
                         abort(403)
                     flash(f"{fz.traer_actividades(cuit)} actividad(es) traídas de la inscripción en ARCA", "ok")
+                elif acc == "leer_libre":                         # 12/12/2026 (Gaby): carga libre
+                    from . import carga_libre
+                    c = fz.config(cuit)
+                    defecto = "Responsable Inscripto" if c["condicion"] == "RI" else "Consumidor Final"
+                    filas = []
+                    if (f.get("texto") or "").strip():
+                        filas += carga_libre.leer_texto(f["texto"][:50_000], c["fichas"], defecto)
+                    arch = request.files.get("archivo")
+                    if arch and arch.filename:
+                        filas += carga_libre.leer_archivo(arch.filename, arch.read(15_000_001)[:15_000_000],
+                                                          arch.mimetype or "", c["fichas"], defecto)
+                    if not filas:
+                        flash("No encontré facturas para armar: cada renglón necesita al menos un importe "
+                              "(por ejemplo «Juan Pérez $150.000 por honorarios»).", "error")
+                    else:
+                        tok = secrets.token_urlsafe(12)
+                        os.makedirs(os.path.join(fz.BASE, "carga_libre"), exist_ok=True)
+                        with open(os.path.join(fz.BASE, "carga_libre", f"{cuit}_{tok}.json"), "w", encoding="utf-8") as fh:
+                            json.dump(filas[:60], fh, ensure_ascii=False)
+                        A.usuarios.registrar(session["usuario"], "facturador: carga libre", f"{cuit} {len(filas)} filas", A._ip())
+                        flash(f"Leí {len(filas)} factura(s). Revisalas abajo, corregí lo marcado y tocá «Armar la nueva "
+                              "factura para revisar».", "ok")
+                        return redirect(url_for("facturador_cliente", cuit=cuit, libre=tok) + "#facturas-sueltas")
                 elif acc == "suelta":
                     if any(k.startswith("s-") for k in f):          # 08/12/2026: planilla de varias facturas
                         filas = [{k[len(f"s-{i}-"):]: v for k, v in f.items() if k.startswith(f"s-{i}-")}
@@ -153,7 +179,9 @@ def registrar(app, A):
                     lo = fz.armar_mes(cuit, hoy.year, hoy.month, session["usuario"])
                     return redirect(url_for("facturador_lote", lid=lo["id"]))
                 A.usuarios.registrar(session["usuario"], f"facturador: {acc}", cuit, A._ip())
-            except (fz.ErrorFacturador, A.pedidos.ErrorPedido) as e:
+            except Exception as e:                    # ErrorFacturador, ErrorPedido, ErrorCarga
+                if not isinstance(e, (fz.ErrorFacturador, A.pedidos.ErrorPedido)) and type(e).__name__ != "ErrorCarga":
+                    raise
                 flash(str(e), "error")
             return redirect(url_for("facturador_cliente", cuit=cuit))
         c = fz.config(cuit)
@@ -169,7 +197,15 @@ def registrar(app, A):
             cert["pedido"] = None
         sugeridos = fz.sugerir_recurrentes(cuit) if request.args.get("sugerir") else None
         conocidos = fz.receptores_conocidos(cuit)
-        return render_template("facturador_cliente.html", c=c, info=info, cert=cert, es_admin=puede_admin(), sugeridos=sugeridos, conocidos=conocidos, marca=factura.marca(c), arca=factura.datos_arca(cuit), mes_ref=fz.MES_REF, cond_venta=factura.COND_VENTA,
+        libre = []
+        tok = request.args.get("libre", "")
+        if A.re.fullmatch(r"[\w-]{8,40}", tok or ""):
+            try:
+                with open(os.path.join(fz.BASE, "carga_libre", f"{cuit}_{tok}.json"), encoding="utf-8") as fh:
+                    libre = json.load(fh)
+            except (OSError, ValueError):
+                libre = []
+        return render_template("facturador_cliente.html", c=c, libre=libre, info=info, cert=cert, es_admin=puede_admin(), sugeridos=sugeridos, conocidos=conocidos, marca=factura.marca(c), arca=factura.datos_arca(cuit), mes_ref=fz.MES_REF, cond_venta=factura.COND_VENTA,
                                con_sesiones=any(x["tipo"] == "sesiones" and x["estado"] != "Baja" for x in c["fichas"]), fuentes=factura.FUENTES, lotes=fz.lotes(cuit)[:20], dias=fz.DIAS,
                                condiciones=fz.CONDICIONES, cond_receptor=fz.COND_RECEPTOR, ivas=fz.IVAS,
                                estados=fz.ESTADOS_FICHA, editar=editar, hoy=dt.date.today().isoformat())

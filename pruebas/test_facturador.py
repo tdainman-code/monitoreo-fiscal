@@ -622,6 +622,21 @@ _p1, _p2 = _d.get("20111111112", {}), _d.get("27222222223", {})
 chk(_res["altas"] == 2 and _p1.get("jefe") == 1000000 and [(t["cuit"], t["importe"]) for t in _p1.get("terceros", [])]
     == [("30777777771", 50000), ("30777777771", 20000)] and _p2.get("jefe") == 600000 and not _p2.get("terceros"),
     "planilla de monotributistas corrida una columna: pago de la empresa, extras a la empresa del bloque y segundo pago")
+# ---------- 12/12/2026 (Gaby): carga libre (texto de WhatsApp / Excel) -> vista previa editable
+from robots_web import carga_libre as _cl  # noqa: E402
+_f = _cl.leer_texto("12/12/26, 10:15 - Cliente: Hola! te paso lo del mes\n"
+                    "12/12/26, 10:16 - Cliente: Juan Prueba 20-12345678-6 $150.000 por honorarios noviembre\n"
+                    "Maria Prueba DNI 30.123.456\n80 mil por clases\nUSD 300 Pedro Prueba por diseño web", [], "Consumidor Final")
+chk([(x["receptor"], x["importe"], x["moneda"], x["concepto"]) for x in _f] ==
+    [("JUAN PRUEBA", 150000.0, "PES", "honorarios noviembre"), ("MARIA PRUEBA", 80000.0, "PES", "clases"),
+     ("PEDRO PRUEBA", 300.0, "DOL", "diseño web")], f"carga libre: lee el WhatsApp ({_f})")
+_t = _cl.leer_tabla([["Cliente", "CUIT", "Importe", "Concepto"], ["Ana Prueba", "27-11111111-1", 45000, "Clases"]], [])
+chk(_t[0]["importe"] == 45000 and _t[0]["doc_nro"] == "27111111111", "carga libre: lee una tabla con títulos")
+r = cl.post(f"/facturador/{EST}", data={"csrf": tok, "accion": "leer_libre", "texto": "Juan Prueba $1.000 por prueba"})
+chk(r.status_code == 302 and "libre=" in r.headers["Location"], "carga libre: arma la vista previa")
+r = cl.get(r.headers["Location"])
+chk(b'value="JUAN PRUEBA"' in r.data and b"1.000,00" in r.data, "carga libre: la planilla viene completa para corregir")
+
 # ---------- 12/12/2026 (Gaby): alerta de tope de categoría del monotributista (factura igual, avisa)
 MONO = "20900055551"
 fz.alta_contribuyente(MONO, "MONOTRIBUTISTA DE PRUEBA", "monotributo", 4)
