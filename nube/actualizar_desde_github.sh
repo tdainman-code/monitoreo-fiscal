@@ -57,28 +57,40 @@ PY
   chown robot:robotsweb "$PUB"/actualizaciones.json "$PUB"/version.json 2>/dev/null; chmod 640 "$PUB"/actualizaciones.json "$PUB"/version.json 2>/dev/null
 }
 
+instalar_robots() {   # $1 = carpeta con robots/
+  # 12/12/2026 (Gaby: "¿no debería poder instalarse y seguir la corrida sin suspender?"): cada versión de los robots va
+  # a su propia carpeta (/home/robot/releases/<versión>) y /home/robot/app pasa a ser un enlace a la actual. Una corrida
+  # en curso sigue con la carpeta con la que arrancó (su directorio de trabajo no cambia, ni el de sus trabajadores);
+  # la próxima corrida, y los pedidos del minuto siguiente, arrancan con la nueva. Así nunca se mezclan dos versiones
+  # dentro de una corrida y no hace falta esperar a que termine.
+  local RELS=/home/robot/releases NUEVA
+  mkdir -p "$RELS"
+  NUEVA="$RELS/${CORTO:-v$(date +%Y%m%d%H%M%S)}"
+  rm -rf "$NUEVA.tmp"; mkdir -p "$NUEVA.tmp"
+  rsync -a --exclude '__pycache__' "$1/robots/" "$NUEVA.tmp/robots/" || return 1
+  rm -rf "$NUEVA"; mv "$NUEVA.tmp" "$NUEVA"; chown -R robot:robot "$NUEVA"
+  if [ -d /home/robot/app ] && [ ! -L /home/robot/app ]; then      # la primera vez: la carpeta de siempre pasa a ser una versión más
+    mv /home/robot/app "$RELS/inicial-$(date +%Y%m%d%H%M%S)"
+  fi
+  ln -sfn "$NUEVA" /home/robot/app.enlace && mv -Tf /home/robot/app.enlace /home/robot/app
+  chown -h robot:robot /home/robot/app
+  # limpieza: quedan la actual, las 3 anteriores y cualquiera que esté usando una corrida en marcha
+  local EN_USO; EN_USO=$(for c in /proc/[0-9]*/cwd; do readlink "$c" 2>/dev/null; done | grep "^$RELS/" | cut -d/ -f1-5 | sort -u)
+  ls -1dt "$RELS"/*/ 2>/dev/null | sed 's|/$||' | tail -n +5 | while read -r d; do
+    echo "$EN_USO" | grep -qx "$d" || rm -rf "$d"
+  done
+}
+
 instalar_desde() {   # $1 = carpeta con robots/ y robots_web/
-  # /tmp tiene protected_regular: root no puede ABRIR PARA ESCRIBIR un archivo de otro usuario en /tmp.
-  # El candado lo crea el usuario robot; se abre solo para lectura (flock funciona igual).
+  # 12/12/2026: ya no se espera a que termine la corrida de robots (ver instalar_robots): web y robots se instalan juntos.
+  # Si hay una corrida en marcha, queda anotado que sigue con la versión anterior hasta terminar.
   if [ -e /tmp/robots_todo.lock ]; then exec 9</tmp/robots_todo.lock; else exec 9>/tmp/robots_todo.lock; fi
-  if [ "${SOLO_WEB:-no}" = "si" ] && ! flock -n 9; then
-    # 21/11/2026: el cambio no toca los robots (solo la web, pruebas o textos): la web se instala sin esperar la corrida
-    rm -rf "$ANT"; mkdir -p "$ANT"
-    cp -a /home/robot/app/robots "$ANT/robots"; cp -a /opt/robots-web/robots_web "$ANT/robots_web"
-    rsync -a --delete --exclude '__pycache__' "$1/robots_web/" /opt/robots-web/robots_web/
-    chown -R root:root /opt/robots-web; chmod -R go-w /opt/robots-web
-    systemctl restart robots-web
-    return 0
-  fi
-  if ! flock -n 9; then       # 21/11/2026: que la pantalla Sistema muestre que la versión espera a la corrida en curso
-    anotar "esperando: hay una corrida de robots en curso; se instala apenas termine" "${CORTO:-}" "${MSJ:-}" ""
-    flock -w 7200 9 || { echo "corrida muy larga, se reintenta"; return 1; }
-  fi
+  EN_CURSO=no; flock -n 9 || EN_CURSO=si
   rm -rf "$ANT"; mkdir -p "$ANT"
   cp -a /home/robot/app/robots "$ANT/robots"; cp -a /opt/robots-web/robots_web "$ANT/robots_web"
-  rsync -a --delete --exclude '__pycache__' "$1/robots/" /home/robot/app/robots/
+  instalar_robots "$1" || { echo "$(date) ERROR: no se pudieron copiar los robots" >> "$LOG"; return 1; }
   rsync -a --delete --exclude '__pycache__' "$1/robots_web/" /opt/robots-web/robots_web/
-  chown -R robot:robot /home/robot/app; chown -R root:root /opt/robots-web; chmod -R go-w /opt/robots-web
+  chown -R root:root /opt/robots-web; chmod -R go-w /opt/robots-web
   [ -f "$1/nube/programar_nube.sh" ] && install -o robot -g robot -m 755 "$1/nube/programar_nube.sh" /home/robot/programar_nube.sh \
       && sudo -u robot bash /home/robot/programar_nube.sh >/dev/null
   # 24/11/2026: si openpyxl no se pudo instalar, que quede anotado (antes fallaba en silencio y la planilla no subía)
@@ -119,7 +131,8 @@ CRON
     chown root:web /var/lib/robots-web/backup_token; chmod 640 /var/lib/robots-web/backup_token
   fi
   systemctl restart robots-web
-  flock -u 9
+  [ "$EN_CURSO" = si ] && echo "$(date) instalada con una corrida en marcha: esa corrida termina con la versión anterior" >> "$LOG"
+  flock -u 9 2>/dev/null || true
 }
 
 if [ "${1:-}" = "--volver" ]; then
