@@ -3,11 +3,13 @@
 {% macro m(v) %}{{ '{:,.2f}'.format(v).replace(',', 'X').replace('.', ',').replace('X', '.') if v is not none else '' }}{% endmacro %}
 <h1>🌙 Facturación nocturna · {{ c.razon_social }}</h1>
 <p>Modo: <b>{{ modos.get(p.nocturna or 'no') }}</b> (se cambia en la <a href="{{ url_for('puesto_ficha', cuit=c.cuit) }}">ficha</a>). Corre todas las noches desde las {{ hora }} h.</p>
+<p><a href="{{ url_for('puesto_acreditaciones', cuit=c.cuit) }}">🏦 Cargar acreditaciones</a> para ajustar la meta hacia adelante.</p>
 <form method="get" class="caja" style="padding:10px"><label>Simular el día <input type="date" name="fecha" value="{{ f.isoformat() }}"></label> <button>Simular</button>
 <span class="sutil">La simulación no arma ni emite nada.</span></form>
 <div class="caja" style="padding:10px">
 {% if sim.meta is none %}<p style="color:#b45309">Sin meta para ese día: {{ sim.motivo }}.</p>{% else %}
-<p>Meta del día (plan): <b>{{ m(sim.meta) }}</b> · ya facturado a consumidor final: {{ m(sim.ya_facturado) }} · falta: <b>{{ m(sim.falta) }}</b></p>
+{% set aj = sim.acreditaciones or {} %}
+<p>Meta del día: <b>{{ m(sim.meta) }}</b>{% if aj.ajuste %} (plan + {{ m(aj.ajuste) }} por acreditaciones: acreditado {{ m(aj.acreditado) }} contra facturado {{ m(aj.facturado) }} hasta el {{ aj.hasta }}){% endif %} · ya facturado a consumidor final: {{ m(sim.ya_facturado) }} · falta: <b>{{ m(sim.falta) }}</b></p>
 {% if sim.importes %}<p>{{ sim.importes|length }} facturas por {{ m(sim.total) }}:</p>
 <p>{% for v in sim.importes %}<span class="caja" style="display:inline-block;padding:2px 8px;margin:2px">{{ m(v) }}</span>{% endfor %}</p>
 {% else %}<p class="sutil">No se emitiría nada: {{ sim.motivo }}.</p>{% endif %}{% endif %}

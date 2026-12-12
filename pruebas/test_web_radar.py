@@ -210,6 +210,9 @@ cl.post("/puesto/avisos", data={"csrf": token(_pv), "accion": "guardar", "tok": 
 _lp = cl.get(f"/puesto/{C2}/lp?horas=10").text
 ok(cl.get(f"/puesto/{C2}/nocturna").status_code == 200 and "Facturación nocturna" in cl.get(f"/puesto/{C2}").text,
    "puesto: facturación nocturna (simulación y opción en la ficha)")
+_ra = cl.post(f"/puesto/{C2}/acreditaciones", data={"csrf": token(cl.get(f"/puesto/{C2}/acreditaciones").text),
+              "texto": "01/12/2026  Mercado Pago  1.000,00", "cuenta": ""})
+ok(_ra.status_code == 302 and "Mercado Pago" in cl.get(f"/puesto/{C2}/acreditaciones").text, "puesto: carga de acreditaciones")
 ok("Neto al proveedor" in _lp and "18.000,00" in _lp, "puesto: borrador del LP con la depreciación (banana −1 %/h × 10 h)")
 for _n in os.listdir(os.path.join(BANDEJA, "pedidos")):     # el pedido de DTV no cuenta para las pruebas de la bandeja
     if _n.endswith(".json") and '"dtv"' in open(os.path.join(BANDEJA, "pedidos", _n)).read():

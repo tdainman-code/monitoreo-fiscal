@@ -467,3 +467,84 @@ def controles(cuit: str, hasta: dt.date | None = None, meses: int = 6) -> list[d
         out.append({"periodo": per, "ventas_mercaderia": merc, "comision": com, "lp_compras": lp, "base_estimada": base_est,
                     "base_declarada": round(declarada, 2) if fuentes else None, "fuentes": fuentes, "alertas": alertas})
     return out
+
+
+# ------------------------------------------------------------------ acreditaciones — 12/12/2026
+# Gaby: "no siempre nos mandan toda la info de acreditación en diversas cuentas (en general te mienten) ... nos
+# enteramos tarde, por lo que facturás primero a ojo y vas ajustando hacia adelante". Las acreditaciones son un PISO de
+# lo vendido: si superan lo facturado, la diferencia se reparte en los días que quedan del mes; si no, no se baja nada.
+def _ruta_acred(cuit: str) -> str:
+    return os.path.join(BASE, "acreditaciones", f"{cuit}.json")
+
+
+def acreditaciones(cuit: str, desde: str = "", hasta: str = "") -> list[dict]:
+    return [a for a in _leer(_ruta_acred(cuit), []) if (not desde or a["fecha"] >= desde) and (not hasta or a["fecha"] <= hasta)]
+
+
+def agregar_acreditaciones(cuit: str, filas: list[dict], por: str) -> int:
+    """filas: {fecha 'AAAA-MM-DD', cuenta, importe}. Las repetidas (misma fecha, cuenta e importe) no se duplican."""
+    if not re.fullmatch(r"\d{11}", cuit or ""):
+        raise ErrorPuesto("CUIT inválido")
+    todas = _leer(_ruta_acred(cuit), [])
+    vistas = {(a["fecha"], a["cuenta"], a["importe"]) for a in todas}
+    n = 0
+    for f in filas:
+        fe, imp = str(f.get("fecha") or ""), f.get("importe")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fe) or not isinstance(imp, (int, float)) or imp <= 0:
+            continue
+        k = (fe, str(f.get("cuenta") or "").strip()[:60], round(float(imp), 2))
+        if k in vistas:
+            continue
+        vistas.add(k)
+        todas.append({"fecha": k[0], "cuenta": k[1], "importe": k[2], "por": por,
+                      "cargado": dt.datetime.now().isoformat(timespec="seconds")})
+        n += 1
+    os.makedirs(os.path.dirname(_ruta_acred(cuit)), exist_ok=True)
+    _guardar(_ruta_acred(cuit), sorted(todas, key=lambda a: (a["fecha"], a["cuenta"])))
+    return n
+
+
+def borrar_acreditacion(cuit: str, fecha: str, cuenta: str, importe: float) -> None:
+    todas = [a for a in _leer(_ruta_acred(cuit), []) if (a["fecha"], a["cuenta"], a["importe"]) != (fecha, cuenta, importe)]
+    _guardar(_ruta_acred(cuit), todas)
+
+
+def facturado_mes(cuit: str, hasta: dt.date) -> float:
+    """Total facturado (todas las facturas de venta, sin LP) del mes de `hasta` hasta ese día: lo emitido según ARCA
+    (Mis Comprobantes) y, después del último día que tenga ARCA, lo de los lotes del facturador."""
+    from . import facturador as fz
+    ini = hasta.replace(day=1).isoformat()
+    em = [e for e in fz.emitidas(cuit, 2) if ini <= (e.get("fecha") or "") <= hasta.isoformat() and e.get("moneda") == "PES"]
+    corte = max((e["fecha"] for e in em), default="")
+    t = sum(e["importe"] * (1.105 if e.get("letra") == "A" else 1) for e in em)
+    for lo in fz.lotes(cuit):
+        if lo.get("estado") == "anulado":
+            continue
+        for it in lo.get("items") or []:
+            f = it.get("fecha_serv") or ""
+            if it.get("incluir", True) and corte < f and ini <= f <= hasta.isoformat():
+                t += float(it.get("importe") or 0) * (1.105 if it.get("cond_iva") == "Responsable Inscripto" else 1)
+    return round(t, 2)
+
+
+def ajuste_acreditaciones(cuit: str, fecha: dt.date, pesos_dow: list[float] | None = None) -> dict:
+    """Cuánto sumarle a la meta de `fecha` para alcanzar lo acreditado: diferencia (acreditado − facturado) hasta el
+    último día con acreditaciones cargadas del mes, repartida por peso de día de la semana entre `fecha` y fin de mes."""
+    ini = fecha.replace(day=1).isoformat()
+    acr = acreditaciones(cuit, ini, (fecha - dt.timedelta(days=1)).isoformat())
+    if not acr:
+        return {"ajuste": 0.0, "motivo": "sin acreditaciones cargadas este mes"}
+    ultimo = dt.date.fromisoformat(max(a["fecha"] for a in acr))
+    acreditado = round(sum(a["importe"] for a in acr), 2)
+    facturado = facturado_mes(cuit, ultimo)
+    falta = round(acreditado - facturado, 2)
+    base = {"acreditado": acreditado, "facturado": facturado, "hasta": ultimo.isoformat(), "diferencia": falta}
+    if falta <= 0:
+        return {**base, "ajuste": 0.0, "motivo": "lo facturado ya cubre lo acreditado"}
+    if pesos_dow is None:
+        est = estacionalidad(cuit, fecha.replace(day=1))
+        pesos_dow = [x if x is not None else 1.0 for x in est["dow"]]
+    fin = calendar.monthrange(fecha.year, fecha.month)[1]
+    dias = [fecha.replace(day=d) for d in range(fecha.day, fin + 1)]
+    tot = sum(pesos_dow[d.weekday()] for d in dias) or 1
+    return {**base, "ajuste": round(falta * pesos_dow[fecha.weekday()] / tot, 2)}

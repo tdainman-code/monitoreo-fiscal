@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block titulo %}Acreditaciones · {{ c.razon_social }}{% endblock %}
+{% block cuerpo %}
+{% macro m(v) %}{{ '{:,.2f}'.format(v).replace(',', 'X').replace('.', ',').replace('X', '.') if v is not none else '' }}{% endmacro %}
+<h1>🏦 Acreditaciones · {{ c.razon_social }}</h1>
+<p class="sutil">Lo cobrado en las cuentas del puestero (bancos, billeteras). Llegan tarde y no todas: se toman como <b>piso</b> de lo vendido. Si superan lo facturado en el mes, la facturación nocturna reparte la diferencia en los días que quedan.</p>
+<div class="caja" style="padding:10px">
+{% if ajuste.acreditado is defined %}<p>Este mes, hasta el {{ ajuste.hasta }}: acreditado <b>{{ m(ajuste.acreditado) }}</b> · facturado {{ m(ajuste.facturado) }} · diferencia <b>{{ m(ajuste.diferencia) }}</b>.
+{% if ajuste.ajuste %} Hoy la nocturna suma <b>{{ m(ajuste.ajuste) }}</b> a la meta.{% else %} {{ ajuste.motivo }}.{% endif %}</p>
+{% else %}<p class="sutil">{{ ajuste.motivo|capitalize }}.</p>{% endif %}
+</div>
+<form method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<p>Extracto o listado tal como venga (Excel, CSV, PDF, foto) o pegá el texto. Se toma la fecha y el importe de cada renglón.</p>
+<p><input type="file" name="archivo" multiple accept=".xls,.xlsx,.ods,.csv,.pdf,.txt,image/*"> <label>Cuenta <input name="cuenta" placeholder="ej. Mercado Pago"></label></p>
+<p><textarea name="texto" rows="3" style="width:100%" placeholder="10/12/2026  Mercado Pago  350.000&#10;11/12/2026  Galicia  120.500,50"></textarea></p>
+<button>Cargar</button></form>
+<h2>Cargadas</h2>
+{% if lista %}<table class="tabla"><tr><th>Fecha</th><th>Cuenta</th><th>Importe</th><th>Cargó</th><th></th></tr>
+{% for a in lista %}<tr><td>{{ a.fecha }}</td><td>{{ a.cuenta }}</td><td style="text-align:right">{{ m(a.importe) }}</td><td class="sutil">{{ a.por }}</td>
+<td><form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="borrar">
+<input type="hidden" name="fecha" value="{{ a.fecha }}"><input type="hidden" name="cuenta" value="{{ a.cuenta }}"><input type="hidden" name="importe" value="{{ a.importe }}"><button class="gris">✕</button></form></td></tr>{% endfor %}</table>
+{% else %}<p class="sutil">Todavía no hay acreditaciones cargadas.</p>{% endif %}
+{% endblock %}

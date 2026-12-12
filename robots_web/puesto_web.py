@@ -251,6 +251,37 @@ def registrar(app, A):
         return render_template("puesto_nocturna.html", c=info, p=p, f=f, sim=pn.generar(cuit, f, tope=p.get("nocturna_tope")),
                                hist=pn.historial(cuit), modos=pn.MODOS, hora=pn.HORA)
 
+    @app.route("/puesto/<cuit>/acreditaciones", methods=["GET", "POST"])
+    @A.requiere_login
+    def puesto_acreditaciones(cuit):
+        from . import puesto_avisos as pav
+        info = _info(cuit)
+        if request.method == "POST":
+            A._controlar_csrf()
+            try:
+                if request.form.get("accion") == "borrar":
+                    pu.borrar_acreditacion(cuit, request.form.get("fecha", ""), request.form.get("cuenta", ""),
+                                           float(request.form.get("importe") or 0))
+                    flash("Acreditación borrada", "ok")
+                    return redirect(url_for("puesto_acreditaciones", cuit=cuit))
+                filas = []
+                cuenta = (request.form.get("cuenta") or "").strip()[:60]
+                for a in [x for x in request.files.getlist("archivo") if x and x.filename][:10]:
+                    filas += pav.leer_acreditaciones(pav.grilla(a.filename, a.read()[:15_000_000], a.mimetype or ""), cuenta or a.filename)
+                texto = (request.form.get("texto") or "").strip()
+                if texto:
+                    filas += pav.leer_acreditaciones(pav.filas_de_texto(texto), cuenta)
+                n = pu.agregar_acreditaciones(cuit, filas, session["usuario"])
+                flash(f"{n} acreditaciones nuevas cargadas ({len(filas) - n} repetidas o sin datos)" if filas
+                      else "No encontré fechas con importes", "ok" if n else "error")
+            except (pav.ErrorAviso, pu.ErrorPuesto, ValueError) as e:
+                flash(str(e), "error")
+            return redirect(url_for("puesto_acreditaciones", cuit=cuit))
+        hoy = dt.date.today()
+        lista = pu.acreditaciones(cuit, (hoy.replace(day=1) - dt.timedelta(days=62)).isoformat())
+        return render_template("puesto_acreditaciones.html", c=info, lista=list(reversed(lista)),
+                               ajuste=pu.ajuste_acreditaciones(cuit, hoy))
+
     @app.route("/puesto/mercado", methods=["GET", "POST"])
     @A.requiere_login
     def puesto_mercado():

@@ -542,3 +542,24 @@ def borrador_lp(cuit: str, proveedor: str, desde: str = "", hasta: str = "", hor
             "sugerido": round(sum(f["sugerido_total"] for f in filas), 2), "comision_pct": com, "comision": comision,
             "iva_pct": IVA, "iva_venta": iva_venta, "iva_comision": iva_com, "neto": neto,
             "sin_tabla": sorted({f["producto"] for f in filas if not f["base"]})}
+
+
+def leer_acreditaciones(filas: list[list], cuenta_defecto: str = "") -> list[dict]:
+    """Extracto o listado de acreditaciones en cualquier formato: por renglón, la fecha y el importe (el número más
+    grande que no es fecha); la cuenta, del texto del renglón si dice banco/billetera, si no la que se indique.
+    Débitos (con signo menos) y totales se saltean."""
+    out = []
+    for f in filas or []:
+        celdas = [_txt(v) for v in f]
+        if not any(celdas) or any(re.match(r"(?i)\s*(sub)?total|saldo", c) for c in celdas[:2]):
+            continue
+        fe = next((fecha(v) for v in f if fecha(v)), "")
+        nums = [n for n in (numero(v) for v in f if not fecha(v)) if n is not None]
+        if not fe or not nums or max(nums) <= 0:
+            continue
+        txt = " ".join(c for c in celdas if _es_producto(c))
+        m = re.search(r"(?i)(mercado\s*pago|naranja|ual[aá]|brubank|galicia|santander|macro|naci[oó]n|provincia|bbva|"
+                      r"icbc|credicoop|hsbc|patagonia|supervielle|ciudad|comafi|cuenta\s*\S*|cvu|cbu\s*\d*)", txt)
+        out.append({"fecha": fe, "importe": max(nums), "cuenta": cuenta_defecto or (m[1].strip().title() if m and not re.match(r"(?i)cuenta|cvu|cbu", m[1]) else txt[:40]),
+                    "detalle": txt[:80]})
+    return out

@@ -3,7 +3,9 @@ inscriptos todos los días, que es algo que ya hablamos").
 
 Cada noche, por puestero que la tenga prendida en su ficha:
   1. Meta del día = lo que dice el plan del mes para ese día (consumidor final del mismo mes del año anterior,
-     repartido por el peso del día de la semana).
+     repartido por el peso del día de la semana), "a ojo", MÁS el ajuste por acreditaciones: si las acreditaciones
+     cargadas del mes (llegan tarde y no todas: son un piso) superan lo facturado, la diferencia se reparte en los días
+     que quedan del mes (Gaby: "facturás primero a ojo y vas ajustando hacia adelante").
   2. Se resta lo que ya se facturó ese día a consumidor final desde el facturador (sin contar la nocturna).
   3. Lo que falta se reparte en facturas a consumidor final con importes al azar sacados de las facturas reales a
      consumidor final del puestero (los últimos 12 meses), movidos ±10 % y redondeados a $100, sin pasar el tope por
@@ -57,10 +59,15 @@ def generar(cuit: str, fecha: dt.date, historicos: list[float] | None = None, me
         if plan.get("meta") is None:
             return {"fecha": fecha.isoformat(), "meta": None, "importes": [], "motivo": plan.get("motivo", "sin plan")}
         meta = next((d["importe"] for d in plan["dias"] if d["fecha"] == fecha), 0.0)
+        aj = pu.ajuste_acreditaciones(cuit, fecha, [x if x is not None else 1.0 for x in plan["estacionalidad"]["dow"]])
+        meta = round(meta + aj["ajuste"], 2)
+    else:
+        aj = {"ajuste": 0.0}
     hist = historicos if historicos is not None else montos_historicos(cuit, fecha)
     ya = facturado_hoy(cuit, fecha) if ya is None else ya
     falta = round(meta - ya, 2)
-    base = {"fecha": fecha.isoformat(), "meta": round(meta, 2), "ya_facturado": ya, "falta": max(falta, 0.0), "importes": []}
+    base = {"fecha": fecha.isoformat(), "meta": round(meta, 2), "ya_facturado": ya, "falta": max(falta, 0.0), "importes": [],
+            "acreditaciones": aj}
     if falta <= 0:
         return {**base, "motivo": "la meta del día ya está cubierta"}
     if not hist:

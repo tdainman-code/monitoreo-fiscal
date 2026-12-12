@@ -185,5 +185,18 @@ with open(os.path.join(_da, "2026-10.json"), "w") as fh:
 _ct2 = pu.controles("20000000019", dt.date(2026, 12, 12))[1]
 chk(_ct2["periodo"] == "2026-10" and round(_ct2["base_estimada"]) == 44_000 and not any("vendió" in a for a in _ct2["alertas"])
     and any("venta total" in a for a in _ct2["alertas"]), f"control: IIBB declarado sobre la venta total ({_ct2['base_estimada']})")
+# Acreditaciones: piso de lo vendido, ajuste hacia adelante (datos inventados)
+_ac = pa.leer_acreditaciones(pa.filas_de_texto("10/12/2026  Mercado Pago  350.000\n11/12/2026  Banco X cuenta 1  120.500,50\nTotal  470.500,50"))
+chk(len(_ac) == 2 and _ac[0]["importe"] == 350000 and _ac[1]["importe"] == 120500.5 and _ac[0]["cuenta"] == "Mercado Pago",
+    f"acreditaciones: lee fecha, importe y cuenta, saltea totales ({_ac})")
+_C3 = "20000000027"
+chk(pu.agregar_acreditaciones(_C3, _ac, "prueba") == 2 and pu.agregar_acreditaciones(_C3, _ac, "prueba") == 0, "acreditaciones: no se duplican")
+_pesos = [1.0] * 7
+_aj = pu.ajuste_acreditaciones(_C3, dt.date(2026, 12, 12), _pesos)
+chk(_aj["acreditado"] == 470500.5 and _aj["facturado"] == 0 and _aj["ajuste"] == round(470500.5 / 20, 2),
+    f"acreditaciones: la diferencia se reparte en los días que quedan del mes ({_aj['ajuste']})")
+chk(pu.ajuste_acreditaciones(_C3, dt.date(2026, 12, 11), _pesos)["acreditado"] == 350000,
+    "acreditaciones: solo cuenta las de días anteriores")
+chk(pu.ajuste_acreditaciones(_C3, dt.date(2027, 1, 5), _pesos)["ajuste"] == 0, "acreditaciones: mes sin acreditaciones, sin ajuste")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

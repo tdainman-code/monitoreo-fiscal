@@ -51,7 +51,7 @@
 {% else %}Comisión desde los Libros IVA: {{ com_libro.motivo }}.{% endif %}</p>
 <h2>Facturación nocturna a consumidor final</h2>
 <div class="caja" style="padding:10px">
-<p class="sutil">Cada noche (desde las 22 h) completa lo que falta del plan del día con facturas a consumidor final de importes al azar, parecidos a los reales del puestero. <a href="{{ url_for('puesto_nocturna', cuit=c.cuit) }}">Simular y ver el historial</a></p>
+<p class="sutil">Cada noche (desde las 22 h) completa lo que falta del plan del día con facturas a consumidor final de importes al azar, parecidos a los reales del puestero. <a href="{{ url_for('puesto_nocturna', cuit=c.cuit) }}">Simular y ver el historial</a> · <a href="{{ url_for('puesto_acreditaciones', cuit=c.cuit) }}">🏦 Acreditaciones</a></p>
 <label>Modo <select name="nocturna">{% for k, v in [('no', 'apagada'), ('borrador', 'arma el lote para confirmar'), ('automatica', 'se emite sola')] %}<option value="{{ k }}" {{ 'selected' if p.nocturna == k }}>{{ v }}</option>{% endfor %}</select></label>
 <label>Tope por factura $ <input name="nocturna_tope" value="{{ '%.0f' % p.nocturna_tope if p.nocturna_tope else '' }}" style="width:110px" placeholder="sin tope"></label>
 <label>IVA <select name="nocturna_iva">{% for k in ['10.5', '21', 'exento'] %}<option {{ 'selected' if p.nocturna_iva == k }}>{{ k }}</option>{% endfor %}</select></label>
