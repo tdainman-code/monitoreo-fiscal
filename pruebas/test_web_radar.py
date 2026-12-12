@@ -192,7 +192,8 @@ from robots_web import puesto as _pu  # noqa: E402
 _pu.BASE = os.path.join(os.environ.get("ROBOTS_WEB_DATOS", "/tmp"), "puesto")
 ok(cl.get("/puesto").status_code == 200, "puesto: lista de puesteros")
 cl.post("/puesto", data={"csrf": token(cl.get("/puesto").text), "accion": "alta", "cuit": C2})
-ok(all(cl.get(u).status_code == 200 for u in (f"/puesto/{C2}", f"/puesto/{C2}/estadistica", f"/puesto/{C2}/plan", "/puesto/mercado")),
+ok(all(cl.get(u).status_code == 200 for u in (f"/puesto/{C2}", f"/puesto/{C2}/estadistica", f"/puesto/{C2}/plan", "/puesto/mercado",
+                                               "/puesto/nuevo", f"/puesto/{C2}/claves")),
    "puesto: ficha, estadística, plan y referencia del mercado")
 # 12/12/2026: actas (pantallas)
 _ra = cl.get(f"/cliente/{C2}/actas?tipo=balance")

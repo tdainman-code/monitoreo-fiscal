@@ -13,7 +13,65 @@ def registrar(app, A):
     def _info(cuit):
         if not A.datos.CUIT_RE.match(cuit or "") or not A._puede(cuit) or cuit not in pu.puesteros():
             abort(404)
-        return A._cliente_info(cuit)
+        info = dict(A._cliente_info(cuit))
+        if not info.get("razon_social"):
+            info["razon_social"] = pu.puestero(cuit).get("razon_social", "")
+        return info
+
+    def _form_claves(cuit, razon, nuevo, volver):
+        return A._sin_cache(app.make_response(render_template(
+            "claves.html", nuevo=nuevo, c={**A._cliente_info(cuit), "razon_social": razon} if not nuevo else {"cuit": cuit, "razon_social": razon},
+            orgs=A.claves.ORGANISMOS, pend=[p for p in A.claves.pendientes() if not cuit or p["cuit"] == cuit],
+            res=[r for r in A.claves.resultados() if not cuit or r.get("cuit") == cuit], listo=A.claves.listo(),
+            volver_url=volver, titulo_nuevo="Nuevo puestero")))
+
+    @app.route("/puesto/nuevo", methods=["GET", "POST"])
+    @A.requiere_login
+    def puesto_nuevo():
+        """Alta de un puestero con su CUIT y sus claves: van a la MISMA bóveda del Monitoreo (sobre cifrado al robot;
+        la web nunca las ve) y queda dado de alta como cliente del Monitoreo y como puestero."""
+        if request.method == "POST":
+            A._controlar_csrf()
+            cuit = "".join(ch for ch in request.form.get("cuit", "") if ch.isdigit())
+            razon = request.form.get("razon", "").strip()
+            ya = any(c["cuit"] == cuit for c in A.datos.lista_clientes())
+            if not A.claves.cuit_valido(cuit):
+                flash("El CUIT no es válido: revisá los números", "error")
+            elif not razon:
+                flash("Falta el nombre o razón social", "error")
+            elif not ya and not request.form.get("k_ARCA"):
+                flash("Para dar de alta un puestero nuevo hace falta al menos la clave fiscal de ARCA", "error")
+            else:
+                env, err = A._procesar_claves(cuit, razon, True) if any(request.form.get(k) for k in request.form if k.startswith("k_")) else ([], "")
+                if (env or ya) and not err:
+                    if not A._ve_todos() and not (A.usuarios.datos_cliente(cuit) or {}).get("encargado"):
+                        A.usuarios.guardar_datos_cliente(cuit, {**(A.usuarios.datos_cliente(cuit) or {}), "encargado": session["usuario"]},
+                                                         session["usuario"])
+                    if cuit not in pu.puesteros():
+                        pu.alta(cuit, session["usuario"], razon)
+                    flash("Puestero agregado." + (f" Claves enviadas al robot ({', '.join(env)}): las comprueba en unos minutos "
+                                                  "y la clave ya no se muestra." if env else ""), "ok")
+                    return redirect(url_for("puesto_ficha", cuit=cuit))
+                if err:
+                    flash(err, "error")
+            return _form_claves(cuit, razon, True, url_for("puesto_inicio"))
+        return _form_claves("", "", True, url_for("puesto_inicio"))
+
+    @app.route("/puesto/<cuit>/claves", methods=["GET", "POST"])
+    @A.requiere_login
+    def puesto_claves(cuit):
+        info = _info(cuit)
+        if request.method == "POST":
+            A._controlar_csrf()
+            env, err = A._procesar_claves(cuit, "", False)
+            if env:
+                flash(f"Clave nueva enviada al robot ({', '.join(env)}). La comprueba en unos minutos. La clave ya no se muestra.", "ok")
+            elif not err:
+                flash("No escribiste ninguna clave nueva", "error")
+            if err:
+                flash(err, "error")
+            return redirect(url_for("puesto_claves", cuit=cuit))
+        return _form_claves(cuit, info.get("razon_social", ""), False, url_for("puesto_ficha", cuit=cuit))
 
     @app.route("/puesto", methods=["GET", "POST"])
     @A.requiere_login
@@ -35,7 +93,8 @@ def registrar(app, A):
                 flash(str(e), "error")
             return redirect(url_for("puesto_inicio"))
         rs = {c["cuit"]: c.get("razon_social", "") for c in A.datos.lista_clientes()}
-        lista = [{"cuit": c, "nombre": rs.get(c, c), **pu.puestero(c)} for c in pu.puesteros() if A._puede(c)]
+        lista = [{**pu.puestero(c), "cuit": c, "nombre": rs.get(c) or pu.puestero(c).get("razon_social") or c,
+                  "esperando": c not in rs} for c in pu.puesteros() if A._puede(c)]
         otros = sorted(({"cuit": c, "nombre": n} for c, n in rs.items() if c not in pu.puesteros() and A._puede(c)),
                        key=lambda x: x["nombre"])
         return render_template("puesto_inicio.html", lista=lista, otros=otros)
@@ -52,8 +111,16 @@ def registrar(app, A):
             except pu.ErrorPuesto as e:
                 flash(str(e), "error")
             return redirect(url_for("puesto_ficha", cuit=cuit))
+        mon = None
+        try:                                     # lo del Monitoreo de este CUIT (solo lectura)
+            f = A.datos.ficha(cuit)
+            mon = {"semaforo": f.get("semaforo"), "alertas": [a for a in f.get("alertas") or []
+                                                              if a.get("prioridad") in ("URGENTE", "ALTA", "Media")][:12],
+                   "accesos": info.get("accesos") or []}
+        except Exception:
+            mon = None
         return render_template("puesto_ficha.html", c=info, p=pu.puestero(cuit), productos=pu.productos(cuit),
-                               fuentes=pu.fuentes())
+                               fuentes=pu.fuentes(), mon=mon)
 
     @app.route("/puesto/<cuit>/estadistica", methods=["GET", "POST"])
     @A.requiere_login

@@ -76,11 +76,13 @@ def puestero(cuit: str) -> dict:
     return d
 
 
-def alta(cuit: str, por: str) -> None:
+def alta(cuit: str, por: str, razon_social: str = "") -> None:
     if os.path.exists(_ruta(cuit)):
         raise ErrorPuesto("Ese puestero ya está cargado")
     d = puestero(cuit)
     d["alta"] = {"por": por, "fecha": dt.date.today().isoformat()}
+    if razon_social:
+        d["razon_social"] = razon_social.strip()[:120]
     _guardar(_ruta(cuit), d)
 
 

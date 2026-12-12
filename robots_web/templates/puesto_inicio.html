@@ -6,12 +6,16 @@
 {% for x in lista %}<div class="caja" style="padding:12px">
 <h3 style="margin:0 0 4px">{{ x.nombre }}</h3><div class="sutil">{{ x.cuit }}{% if x.mercado %} · {{ x.mercado }}{% endif %}{% if x.puesto %} · puesto {{ x.puesto }}{% endif %}</div>
 <div class="sutil">{{ 'consignatario' if x.consignatario else 'compra y vende' }}{{ ' · cámara de frío' if x.camara_frio }}</div>
+{% if x.esperando %}<div style="color:#b45309">⏳ esperando que el robot compruebe la clave y lo dé de alta en el Monitoreo</div>{% endif %}
 <p style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0">
 <a class="boton" href="{{ url_for('puesto_estadistica', cuit=x.cuit) }}">📊 Estadística</a>
 <a class="boton" href="{{ url_for('puesto_plan', cuit=x.cuit) }}">📅 Plan del mes</a>
-<a class="boton gris" href="{{ url_for('puesto_ficha', cuit=x.cuit) }}">Ficha</a></p></div>{% endfor %}</div>
+<a class="boton gris" href="{{ url_for('puesto_ficha', cuit=x.cuit) }}">Ficha</a>
+<a class="boton gris" href="{{ url_for('puesto_claves', cuit=x.cuit) }}">🔐 Claves</a></p></div>{% endfor %}</div>
 {% else %}<p>Todavía no hay puesteros cargados.</p>{% endif %}
 <h2>Agregar un puestero</h2>
+<p><a class="boton" href="{{ url_for('puesto_nuevo') }}">➕ Puestero nuevo (CUIT y claves)</a> <span class="sutil">Las claves van a la misma bóveda del Monitoreo y queda dado de alta en los dos.</span></p>
+<p class="sutil">O, si ya es cliente del Monitoreo:</p>
 <form method="post" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="alta">
 <select name="cuit" required style="min-width:340px"><option value="">elegí el cliente del Monitoreo…</option>
 {% for o in otros %}<option value="{{ o.cuit }}">{{ o.nombre }} ({{ o.cuit }})</option>{% endfor %}</select> <button>Agregar</button></form>

@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block titulo %}{{ 'Nuevo cliente' if nuevo else 'Claves' }}{% endblock %}
 {% block cuerpo %}
-{% if nuevo %}<p><a href="{{ url_for('inicio') }}">← Clientes</a></p><h1>Nuevo cliente</h1>
-{% else %}<p><a href="{{ url_for('cliente', cuit=c.cuit) }}">← {{ c.razon_social or cuit_fmt(c.cuit) }}</a></p>
+{% if nuevo %}<p><a href="{{ volver_url or url_for('inicio') }}">← {{ 'Puesteros' if volver_url else 'Clientes' }}</a></p><h1>{{ titulo_nuevo or 'Nuevo cliente' }}</h1>
+{% else %}<p><a href="{{ volver_url or url_for('cliente', cuit=c.cuit) }}">← {{ c.razon_social or cuit_fmt(c.cuit) }}</a></p>
 <h1>Claves de {{ c.razon_social or cuit_fmt(c.cuit) }}</h1><p class="sutil">CUIT {{ cuit_fmt(c.cuit) }}</p>{% endif %}
 {% if not listo %}<div class="aviso error">La carga de claves todavía no está habilitada en el servidor (falta la llave del robot). Avisale al administrador.</div>{% endif %}
 
