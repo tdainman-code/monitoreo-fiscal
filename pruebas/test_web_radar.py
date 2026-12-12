@@ -954,6 +954,21 @@ escribir(f"{D}/{C2}/sifere/2026-10.json", {"periodo": "2026-10", "jurisdicciones
 _ia = cl2.get("/iibb_alicuotas?solo=1").text
 ok("461011" in _ia and "20.000,00" in _ia and "IIBB: revisión de alícuotas" in cl2.get("/mas").text,
    "IIBB: alícuota mayor que la de otro cliente con la misma actividad -> posible ahorro")
+# 12/12/2026 (Gaby): actividades sin movimiento en 12 meses, reventa vs industria y locales de ARBA
+from robots_web import analisis as _an  # noqa: E402
+_C14 = "30666666663"
+for _m in ("2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10"):
+    escribir(f"{D}/{_C14}/sifere/{_m}.json", {"periodo": _m, "jurisdicciones": {"902": {"actividades": [
+        {"codigo": "461011", "descripcion": "Venta al por mayor", "alicuota": 4.0, "base_imponible": 2000000.0},
+        {"codigo": "107309", "descripcion": "Elaboración", "alicuota": 1.5, "base_imponible": 500000.0},
+        {"codigo": "960990", "descripcion": "Servicios n.c.p.", "alicuota": 3.5, "base_imponible": 0.0}]}}})
+_C15 = "20555555554"
+escribir(f"{D}/{_C15}/arba/2026-10.json", {"periodo": "2026-10", "actividades": [{"codigo": "620100", "descripcion": "Software",
+         "alicuota": 3.5, "base_imponible": 800000.0}]})
+_fa = {(f["cuit"], f["codigo"]): f for f in _an.alicuotas_iibb([(_C14, "C14"), (_C15, "C15")], hoy=_dt.date(2026, 11, 15))}
+ok(_fa[(_C14, "960990")]["sin_movimiento"] and not _fa[(_C14, "461011")]["sin_movimiento"], "IIBB: actividad sin movimiento en los meses vistos")
+ok((_fa[(_C14, "461011")]["industria"] or {}).get("ahorro_mes") == 50000.0, "IIBB: reventa al 4 % con industria al 1,5 % en la misma jurisdicción")
+ok(_fa[(_C15, "620100")]["fuente"] == "Local ARBA" and _fa[(_C15, "620100")]["jur"] == "902", "IIBB: suma a los locales de ARBA")
 # 03/12/2026: estado público (solo cantidades) y motivo por cliente de la DDJJ de IVA no leída
 import flask as _fl  # noqa: E402
 _ep = _app.app.test_client().get("/estado/iva_ddjj")

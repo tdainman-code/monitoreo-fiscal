@@ -1,27 +1,35 @@
 {% extends "base.html" %}{% block titulo %}IIBB: revisión de alícuotas{% endblock %}
 {% block cuerpo %}
 <h1>Ingresos Brutos: revisión de alícuotas</h1>
-<p class="sutil">Actividades (código), base imponible y alícuota de la última DDJJ de Convenio Multilateral (SIFERE CM03) de cada cliente.
+<p class="sutil">Actividades (código), base imponible y alícuota de la última DDJJ de Convenio Multilateral (SIFERE CM03) de cada cliente, y de la DJ local de ARBA de los locales de Buenos Aires.
  Cada alícuota se compara con la <b>menor</b> que declaran otros clientes del estudio para la misma actividad y jurisdicción: si es mayor,
  revisar si corresponde una alícuota reducida o un encuadre distinto (industria, PyME, otra actividad). El posible ahorro es la base del mes × la diferencia.
  Es una señal para revisar, no una conclusión: la alícuota depende también de los ingresos del año anterior y de la ley tarifaria.</p>
 <form method="get" class="filtros"><label>Jurisdicción <select name="jur" onchange="this.form.submit()"><option value="">Todas</option>
  {% for j in jurs %}<option value="{{ j }}" {{ 'selected' if j == jur }}>{{ j }} {{ nombres_jur.get(j, '') }}</option>{% endfor %}</select></label>
- <label><input type="checkbox" name="solo" value="1" {{ 'checked' if solo }} onchange="this.form.submit()"> solo donde otro cliente paga menos</label></form>
+ <label><input type="checkbox" name="solo" value="1" {{ 'checked' if solo }} onchange="this.form.submit()"> solo donde otro cliente paga menos</label>
+ <label>Ver <select name="ver" onchange="this.form.submit()"><option value="">todo</option>
+ <option value="sin_mov" {{ 'selected' if ver == 'sin_mov' }}>actividades sin movimiento en 12 meses ({{ n_sin_mov }})</option>
+ <option value="industria" {{ 'selected' if ver == 'industria' }}>reventa con alícuota mayor que su industria ({{ n_ind }})</option></select></label></form>
 <div class="kpis totales">
  <div class="kpi"><span class="sutil">Clientes</span><b>{{ n_clientes }}</b></div>
  <div class="kpi"><span class="sutil">Renglones</span><b>{{ filas|length }}</b></div>
  <div class="kpi amarillo"><span class="sutil">Posible ahorro por mes</span><b>{{ ahorro|pesos }}</b></div>
+ <div class="kpi amarillo"><span class="sutil">Reventa vs. industria / mes</span><b>{{ ahorro_ind|pesos }}</b></div>
+ <div class="kpi"><span class="sutil">Actividades sin movimiento</span><b>{{ n_sin_mov }}</b></div>
 </div>
 {% if filas %}<table class="tabla"><thead><tr><th>Cliente</th><th>DDJJ</th><th>Jurisdicción</th><th>Actividad</th><th class="num">Base del mes</th>
- <th class="num">Alícuota</th><th class="num">Menor en el estudio</th><th class="num">Posible ahorro / mes</th></tr></thead><tbody>
+ <th class="num">Alícuota</th><th class="num">Menor en el estudio</th><th class="num">Posible ahorro / mes</th><th>Revisar</th></tr></thead><tbody>
 {% for f in filas %}<tr class="{{ 'fila-amarilla' if f.diferencia > 0 }}">
  <td><a href="{{ url_for('cliente_seccion', cuit=f.cuit, seccion='iibb') }}">{{ f.nombre }}</a></td>
  <td>{{ periodo_txt(f.periodo) }}</td><td>{{ f.jur }} {{ nombres_jur.get(f.jur, '') }}</td>
  <td><b>{{ f.codigo }}</b> {{ f.descripcion }}</td><td class="num">{{ f.base|pesos }}</td>
  <td class="num">{{ f.alicuota|dec }} %</td>
  <td class="num">{% if f.diferencia > 0 %}{{ f.minima|dec }} % <span class="sutil">({{ f.minima_de }})</span>{% elif f.otros %}<span class="sutil">igual o menor que otros {{ f.otros }}</span>{% else %}<span class="sutil">sin otro cliente con esta actividad</span>{% endif %}</td>
- <td class="num" style="{{ 'color:var(--rojo);font-weight:600' if f.ahorro_mes > 0 }}">{{ f.ahorro_mes|pesos if f.ahorro_mes else '—' }}</td></tr>{% endfor %}
+ <td class="num" style="{{ 'color:var(--rojo);font-weight:600' if f.ahorro_mes > 0 }}">{{ f.ahorro_mes|pesos if f.ahorro_mes else '—' }}</td>
+ <td>{% if f.sin_movimiento %}<div>⚪ sin movimiento en {{ f.meses_vistos }} meses: ¿dar de baja la actividad?</div>{% endif %}
+ {% if f.industria %}<div>🏭 también declara industria ({{ f.industria.codigo }}, {{ f.industria.alicuota|dec }} %): si lo vendido es producción propia, va con la alícuota de industria · {{ f.industria.ahorro_mes|pesos }}/mes</div>{% endif %}
+ {% if f.fuente != 'Convenio' %}<div class="sutil">{{ f.fuente }}</div>{% endif %}</td></tr>{% endfor %}
 </tbody></table>
 {% else %}<p class="sutil">Todavía no hay actividades leídas. El robot las toma del detalle de la DDJJ de Convenio en la corrida completa del fin de semana
  (vuelve a leer las dos últimas DDJJ de cada cliente de Convenio).</p>{% endif %}

@@ -730,27 +730,67 @@ def _corto(v: float) -> str:
     return f"{v:.0f}"
 
 
-def alicuotas_iibb(cuits_nombres: list[tuple[str, str]]) -> list[dict]:
+def _division_naes(codigo: str) -> int | None:
+    c = re.sub(r"\D", "", str(codigo or ""))
+    return int(c[:2]) if len(c) >= 5 else None
+
+
+def es_industria(codigo: str) -> bool:
+    d = _division_naes(codigo)
+    return d is not None and 10 <= d <= 33          # NAES: industria manufacturera (divisiones 10 a 33)
+
+
+def es_reventa(codigo: str) -> bool:
+    d = _division_naes(codigo)
+    return d is not None and 45 <= d <= 47          # NAES: comercio mayorista y minorista
+
+
+def alicuotas_iibb(cuits_nombres: list[tuple[str, str]], hoy=None) -> list[dict]:
     """Gaby 02/12/2026: revisión de alícuotas de IIBB. Última DDJJ de Convenio (SIFERE CM03) de cada cliente con sus
     actividades por jurisdicción (código, alícuota, base). Se compara cada alícuota con la MENOR que declaran otros
     clientes del estudio para el mismo código y jurisdicción: si es mayor, puede haber una alícuota reducida o un
-    encuadre distinto (industria, PyME, otra actividad) -> posible ahorro = base del mes × diferencia."""
+    encuadre distinto (industria, PyME, otra actividad) -> posible ahorro = base del mes × diferencia.
+    12/12/2026 (Gaby): también los locales de ARBA (DJ con actividades), las actividades sin movimiento en 12 meses (dar
+    de baja) y reventa contra industria del mismo cliente en la misma jurisdicción."""
+    import datetime as _dt
+    hoy = hoy or _dt.date.today()
+    corte = f"{hoy.year - 1}-{hoy.month:02d}"
     filas = []
     for cuit, nombre in cuits_nombres:
-        rutas = sorted(glob.glob(os.path.join(datos.DATOS, cuit, "sifere", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")))
-        for ruta in reversed(rutas):
-            d = _leer(ruta)
-            jurs = (d or {}).get("jurisdicciones") or {}
-            if any((v or {}).get("actividades") for v in jurs.values()):
-                for j, v in jurs.items():
-                    for a in (v or {}).get("actividades") or []:
-                        if a.get("alicuota") is None:
-                            continue
-                        filas.append({"cuit": cuit, "nombre": nombre, "periodo": d.get("periodo", ""), "jur": j,
-                                      "codigo": str(a.get("codigo") or ""), "descripcion": a.get("descripcion") or "",
-                                      "alicuota": float(a["alicuota"]), "base": a.get("base_imponible") or 0.0,
-                                      "impuesto": a.get("impuesto")})
-                break
+        movs: dict = {}          # (jur, codigo) -> [bases de los últimos 12 meses]
+        ult: dict = {}           # fuente -> (periodo, ddjj, actividades) de la última con actividades
+        for fuente, patron in (("Convenio", os.path.join(datos.DATOS, cuit, "sifere", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")),
+                               ("Local ARBA", os.path.join(datos.DATOS, cuit, "arba", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json"))):
+            rutas = sorted(glob.glob(patron))
+            for ruta in rutas:
+                per = os.path.basename(ruta)[:7]
+                d = _leer(ruta) or {}
+                acts = []
+                if fuente == "Convenio":
+                    for j, v in ((d.get("jurisdicciones") or {}).items()):
+                        acts += [(j, a) for a in (v or {}).get("actividades") or []]
+                else:
+                    acts = [("902", a) for a in d.get("actividades") or []]
+                if not acts:
+                    continue
+                if per > corte:
+                    for j, a in acts:
+                        movs.setdefault((j, str(a.get("codigo") or "")), []).append(float(a.get("base_imponible") or 0))
+                ult[fuente] = (per, d, acts)       # rutas ordenadas: queda la última
+        fuente = "Convenio" if "Convenio" in ult else "Local ARBA" if "Local ARBA" in ult else None
+        if not fuente:
+            continue
+        per, d, acts = ult[fuente]
+        for j, a in acts:
+            if a.get("alicuota") is None:
+                continue
+            k = (j, str(a.get("codigo") or ""))
+            bases = movs.get(k) or []
+            filas.append({"cuit": cuit, "nombre": nombre, "periodo": d.get("periodo", "") or per, "jur": j, "fuente": fuente,
+                          "codigo": k[1], "descripcion": a.get("descripcion") or "",
+                          "alicuota": float(a["alicuota"]), "base": a.get("base_imponible") or 0.0,
+                          "impuesto": a.get("impuesto"),
+                          "sin_movimiento": len(bases) >= 6 and not any(b > 0 for b in bases), "meses_vistos": len(bases)})
     minimo: dict = {}
     for f in filas:
         k = (f["jur"], f["codigo"])
@@ -763,7 +803,16 @@ def alicuotas_iibb(cuits_nombres: list[tuple[str, str]]) -> list[dict]:
         dif = (f["alicuota"] - m[0]) if m and m[1] != f["nombre"] else 0.0
         f["diferencia"] = round(dif, 4) if dif > 0 else 0.0
         f["ahorro_mes"] = round((f["base"] or 0) * f["diferencia"] / 100, 2)
-    filas.sort(key=lambda f: (-f["ahorro_mes"], f["nombre"].upper(), f["jur"], f["codigo"]))
+        f["industria"] = None
+        if es_reventa(f["codigo"]) and f["base"]:
+            ind = [g for g in filas if g["cuit"] == f["cuit"] and g["jur"] == f["jur"] and es_industria(g["codigo"])
+                   and g["alicuota"] < f["alicuota"]]
+            if ind:
+                g = min(ind, key=lambda x: x["alicuota"])
+                f["industria"] = {"codigo": g["codigo"], "alicuota": g["alicuota"],
+                                  "ahorro_mes": round(f["base"] * (f["alicuota"] - g["alicuota"]) / 100, 2)}
+    filas.sort(key=lambda f: (-max(f["ahorro_mes"], (f["industria"] or {}).get("ahorro_mes", 0)), -int(f["sin_movimiento"]),
+                              f["nombre"].upper(), f["jur"], f["codigo"]))
     return filas
 
 

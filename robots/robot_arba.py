@@ -250,8 +250,39 @@ def _detalle(page, comprobante: str, cuit: str, periodo: str) -> dict:
         raise arca.ErrorRobot(f"ARBA: no se encontró 'Impuesto determinado de período' en la DJ {comprobante}")
     grav = re.search(r"Monto imponible declarado total\s*\$?\s*([\d\.]+,\d{2})", txt)
     tipo = re.search(r"Tipo de DJ:\s*(\S+)", txt)
+    try:                       # 12/12/2026: actividades de la DJ (para la revisión de alícuotas); si no se leen, no falla
+        acts = leer_actividades(page.evaluate("""() => [...document.querySelectorAll('tr')].map(r =>
+            [...r.cells].map(c => c.innerText.replace(/\\s+/g, ' ').trim()))"""))
+    except Exception:
+        acts = []
     return {"cuit": cuit, "periodo": periodo, "comprobante": comprobante, "tipo": tipo[1] if tipo else "",
-            "impuesto_determinado": importe(m_imp[1]), "base_imponible": importe(grav[1]) if grav else None}
+            "impuesto_determinado": importe(m_imp[1]), "base_imponible": importe(grav[1]) if grav else None,
+            "actividades": acts}
+
+
+def leer_actividades(filas: list[list[str]]) -> list[dict]:
+    """Renglones de la DJ con código de actividad (6 dígitos), alícuota (%) y monto imponible. Sin la pantalla relevada
+    todavía: se toma el renglón que tiene un código NAES y, de sus importes, la alícuota (el número chico con decimales,
+    hasta 20) y la base (el mayor)."""
+    out = []
+    for f in filas or []:
+        cod = next((c for c in f if re.fullmatch(r"\d{6}", c or "")), None)
+        if not cod:
+            continue
+        nums = []
+        for c in f:
+            if c == cod:
+                continue
+            m = re.fullmatch(r"\$?\s*(-?[\d.]+,\d{1,4})\s*%?", c or "")
+            if m:
+                nums.append((importe(m[1]), "%" in c))
+        alic = next((n for n, pct in nums if pct), None) or next((n for n, _ in nums if 0 < n <= 20), None)
+        base = max((n for n, _ in nums if n != alic), default=None)
+        if alic is None:
+            continue
+        desc = next((c for c in f if c and c != cod and not re.search(r"\d,\d", c) and len(c) > 3), "")
+        out.append({"codigo": cod, "descripcion": desc[:120], "alicuota": alic, "base_imponible": base or 0.0})
+    return out
 
 
 def _ventanas(periodos: list[str], largo: int = 6):
@@ -290,9 +321,12 @@ def paso(cuit: str, cit: str, periodos: list[str], estado: dict, forzar: bool = 
                             continue
                         if os.path.exists(ruta) and not forzar:
                             with open(ruta, encoding="utf-8") as fh:
-                                if json.load(fh).get("comprobante") == ultimas[per]["comprobante"]:
-                                    estado[per] = "ya bajado"
-                                    continue
+                                viejo = json.load(fh)
+                            # 12/12/2026: las 2 últimas DJ bajadas antes de leer actividades se vuelven a abrir una vez
+                            if viejo.get("comprobante") == ultimas[per]["comprobante"] and (
+                                    "actividades" in viejo or per not in sorted(periodos)[-2:]):
+                                estado[per] = "ya bajado"
+                                continue
                         if page.locator("#resultados").count() == 0:
                             page = _ir_busqueda(page)
                             _buscar(page, ventana[0], ventana[-1])

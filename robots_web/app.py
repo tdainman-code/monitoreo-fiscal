@@ -1722,15 +1722,24 @@ def iibb_alicuotas():
     filas = analisis.alicuotas_iibb(clientes)
     jur = request.args.get("jur", "")
     solo = request.args.get("solo") == "1"
+    ver = request.args.get("ver", "")
     jurs = sorted({f["jur"] for f in filas})
+    n_sin_mov = sum(1 for f in filas if f["sin_movimiento"])
+    n_ind = sum(1 for f in filas if f["industria"])
     if jur:
         filas = [f for f in filas if f["jur"] == jur]
     if solo:
         filas = [f for f in filas if f["diferencia"] > 0]
+    if ver == "sin_mov":
+        filas = [f for f in filas if f["sin_movimiento"]]
+    elif ver == "industria":
+        filas = [f for f in filas if f["industria"]]
     usuarios.registrar(session["usuario"], "revisión de alícuotas IIBB", jur, _ip())
     return render_template("iibb_alicuotas.html", filas=filas, jurs=jurs, jur=jur, solo=solo, nombres_jur=datos.JUR_CM,
+                           ver=ver, n_sin_mov=n_sin_mov, n_ind=n_ind,
                            periodo_txt=analisis.periodo_txt, n_clientes=len({f["cuit"] for f in filas}),
-                           ahorro=round(sum(f["ahorro_mes"] for f in filas), 2))
+                           ahorro=round(sum(f["ahorro_mes"] for f in filas), 2),
+                           ahorro_ind=round(sum((f["industria"] or {}).get("ahorro_mes", 0) for f in filas), 2))
 
 
 @app.route("/proyeccion_iva/leer_ddjj", methods=["POST"])

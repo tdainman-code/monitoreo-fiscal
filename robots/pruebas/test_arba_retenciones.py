@@ -67,5 +67,10 @@ _ban = ag.leer_csv("Retenciones Bancarias", 'sep=,\ncuit,razonSocial,fechaPresen
                    '"49507099.9","693099.38","0.02","15941.28","2","1910072855007201390246",\n')
 ok(len(_ban) == 1 and _ban[0]["importe"] == 15941.28 and _ban[0]["cbu"] == "1910072855007201390246"
    and _ban[0]["operacion"] == "RETENCION", "AGIP bancarias: lo recaudado para CABA y el CBU")
+# 12/12/2026: actividades de la DJ local de ARBA (revisión de alícuotas)
+from robots.robot_arba import leer_actividades as _la  # noqa: E402
+_acts = _la([["620100", "Servicios de consultores en informática", "800.000,00", "3,50 %", "28.000,00"], ["Total", "800.000,00"]])
+ok(_acts == [{"codigo": "620100", "descripcion": "Servicios de consultores en informática", "alicuota": 3.5,
+              "base_imponible": 800000.0}], "ARBA: actividad, alícuota y base de la DJ")
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)
