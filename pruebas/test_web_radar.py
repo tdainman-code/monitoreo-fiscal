@@ -187,6 +187,10 @@ r = cl.get("/")
 ok("BH SOLUCIONES" in r.text and r.text.count("punto rojo") >= 2, "panel con semáforo (incluye D/C crítica / AGIP)")
 ok("relación D/C crítica" in r.text or "aviso(s) de AGIP" in r.text, "motivo del rojo nuevo en el panel")
 r = cl.get(f"/cliente/{C2}")
+# 12/12/2026: actas (pantallas)
+_ra = cl.get(f"/cliente/{C2}/actas?tipo=balance")
+ok(_ra.status_code == 200 and "Armar el borrador" in _ra.text and "Datos de la sociedad" in _ra.text, "actas: pantalla del cliente con el modelo")
+ok(cl.get("/actas").status_code == 200, "actas: lista de todas las sociedades")
 r2 = cl.get(f"/cliente/{C2}/relacion")
 ok(r2.status_code == 200 and all(t in r2.text for t in ("Cargas sociales (F.931)", "Total erogaciones", "SALDO MENSUAL",
    "Índice erogaciones / ventas", "Índice acumulado", "Margen de utilidad bruto", "IIBB determinado")),

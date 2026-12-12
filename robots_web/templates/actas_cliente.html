@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% block titulo %}Actas · {{ c.razon_social }}{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('cliente', cuit=c.cuit) }}">← {{ c.razon_social or c.cuit }}</a> · <a href="{{ url_for('actas_lista') }}">Todas las actas</a></p>
+<h1>📜 Actas · {{ s.denominacion or c.razon_social }}</h1>
+{% for r in recordatorios %}<p class="caja" style="padding:6px 10px;background:{{ {'rojo': '#fee2e2', 'amarillo': '#fef3c7', 'gris': '#f1f5f9'}[r.nivel] }}">{{ '⚠' if r.nivel != 'gris' else '·' }} {{ r.texto }}</p>{% endfor %}
+
+<h2>Nueva acta</h2>
+<form method="get" style="margin-bottom:8px">Modelo: <select name="tipo" onchange="this.form.submit()"><option value="">elegí…</option>
+{% for k, m in modelos.items() %}<option value="{{ k }}" {{ 'selected' if k == tipo }}>{{ m.nombre }}{{ ' (directorio)' if m.organo == 'directorio' }}</option>{% endfor %}</select></form>
+{% if tipo %}<form method="post" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="nueva"><input type="hidden" name="tipo" value="{{ tipo }}">
+<table class="tabla">
+{% for k, nom, t in comunes + modelos[tipo].campos %}<tr><td style="width:38%">{{ nom }}</td><td>
+{% if t == 'fecha' %}<input type="date" name="{{ k }}" value="{{ hoy if k == 'fecha' else (cierre.isoformat() if k == 'cierre_ejercicio' and cierre else '') }}">
+{% elif t == 'largo' %}<textarea name="{{ k }}" rows="3" style="width:100%">{% if k == 'nuevas_autoridades' %}{% for a in s.autoridades %}{{ a.cargo }}: {{ a.nombre }}
+{% endfor %}{% elif k == 'aportes' %}{% for x in socios %}{{ x.nombre }}: 
+{% endfor %}{% endif %}</textarea>
+{% elif t == 'sino' %}<select name="{{ k }}"><option value="no">no</option><option value="si">sí</option></select>
+{% elif t == 'moneda' %}<select name="{{ k }}"><option value="PES">pesos</option><option value="DOL">dólares</option></select>
+{% else %}<input name="{{ k }}" style="width:100%" {% if k == 'hora' %}value="12:00"{% endif %} {% if t == 'importe' %}inputmode="decimal" placeholder="$"{% endif %}>{% endif %}
+</td></tr>{% endfor %}
+<tr><td>Número de acta (opcional)</td><td><input name="numero" style="width:120px"></td></tr></table>
+<p><button>Armar el borrador</button> <small class="sutil">Sale con los datos de la sociedad (abajo). Después se puede corregir el texto antes de imprimirlo.</small></p></form>{% endif %}
+
+<h2>Historial</h2>
+{% if actas %}<table class="tabla"><tr><th>Fecha</th><th>Nº</th><th>Acta</th><th>Estado</th><th>Escaneo</th></tr>
+{% for a in actas %}<tr><td>{{ a.fecha|fecha }}</td><td>{{ a.numero }}</td><td><a href="{{ url_for('acta_ver', cuit=c.cuit, aid=a.id) }}">{{ a.nombre }}</a></td>
+<td>{{ a.estado }}</td><td>{% for e in a.escaneos %}<a href="{{ url_for('acta_escaneo', cuit=c.cuit, archivo=e.archivo) }}">📎</a>{% endfor %}</td></tr>{% endfor %}</table>
+{% else %}<p class="sutil">Todavía no hay actas.</p>{% endif %}
+
+<h2>Datos de la sociedad</h2>
+<form method="post" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="sociedad">
+<p><label>Tipo <select name="tipo">{% for t in tipos %}<option {{ 'selected' if t == s.tipo }}>{{ t }}</option>{% endfor %}</select></label>
+<label>Denominación <input name="denominacion" value="{{ s.denominacion }}" style="min-width:260px"></label>
+<label>Cierre de ejercicio (día/mes) <input name="cierre" value="{{ s.cierre }}" placeholder="31/12" style="width:70px"></label></p>
+<p><label>Sede social <input name="sede" value="{{ s.sede }}" style="min-width:320px"></label>
+<label>Ciudad <input name="ciudad" value="{{ s.ciudad }}" style="min-width:240px"></label></p>
+<h3>Autoridades</h3><p><label>Vence el mandato <input type="date" name="mandato_vence" value="{{ s.mandato_vence }}"></label></p>
+<table class="tabla"><tr><th>Cargo</th><th>Nombre</th><th>DNI</th></tr>
+{% for i in range((s.autoridades|length) + 2) %}{% set a = s.autoridades[i] if i < s.autoridades|length else {} %}<tr>
+<td><input name="autoridades-{{ i }}-cargo" value="{{ a.cargo or '' }}" placeholder="{{ 'Presidente / Socio Gerente' if i == 0 else 'Director Suplente' }}"></td>
+<td><input name="autoridades-{{ i }}-nombre" value="{{ a.nombre or '' }}" style="min-width:240px"></td><td><input name="autoridades-{{ i }}-dni" value="{{ a.dni or '' }}"></td></tr>{% endfor %}</table>
+<h3>Socios / accionistas</h3>
+<table class="tabla"><tr><th>Nombre</th><th>DNI / CUIT</th><th>Cantidad de {{ 'acciones' if s.tipo in ('S.A.', 'S.A.S.') else 'cuotas' }}</th><th>Valor nominal</th><th>%</th></tr>
+{% for i in range((s.socios|length) + 2) %}{% set x = socios[i] if i < socios|length else {} %}<tr>
+<td><input name="socios-{{ i }}-nombre" value="{{ x.nombre or '' }}" style="min-width:240px"></td><td><input name="socios-{{ i }}-dni" value="{{ x.dni or '' }}"></td>
+<td><input name="socios-{{ i }}-cantidad" value="{{ '%g'|format(x.cantidad) if x.cantidad else '' }}"></td><td><input name="socios-{{ i }}-valor" value="{{ '%g'|format(x.valor) if x.valor else '' }}"></td>
+<td>{{ '%g'|format(x.porcentaje) ~ ' %' if x.porcentaje else '' }}</td></tr>{% endfor %}</table>
+<p><button>Guardar los datos de la sociedad</button></p></form>
+{% endblock %}

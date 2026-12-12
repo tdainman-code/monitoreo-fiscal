@@ -245,7 +245,10 @@ def leer_archivo(nombre: str, contenido: bytes, mime: str, fichas: list[dict] | 
         sep = ";" if t.count(";") > t.count(",") else ","
         return leer_tabla([r for r in csv.reader(io.StringIO(t), delimiter=sep)], fichas, defecto_cond)
     if ext == ".pdf":
-        from pypdf import PdfReader
+        try:
+            from pypdf import PdfReader
+        except ImportError:
+            raise ErrorCarga("El lector de PDF todavía no está instalado en el servidor: pegá el texto o subí el Excel")
         texto = "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(contenido)).pages[:20])
         return leer_texto(texto, fichas, defecto_cond)
     if ext in (".txt", ".text") or (mime or "").startswith("text/"):

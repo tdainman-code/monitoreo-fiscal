@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block titulo %}{{ a.nombre }}{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('actas_cliente', cuit=c.cuit) }}">← Actas de {{ c.razon_social or c.cuit }}</a></p>
+<h1>{{ a.nombre }} · {{ a.fecha|fecha }}</h1>
+<p>Estado: <b>{{ a.estado }}</b> · creada por {{ a.creada_por }} · <a class="boton chico" href="{{ url_for('acta_docx', cuit=c.cuit, aid=a.id) }}">⬇ Word</a></p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<p><label>Nº de acta <input name="numero" value="{{ a.numero }}" style="width:90px"></label>
+<label>Estado <select name="estado">{% for e in estados %}<option {{ 'selected' if e == a.estado }}>{{ e }}</option>{% endfor %}</select></label></p>
+<textarea name="texto" rows="28" style="width:100%;max-width:960px;font-family:'Times New Roman',serif;font-size:15px" {{ 'readonly' if a.estado != 'borrador' }}>{{ a.texto }}</textarea>
+<p><button>Guardar</button> <small class="sutil">{% if a.estado == 'borrador' %}El texto se puede corregir mientras está en borrador.{% else %}Firmada: el texto ya no se cambia (para corregir, pasala a borrador).{% endif %}</small></p></form>
+<h2>Escaneo de la firmada</h2>
+{% for e in a.escaneos %}<p>📎 <a href="{{ url_for('acta_escaneo', cuit=c.cuit, archivo=e.archivo) }}">{{ e.archivo }}</a> <span class="sutil">({{ e.por }}, {{ e.fecha.replace('T', ' ') }})</span></p>{% endfor %}
+<form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<input type="file" name="escaneo" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"> <button class="gris">Subir el escaneo</button> <small class="sutil">Al subirlo, el borrador pasa a «firmada».</small></form>
+{% if a.historia %}<h2>Cambios</h2><ul>{% for h in a.historia %}<li>{{ h.fecha.replace('T', ' ') }}: {{ h.de }} → {{ h.a }} ({{ h.por }})</li>{% endfor %}</ul>{% endif %}
+{% endblock %}

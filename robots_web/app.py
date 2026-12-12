@@ -3390,3 +3390,5 @@ def _500(e):
 from . import facturador_web as _facturador_web  # noqa: E402
 import sys as _sys  # noqa: E402
 _facturador_web.registrar(app, _sys.modules[__name__])
+from . import actas_web as _actas_web  # noqa: E402  (12/12/2026: repositorio de actas)
+_actas_web.registrar(app, _sys.modules[__name__])

@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block titulo %}Actas{% endblock %}
+{% block cuerpo %}
+<h1>📜 Actas de las sociedades</h1>
+<p class="sutil">Personas jurídicas y fideicomisos: modelos de actas, historial (borrador → firmada → transcripta) y recordatorios del balance (4 meses del cierre) y del mandato de las autoridades.</p>
+{% if filas %}<table class="tabla"><tr><th>Sociedad</th><th>Tipo</th><th>Actas</th><th>Recordatorios</th></tr>
+{% for f in filas %}<tr><td><a href="{{ url_for('actas_cliente', cuit=f.cuit) }}">{{ f.razon_social or f.cuit }}</a></td><td>{{ f.tipo or '—' }}</td><td>{{ f.n }}</td>
+<td>{% for r in f.recordatorios %}<div style="color:{{ {'rojo': '#b91c1c', 'amarillo': '#b45309', 'gris': '#64748b'}[r.nivel] }}">{{ '⚠' if r.nivel != 'gris' else '·' }} {{ r.texto }}</div>{% else %}<span class="sutil">al día</span>{% endfor %}</td></tr>{% endfor %}</table>
+{% else %}<p>Todavía no hay sociedades con los datos de actas cargados.</p>{% endif %}
+{% if sin %}<h2>Sin datos de actas ({{ sin|length }})</h2>
+<p class="sutil">Personas jurídicas de la cartera a las que todavía no se les cargó la sociedad (tipo, cierre, autoridades y socios). Sin eso no hay recordatorios.</p>
+<p>{% for x in sin %}<a href="{{ url_for('actas_cliente', cuit=x.cuit) }}">{{ x.razon_social or x.cuit }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% endblock %}

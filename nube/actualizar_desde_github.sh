@@ -85,6 +85,11 @@ instalar_desde() {   # $1 = carpeta con robots/ y robots_web/
   /opt/robots-web/venv/bin/python -c "import openpyxl" 2>/dev/null || /opt/robots-web/venv/bin/pip install -q openpyxl \
       || /opt/robots-web/venv/bin/pip install -q --no-cache-dir openpyxl \
       || echo "$(date) ERROR: no se pudo instalar openpyxl en la web" >> "$LOG"
+  # 12/12/2026: carga libre del facturador (PDF) y actas (Word) en la web
+  for m in "pypdf:pypdf" "docx:python-docx"; do
+    /opt/robots-web/venv/bin/python -c "import ${m%%:*}" 2>/dev/null || /opt/robots-web/venv/bin/pip install -q "${m#*:}" \
+        || echo "$(date) ERROR: no se pudo instalar ${m#*:} en la web" >> "$LOG"
+  done
   rm -f /etc/cron.d/monitoreo-revisiones      # 25/11/2026: el reporte por mail de revisiones no va (Tomás)
   # 08/12/2026 (Gaby: "tengo que tocar muchas veces"): la web atiende más pedidos a la vez (3 procesos x 4 hilos):
   # con 3 procesos solos, una página pesada (Tablero, Robots) y los clics repetidos hacían cola.

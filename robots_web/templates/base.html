@@ -74,6 +74,7 @@ body.navegando{cursor:progress}
     <a class="{{ 'activo' if ep in ('proyeccion_iva', 'proyeccion_iva_cliente') }}" href="{{ url_for('proyeccion_iva') }}"><i>％</i><span>Proyección de IVA</span></a>
     <a class="{{ 'activo' if ep in ('pantalla_asientos', 'asientos_inicio') }}" href="{{ url_for('asientos_inicio') }}"><i>⇄</i><span>Asientos contables</span></a>
     <a class="{{ 'activo' if ep in ('biblioteca_general', 'biblioteca_cliente') }}" href="{{ url_for('biblioteca_general') }}"><i>❐</i><span>Biblioteca</span></a>
+    <a class="{{ 'activo' if ep in ('actas_lista', 'actas_cliente', 'acta_ver') }}" href="{{ url_for('actas_lista') }}"><i>📜</i><span>Actas</span></a>
     <a class="{{ 'activo' if ep not in ('inicio', 'cliente', 'cliente_seccion', 'cliente_claves', 'datos_del_cliente', 'alertas', 'cartera', 'pantalla_avisos', 'pantalla_asientos', 'asientos_inicio', 'biblioteca_general', 'biblioteca_cliente', 'revisiones_diarias', 'listado_clientes', 'baja_cliente', 'proyeccion_iva', 'proyeccion_iva_cliente') }}" href="{{ url_for('mas') }}"><i>⚙</i><span>Más</span></a>
   </nav>
   <div class="yo"><a href="{{ url_for('mi_clave') }}" title="Cambiar contraseña"><span class="avatar">{{ (session.nombre or '?')[:1] }}</span>{{ session.nombre }}</a><a class="salir" href="{{ url_for('salir') }}">Salir</a></div>

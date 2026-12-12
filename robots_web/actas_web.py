@@ -1,0 +1,124 @@
+"""Pantallas del repositorio de actas (12/12/2026). Ver actas.py."""
+from __future__ import annotations
+
+import datetime as dt
+import re
+
+from flask import Response, abort, flash, redirect, render_template, request, send_file, session, url_for
+
+from . import actas as ac
+
+
+def es_juridica(cuit: str) -> bool:
+    return bool(re.match(r"^(30|33|34)\d{9}$", cuit or ""))
+
+
+def registrar(app, A):
+    def _cliente(cuit):
+        if not A.datos.CUIT_RE.match(cuit or "") or not A._puede(cuit):
+            abort(404)
+        return A._cliente_info(cuit)
+
+    @app.route("/actas")
+    @A.requiere_login
+    def actas_lista():
+        """Todas las sociedades con datos de actas y sus recordatorios; y las jurídicas sin cargar."""
+        hoy = dt.date.today()
+        cargadas = [c for c in ac.todas() if A._puede(c)]
+        rs = {c["cuit"]: c.get("razon_social", "") for c in A.datos.lista_clientes()}
+        filas = []
+        for c in cargadas:
+            d = ac.leer(c)
+            filas.append({"cuit": c, "razon_social": d["sociedad"].get("denominacion") or rs.get(c, ""),
+                          "tipo": d["sociedad"].get("tipo"), "n": len(d["actas"]), "recordatorios": ac.recordatorios(c, hoy)})
+        orden = {"rojo": 0, "amarillo": 1, "gris": 2}
+        filas.sort(key=lambda f: (min([orden[r["nivel"]] for r in f["recordatorios"]] or [3]), f["razon_social"]))
+        sin = sorted(({"cuit": c, "razon_social": n} for c, n in rs.items()
+                      if es_juridica(c) and c not in cargadas and A._puede(c)), key=lambda x: x["razon_social"])
+        return render_template("actas_lista.html", filas=filas, sin=sin)
+
+    @app.route("/cliente/<cuit>/actas", methods=["GET", "POST"])
+    @A.requiere_login
+    def actas_cliente(cuit):
+        info = _cliente(cuit)
+        if request.method == "POST":
+            A._controlar_csrf()
+            f = request.form
+            try:
+                if f.get("accion") == "sociedad":
+                    ac.guardar_sociedad(cuit, f.to_dict())
+                    flash("Datos de la sociedad guardados", "ok")
+                elif f.get("accion") == "nueva":
+                    a = ac.nueva(cuit, f.get("tipo", ""), f.to_dict(), session["usuario"])
+                    A.usuarios.registrar(session["usuario"], "actas: nueva", f"{cuit} {a['tipo']}", A._ip())
+                    return redirect(url_for("acta_ver", cuit=cuit, aid=a["id"]))
+            except ac.ErrorActas as e:
+                flash(str(e), "error")
+            return redirect(url_for("actas_cliente", cuit=cuit, tipo=f.get("tipo", "")))
+        d = ac.leer(cuit)
+        s = d["sociedad"]
+        if not s.get("denominacion"):
+            s["denominacion"] = info.get("razon_social", "")
+        if not s.get("tipo"):
+            rs = (info.get("razon_social") or "").upper()
+            s["tipo"] = ("S.A.S." if re.search(r"\bS\.?\s?A\.?\s?S\.?$", rs) else "S.R.L." if re.search(r"S\.?\s?R\.?\s?L", rs)
+                         else "S.A." if re.search(r"\bS\.?\s?A\.?$|SOCIEDAD AN[OÓ]NIMA", rs)
+                         else "Fideicomiso" if "FIDEICOMISO" in rs else "")
+        tipo = request.args.get("tipo") or ""
+        return render_template("actas_cliente.html", c=info, s=s, socios=ac.socios_calc(s), actas=d["actas"],
+                               recordatorios=ac.recordatorios(cuit), modelos=ac.MODELOS, comunes=ac.CAMPOS_COMUNES,
+                               tipo=tipo if tipo in ac.MODELOS else "", tipos=ac.TIPOS_SOCIEDAD,
+                               cierre=ac.ultimo_cierre(s, dt.date.today()), hoy=dt.date.today().isoformat())
+
+    @app.route("/cliente/<cuit>/actas/<aid>", methods=["GET", "POST"])
+    @A.requiere_login
+    def acta_ver(cuit, aid):
+        info = _cliente(cuit)
+        try:
+            d, a = ac.acta(cuit, aid)
+        except ac.ErrorActas:
+            abort(404)
+        if request.method == "POST":
+            A._controlar_csrf()
+            try:
+                if request.files.get("escaneo") and request.files["escaneo"].filename:
+                    e = request.files["escaneo"]
+                    ac.guardar_escaneo(cuit, aid, e.filename, e.read(20_000_001), session["usuario"])
+                    flash("Escaneo guardado", "ok")
+                else:
+                    ac.actualizar(cuit, aid, request.form.to_dict(), session["usuario"])
+                    flash("Acta guardada", "ok")
+                A.usuarios.registrar(session["usuario"], "actas: cambio", f"{cuit} {aid}", A._ip())
+            except ac.ErrorActas as e:
+                flash(str(e), "error")
+            return redirect(url_for("acta_ver", cuit=cuit, aid=aid))
+        return render_template("acta.html", c=info, a=a, estados=ac.ESTADOS)
+
+    @app.route("/cliente/<cuit>/actas/<aid>/acta.docx")
+    @A.requiere_login
+    def acta_docx(cuit, aid):
+        _cliente(cuit)
+        try:
+            _, a = ac.acta(cuit, aid)
+            datos = ac.docx(cuit, aid)
+        except ac.ErrorActas:
+            abort(404)
+        except ImportError:
+            flash("El generador de Word todavía no está instalado en el servidor: copiá el texto", "error")
+            return redirect(url_for("acta_ver", cuit=cuit, aid=aid))
+        nombre = re.sub(r"[^\w]+", "_", f"Acta_{a['nombre']}_{a['fecha']}").strip("_") + ".docx"
+        return Response(datos, mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        headers={"Content-Disposition": f"attachment; filename={nombre}"})
+
+    @app.route("/cliente/<cuit>/actas/escaneo/<archivo>")
+    @A.requiere_login
+    def acta_escaneo(cuit, archivo):
+        _cliente(cuit)
+        try:
+            ruta = ac.ruta_escaneo(cuit, archivo)
+        except ac.ErrorActas:
+            abort(404)
+        try:
+            return send_file(ruta, as_attachment=False, download_name=archivo)
+        except OSError:
+            abort(404)
