@@ -362,3 +362,51 @@ def dtv_resumen(cuit: str, razon_social: str = "", dias: int = 30, hoy: dt.date 
     return {"dias": dias, "dtv": n, "lista": lista, "productos": dict(sorted(prods.items(), key=lambda x: -x[1])),
             "consignacion": dict(sorted(propietarios.items(), key=lambda x: -x[1]["kilos"])),
             "ultima": _leer(os.path.join(datos.DATOS, cuit, "dtv", "_ultima.json"), {}).get("fecha", "")}
+
+
+# ------------------------------------------------------------------ comisión desde el Libro IVA — 12/12/2026
+def comision_libro_iva(cuit: str, hasta: dt.date | None = None, meses: int = 6) -> dict:
+    """Comisión del puestero sacada de sus Libros IVA, con el criterio del estudio (Gaby, 12/12/2026): cada líquido
+    producto va entero a COMPRAS (la mercadería del comitente) y solo la comisión a VENTAS (el resto de la venta se le
+    factura a los compradores que retiran esa misma mercadería). Se aparea cada LP por tipo, punto de venta y número en
+    los dos libros: comisión % = neto en ventas ÷ neto en compras. Devuelve la mediana, el rango y los LP que no cuadran
+    (los que aparecen en un solo libro, o con un % muy distinto del resto)."""
+    hasta = hasta or dt.date.today()
+    a, m = hasta.year, hasta.month
+    ventas, compras = {}, {}
+    pers = []
+    for _ in range(meses):
+        m -= 1
+        if m == 0:
+            a, m = a - 1, 12
+        pers.append(f"{a}-{m:02d}")
+    leidos = []
+    for per in pers:
+        d = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{per}.json"), None)
+        if not d:
+            continue
+        leidos.append(per)
+        for lado, dest in (("comprobantes_ventas", ventas), ("comprobantes_compras", compras)):
+            for c in d.get(lado) or []:
+                if int(c.get("tipo") or 0) in TIPOS_LP:
+                    k = (int(c["tipo"]), int(c.get("punto_venta") or 0), int(c.get("numero") or 0))
+                    x = dest.setdefault(k, {"neto": 0.0, "total": 0.0, "fecha": c.get("fecha"), "nombre": c.get("nombre", ""), "periodo": per})
+                    x["neto"] += float(c.get("neto") or 0) or float(c.get("total") or 0) / 1.105
+                    x["total"] += float(c.get("total") or 0)
+    pares, sueltos = [], []
+    for k in sorted(set(ventas) | set(compras)):
+        v, c = ventas.get(k), compras.get(k)
+        if v and c and c["neto"] > 0:
+            pares.append({"lp": f"{k[1]:05d}-{k[2]:08d}", "fecha": c["fecha"], "proveedor": c["nombre"] or v["nombre"],
+                          "venta": round(c["neto"], 2), "comision": round(v["neto"], 2), "pct": v["neto"] / c["neto"]})
+        else:
+            sueltos.append({"lp": f"{k[1]:05d}-{k[2]:08d}", "en": "ventas" if v else "compras", "fecha": (v or c)["fecha"],
+                            "nombre": (v or c)["nombre"]})
+    if not pares:
+        return {"pct": None, "pares": [], "sueltos": sueltos, "periodos": leidos,
+                "motivo": "no hay líquidos producto en ventas y compras a la vez" if leidos else "faltan los Libros IVA"}
+    pcts = sorted(p["pct"] for p in pares)
+    med = pcts[len(pcts) // 2] if len(pcts) % 2 else (pcts[len(pcts) // 2 - 1] + pcts[len(pcts) // 2]) / 2
+    raros = [p for p in pares if abs(p["pct"] - med) > 0.01]               # más de 1 punto de diferencia
+    return {"pct": round(med, 4), "minimo": round(pcts[0], 4), "maximo": round(pcts[-1], 4), "pares": pares,
+            "raros": raros, "sueltos": sueltos, "periodos": leidos}

@@ -152,5 +152,18 @@ _lo = _fz.lote(_h[0]["lote"]) if _h and _h[0].get("lote") else None
 chk(_lo and _lo["nocturna"] and _lo["estado"] == "borrador" and abs(sum(i["importe"] for i in _lo["items"]) - _h[0]["total"]) < 0.01
     and all(i["cond_iva"] == "Consumidor Final" for i in _lo["items"]), f"nocturna: arma el lote para confirmar ({reg})")
 chk(not pn.ciclo(dt.datetime(2026, 12, 12, 23, 0)), "nocturna: una sola vez por día")
+# Comisión desde los Libros IVA: LP entero en compras, comisión en ventas (datos inventados)
+_dl = os.path.join(pu.datos.DATOS, "20000000019", "libro_iva"); os.makedirs(_dl, exist_ok=True)
+def _lp(n, venta, com, pv=7):
+    return ({"fecha": "2026-11-10", "tipo": 60, "punto_venta": pv, "numero": n, "cuit": "30000000007", "nombre": "PROV X",
+             "neto": com, "iva": round(com * .105, 2), "total": round(com * 1.105, 2), "no_gravado": 0, "exento": 0},
+            {"fecha": "2026-11-10", "tipo": 60, "punto_venta": pv, "numero": n, "cuit": "30000000007", "nombre": "PROV X",
+             "neto": venta, "iva": round(venta * .105, 2), "total": round(venta * 1.105, 2), "b_c": False})
+_v, _c = zip(_lp(1, 100000, 8000), _lp(2, 50000, 4000), _lp(3, 20000, 2000))
+with open(os.path.join(_dl, "2026-11.json"), "w") as fh:
+    json.dump({"comprobantes_ventas": list(_v) + [{**_lp(4, 1, 1)[0]}], "comprobantes_compras": list(_c)}, fh)
+_r = pu.comision_libro_iva("20000000019", dt.date(2026, 12, 12))
+chk(_r["pct"] == 0.08 and len(_r["raros"]) == 1 and _r["raros"][0]["lp"] == "00007-00000003" and len(_r["sueltos"]) == 1,
+    f"comisión desde el Libro IVA: 8 %, un LP con otra comisión y uno en un solo libro ({_r['pct']})")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

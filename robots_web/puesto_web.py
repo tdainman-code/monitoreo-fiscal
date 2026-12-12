@@ -128,7 +128,8 @@ def registrar(app, A):
             mon = None
         return render_template("puesto_ficha.html", c=info, p=pu.puestero(cuit), productos=pu.productos(cuit),
                                fuentes=pu.fuentes(), mon=mon,
-                               dtv=pu.dtv_resumen(cuit, info.get("razon_social") or ""))
+                               dtv=pu.dtv_resumen(cuit, info.get("razon_social") or ""),
+                               com_libro=pu.comision_libro_iva(cuit))
 
     @app.route("/puesto/<cuit>/estadistica", methods=["GET", "POST"])
     @A.requiere_login
