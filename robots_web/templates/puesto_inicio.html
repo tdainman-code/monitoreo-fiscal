@@ -2,6 +2,7 @@
 {% block cuerpo %}
 <h1>🥬 Puesteros</h1>
 <p class="sutil">Versión de prueba (0.1): ficha y productos, estadística de cómo se facturó y plan del mes simulado. <b>No emite nada.</b> Los datos salen del Monitoreo (Libro IVA de cada CUIT).</p>
+<p><a class="boton" href="{{ url_for('puesto_avisos') }}">📦 Cargar avisos de proveedores</a></p>
 {% if lista %}<div class="grilla" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px">
 {% for x in lista %}<div class="caja" style="padding:12px">
 <h3 style="margin:0 0 4px">{{ x.nombre }}</h3><div class="sutil">{{ x.cuit }}{% if x.mercado %} · {{ x.mercado }}{% endif %}{% if x.puesto %} · puesto {{ x.puesto }}{% endif %}</div>
@@ -10,6 +11,7 @@
 <p style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0">
 <a class="boton" href="{{ url_for('puesto_estadistica', cuit=x.cuit) }}">📊 Estadística</a>
 <a class="boton" href="{{ url_for('puesto_plan', cuit=x.cuit) }}">📅 Plan del mes</a>
+<a class="boton" href="{{ url_for('puesto_lp', cuit=x.cuit) }}">🧾 Líquido producto</a>
 <a class="boton gris" href="{{ url_for('puesto_ficha', cuit=x.cuit) }}">Ficha</a>
 <a class="boton gris" href="{{ url_for('puesto_claves', cuit=x.cuit) }}">🔐 Claves</a></p></div>{% endfor %}</div>
 {% else %}<p>Todavía no hay puesteros cargados.</p>{% endif %}

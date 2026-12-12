@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block titulo %}Líquido producto · {{ c.razon_social }}{% endblock %}
+{% block cuerpo %}
+{% macro m(v) %}{{ '{:,.2f}'.format(v).replace(',', 'X').replace('.', ',').replace('X', '.') if v is not none else '' }}{% endmacro %}
+<h1>🧾 Borrador del líquido producto · {{ c.razon_social }}</h1>
+<p class="sutil">El precio del proveedor es <b>sugerido</b>: el de venta baja con las horas según la tabla de depreciación del puestero (ficha → productos). Podés poner el precio real de cada renglón. <b>No emite nada.</b></p>
+{% if not provs %}<p>No hay avisos cargados para este puestero. <a href="{{ url_for('puesto_avisos') }}">Cargar avisos</a></p>{% else %}
+<form method="get" class="caja" style="padding:10px">
+<label>Proveedor <select name="proveedor">{% for x in provs %}<option {{ 'selected' if x == prov }}>{{ x }}</option>{% endfor %}</select></label>
+<label>Desde <input type="date" name="desde" value="{{ b.desde if b }}"></label> <label>Hasta <input type="date" name="hasta" value="{{ b.hasta if b }}"></label>
+<label>Horas hasta la venta <input name="horas" value="{{ '%g' % b.horas if b else 12 }}" style="width:60px"></label>
+{% if b %}<table class="tabla" style="margin-top:8px"><tr><th>Fecha</th><th>Producto</th><th>Tabla</th><th>Bultos</th><th>Sugerido</th><th>Estimado</th><th>Precio de venta</th><th>Bruto</th><th>Comprobante</th></tr>
+{% for f in b.filas %}<tr><td>{{ f.fecha }}</td><td>{{ f.producto }}</td>
+<td class="sutil">{% if f.base %}{{ f.base }} (−{{ '%g' % (f.baja_hora * 100) }}%/h){% else %}<span style="color:#b45309">sin tabla</span>{% endif %}</td>
+<td style="text-align:right">{{ '%g' % f.bultos if f.bultos is not none else '' }}</td><td style="text-align:right">{{ m(f.precio) }}</td><td style="text-align:right">{{ m(f.estimado) }}</td>
+<td><input name="v{{ f.i }}" value="{{ request.args.get('v%d' % f.i, '') }}" placeholder="{{ m(f.venta) }}" style="width:100px"></td>
+<td style="text-align:right">{{ m(f.bruto) }}</td><td>{{ f.comprobante }}</td></tr>{% endfor %}
+<tr><td colspan="7" style="text-align:right">Total a precio sugerido</td><td style="text-align:right">{{ m(b.sugerido) }}</td><td></td></tr>
+<tr><td colspan="7" style="text-align:right"><b>Bruto (precio de venta)</b></td><td style="text-align:right"><b>{{ m(b.bruto) }}</b></td><td></td></tr>
+<tr><td colspan="7" style="text-align:right">Comisión {{ '%g' % (b.comision_pct * 100) ~ '%' if b.comision_pct is not none else '' }}</td>
+<td style="text-align:right">{% if b.comision is not none %}−{{ m(b.comision) }}{% else %}<a href="{{ url_for('puesto_ficha', cuit=c.cuit) }}">cargar en la ficha</a>{% endif %}</td><td></td></tr>
+<tr><td colspan="7" style="text-align:right"><b>Neto al proveedor</b> <span class="sutil">(sin IVA: falta confirmar cómo va)</span></td><td style="text-align:right"><b>{{ m(b.neto) }}</b></td><td></td></tr></table>
+{% if b.sin_tabla %}<p style="color:#b45309">Sin tabla de depreciación (se usa el precio sugerido): {{ b.sin_tabla|join(', ') }}. Agregalos a la planilla de productos.</p>{% endif %}{% endif %}
+<p><button>Recalcular</button></p></form>{% endif %}
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% block titulo %}Avisos de proveedores{% endblock %}
+{% block cuerpo %}
+<h1>📦 Avisos de mercadería de los proveedores</h1>
+<p class="sutil">Subí lo que mandan los proveedores tal como llega: Excel (.xls, .xlsx), CSV, PDF, foto de la planilla o el texto de WhatsApp. El sistema busca fecha, producto, bultos, precio sugerido y comprobante, y a qué puestero corresponde. <b>No emite nada:</b> queda para armar el líquido producto.</p>
+<form method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="leer">
+<p><input type="file" name="archivo" multiple accept=".xls,.xlsx,.xlsm,.ods,.csv,.pdf,.txt,image/*"></p>
+<p><textarea name="texto" rows="4" style="width:100%" placeholder="…o pegá acá el texto (WhatsApp, mail)"></textarea></p>
+<button>Leer</button></form>
+
+{% for r in previas %}
+<h2>Vista previa · {{ r.archivo }}</h2>
+<form method="post" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="guardar"><input type="hidden" name="tok" value="{{ r.tok }}">
+<p><label>Proveedor <input name="proveedor" value="{{ r.proveedor }}" required style="min-width:260px"></label>
+<span class="sutil">{{ r.renglones|length }} renglones{% if r.descartados %} · {{ r.descartados }} renglones sin datos salteados{% endif %}</span></p>
+{% for n in (r.puesteros or ['']) %}{% set i = loop.index0 %}
+<p>{{ 'En el archivo: ' ~ n if n else 'Puestero' }} →
+<select name="cuit{{ i }}"><option value="">(no guardar)</option>{% for c, nom in mios.items() %}<option value="{{ c }}" {{ 'selected' if r.sugeridos[i] == c }}>{{ nom }}</option>{% endfor %}</select>
+{% if n and not r.sugeridos[i] %}<span style="color:#b45309">no lo reconocí: elegilo</span>{% endif %}</p>{% endfor %}
+<table class="tabla"><tr><th>Fecha</th><th>Puestero</th><th>Producto</th><th>Origen</th><th>Bultos</th><th>Kg/bulto</th><th>Precio sugerido</th><th>Comprobante</th><th>Aviso</th></tr>
+{% for x in r.renglones %}<tr><td>{{ x.fecha }}</td><td>{{ x.puestero }}</td><td>{{ x.producto }}</td><td>{{ x.origen }}</td>
+<td style="text-align:right">{{ '%g' % x.bultos if x.bultos is not none else '' }}</td><td>{{ '%g' % x.kg_bulto if x.kg_bulto else '' }}</td>
+<td style="text-align:right">{{ '{:,.2f}'.format(x.precio).replace(',', 'X').replace('.', ',').replace('X', '.') if x.precio is not none else '' }}</td>
+<td>{{ x.comprobante }}</td><td style="color:#b45309">{{ x.aviso }}</td></tr>{% endfor %}</table>
+<p><button>Guardar en el puestero</button></p></form>
+{% endfor %}
+
+<h2>Cargado por puestero</h2>
+{% if resumen %}<table class="tabla"><tr><th>Puestero</th><th>Proveedor</th><th>Desde</th><th>Hasta</th><th>Bultos</th><th>Precio sugerido total</th><th></th></tr>
+{% for c, provs in resumen.items() %}{% for prov, x in provs.items() %}<tr><td>{{ mios[c] }}</td><td>{{ prov }}</td><td>{{ x.desde }}</td><td>{{ x.hasta }}</td>
+<td style="text-align:right">{{ '%g' % x.bultos }}</td><td style="text-align:right">{{ '{:,.0f}'.format(x.importe).replace(',', '.') }}</td>
+<td><a href="{{ url_for('puesto_lp', cuit=c, proveedor=prov) }}">Borrador del LP</a></td></tr>{% endfor %}{% endfor %}</table>
+{% else %}<p class="sutil">Todavía no se guardó ningún aviso.</p>{% endif %}
+{% endblock %}

@@ -71,7 +71,8 @@ def puesteros() -> list[str]:
 def puestero(cuit: str) -> dict:
     d = _leer(_ruta(cuit), {})
     d.setdefault("cuit", cuit)
-    for k, v in (("consignatario", True), ("camara_frio", False), ("mercado", ""), ("puesto", ""), ("productos", {})):
+    for k, v in (("consignatario", True), ("camara_frio", False), ("mercado", ""), ("puesto", ""), ("productos", {}),
+                 ("comision", None)):
         d.setdefault(k, v)
     return d
 
@@ -109,6 +110,11 @@ def guardar_ficha(cuit: str, form: dict) -> None:
     d["camara_frio"] = form.get("camara_frio") == "si"
     d["mercado"] = str(form.get("mercado") or "").strip()[:80]
     d["puesto"] = str(form.get("puesto") or "").strip()[:40]
+    if "comision" in form:                     # 12/12/2026 (Gaby): la comisión del consignatario varía por puestero
+        c = _pct(form.get("comision"))
+        if c is not None and not 0 <= c < 0.5:
+            raise ErrorPuesto("Comisión inválida (entre 0 y 50 %)")
+        d["comision"] = c
     prods = {}
     for i, p in enumerate(productos_base()):
         if form.get(f"p{i}-usa") != "on":

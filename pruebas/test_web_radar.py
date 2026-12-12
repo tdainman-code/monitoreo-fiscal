@@ -197,6 +197,18 @@ ok(all(cl.get(u).status_code == 200 for u in (f"/puesto/{C2}", f"/puesto/{C2}/es
    "puesto: ficha, estadística, plan y referencia del mercado")
 r_dtv = cl.post(f"/puesto/{C2}", data={"csrf": token(cl.get(f"/puesto/{C2}").text), "accion": "bajar_dtv"})
 ok(r_dtv.status_code == 302 and "Mercadería recibida" in cl.get(f"/puesto/{C2}").text, "puesto: botón Bajar DTV y bloque de mercadería recibida")
+import io as _io  # noqa: E402
+_av = "Tropical de Prueba\n\nCliente:  PUESTERO INVENTADO\nFec.Env.;Descripcion;Cantidad;Precio;Nu.Guia\n29/11/2026;BANANA ECUADOR CAJA 20 KG;10;20000;0017-00000001\n"
+r_av = cl.post("/puesto/avisos", data={"csrf": token(cl.get("/puesto/avisos").text), "accion": "leer",
+                                       "archivo": (_io.BytesIO(_av.encode()), "aviso.csv")}, content_type="multipart/form-data")
+ok(r_av.status_code == 302 and "ver=" in r_av.headers["Location"], "puesto: aviso de proveedor leído")
+_pv = cl.get(r_av.headers["Location"]).text
+ok("BANANA ECUADOR CAJA 20 KG" in _pv and "Tropical de Prueba" in _pv, "puesto: vista previa del aviso")
+import re as _re  # noqa: E402
+_tok = _re.search(r'name="tok" value="([0-9a-f]+)"', _pv)[1]
+cl.post("/puesto/avisos", data={"csrf": token(_pv), "accion": "guardar", "tok": _tok, "proveedor": "Tropical de Prueba", "cuit0": C2})
+_lp = cl.get(f"/puesto/{C2}/lp?horas=10").text
+ok("Neto al proveedor" in _lp and "18.000,00" in _lp, "puesto: borrador del LP con la depreciación (banana −1 %/h × 10 h)")
 for _n in os.listdir(os.path.join(BANDEJA, "pedidos")):     # el pedido de DTV no cuenta para las pruebas de la bandeja
     if _n.endswith(".json") and '"dtv"' in open(os.path.join(BANDEJA, "pedidos", _n)).read():
         os.remove(os.path.join(BANDEJA, "pedidos", _n))

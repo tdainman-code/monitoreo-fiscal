@@ -80,5 +80,45 @@ r = pu.dtv_resumen(C, "Puestero de Prueba S.R.L.", hoy=dt.date(2026, 12, 12))
 chk(r["dtv"] == 2 and r["productos"] == {"Papa (Kg.)": 1200}, f"DTV: anulados y viejos no cuentan ({r['productos']})")
 chk(list(r["consignacion"]) == ["PRODUCTORA INVENTADA S A"] and r["consignacion"]["PRODUCTORA INVENTADA S A"]["kilos"] == 1000,
     "DTV: consignación = propietario distinto del puestero")
+# Avisos de proveedores: dos formatos distintos, sin programar ninguno (datos inventados)
+from robots_web import puesto_avisos as pa  # noqa: E402
+agrupado = [["Distribuidora Inventada srl", None, None, None, None, None, None, None, "10/12/2026"],
+            [None, None, None, None, None, "Reporte de Pedidos (NP) emitidos", None, None, None],
+            [None] * 7 + ["Cantidad", "Precio"],
+            ["PEREZ JUAN CARLOS**", None, None, None, None, "1234", None, None, None],
+            ["NP", None, 100.0, None, None, "29/11/2026", None, None, None],
+            [1, None, 10.0, "BANANA BOLIVIA . . .", None, "29/11/2026", None, 42, 20000],
+            [2, None, 20.0, "PALTA MARCA X . . .", None, "29/11/2026", None, 16, 60000],
+            [2, None, 20.0, "PALTA MARCA X . . .", None, "29/11/2026", None, 16, 60000],
+            ["GOMEZ ANA**", None, None, None, None, "99", None, None, None],
+            ["NP", None, 101.0, None, None, "30/11/2026", None, None, None],
+            [3, None, 30.0, "KIWI MARCA Y . . .", None, "30/11/2026", None, 30, 53000]]
+r = pa.renglones(agrupado)
+r["renglones"] = pa.duplicados(r["renglones"])
+chk(r["proveedor"] == "Distribuidora Inventada srl" and r["puesteros"] == ["GOMEZ ANA", "PEREZ JUAN CARLOS"]
+    and len(r["renglones"]) == 4, f"avisos agrupados por cliente con NP ({r['puesteros']}, {len(r['renglones'])})")
+chk(r["renglones"][0]["comprobante"] == "NP 100" and r["renglones"][0]["producto"] == "BANANA BOLIVIA"
+    and r["renglones"][0]["bultos"] == 42 and r["renglones"][0]["precio"] == 20000 and r["renglones"][0]["origen"] == "BOLIVIA",
+    "avisos: NP, producto limpio, bultos, precio y origen")
+chk("repetido" in r["renglones"][2]["aviso"], "avisos: renglón repetido marcado")
+titulos = [["Importadora de Prueba"], [], ["Cliente:  LOPEZ MARIA"], [], [],
+           ["Fec.Env.", "Descripcion", "Cantidad", "Precio", "Nu.Guia"],
+           [dt.datetime(2026, 11, 29), "BANANA ECUADOR TROPICAL 19 KG CAJA", 216, 34293.879495, "0017-00000001"],
+           [dt.datetime(2026, 11, 30), "PIÑA ECUADOR CAJA", 12, 39056.9, "0017-00000002"],
+           [None, "Total", 228, None, None]]
+r = pa.renglones(titulos)
+chk(r["proveedor"] == "Importadora de Prueba" and r["puesteros"] == ["LOPEZ MARIA"] and len(r["renglones"]) == 2
+    and r["renglones"][0]["kg_bulto"] == 19 and r["renglones"][0]["comprobante"] == "0017-00000001", "avisos con fila de títulos")
+txt = "PEREZ JUAN CARLOS\tFRUTAS\nFECHA\tCANTIDAD\tMERCADERIA\tPRECIO\n22/11/2026\t42\tBANANA MARCA Z\t33.000,00\n23/11/2026\t\tBANCO\t\n"
+r = pa.renglones(pa.filas_de_texto(txt), ["PEREZ JUAN CARLOS"])
+chk(r["puesteros"] == ["PEREZ JUAN CARLOS"] and len(r["renglones"]) == 1 and r["renglones"][0]["precio"] == 33000,
+    "avisos: planilla propia (foto o texto) con el nombre del puestero arriba")
+pa_base = pu.productos_base()
+chk(pa.producto_base("PIÑA ECUADOR", pa_base)["producto"] == "Ananá" and pa.producto_base("CEREZA X", pa_base) is None,
+    "avisos: producto de la tabla de depreciación")
+chk(pa.precio_estimado(21000, {"baja_hora": 0.01}, 10) == 18900 and pa.precio_estimado(21000, {"baja_hora": 0.02}, 80) == 0,
+    "avisos: el precio sugerido baja con las horas y no queda negativo")
+chk(pa.asignar("PEREZ JUAN CARLOS", {"20000000001": "Perez Juan Carlos", "20000000002": "Gomez Ana"}) == "20000000001",
+    "avisos: asigna el puestero por el nombre")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

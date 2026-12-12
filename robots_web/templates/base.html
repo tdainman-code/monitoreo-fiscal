@@ -65,7 +65,8 @@ body.navegando{cursor:progress}
   <a class="marca" href="{{ url_for('puesto_inicio') }}"><span class="logo" style="background:#16a34a">P</span><span>Puesto<br><small>facturación de puesteros</small></span></a>
   <nav>
     {% set ep = request.endpoint or '' %}
-    <a class="{{ 'activo' if ep != 'puesto_mercado' }}" href="{{ url_for('puesto_inicio') }}"><i>🥬</i><span>Puesteros</span></a>
+    <a class="{{ 'activo' if ep not in ('puesto_mercado', 'puesto_avisos') }}" href="{{ url_for('puesto_inicio') }}"><i>🥬</i><span>Puesteros</span></a>
+    <a class="{{ 'activo' if ep == 'puesto_avisos' }}" href="{{ url_for('puesto_avisos') }}"><i>📦</i><span>Avisos de proveedores</span></a>
     <a class="{{ 'activo' if ep == 'puesto_mercado' }}" href="{{ url_for('puesto_mercado') }}"><i>📈</i><span>Referencia del mercado</span></a>
     <a href="{{ url_for('inicio') }}"><i>←</i><span>Monitoreo fiscal</span></a>
   </nav>

@@ -158,6 +158,85 @@ def registrar(app, A):
         return render_template("puesto_plan.html", c=info, plan=pu.plan_mes(cuit, anio, mes, hoy), anio=anio, mes=mes,
                                nombre_mes=pu.MESES[mes - 1])
 
+    # ------------------------------------------------------------------ avisos de proveedores -> líquido producto
+    from . import puesto_avisos as pav
+
+    def _puesteros_mios():
+        rs = {c["cuit"]: c.get("razon_social", "") for c in A.datos.lista_clientes()}
+        return {c: (rs.get(c) or pu.puestero(c).get("razon_social") or c) for c in pu.puesteros() if A._puede(c)}
+
+    @app.route("/puesto/avisos", methods=["GET", "POST"])
+    @A.requiere_login
+    def puesto_avisos():
+        mios = _puesteros_mios()
+        if request.method == "POST":
+            A._controlar_csrf()
+            accion = request.form.get("accion")
+            if accion == "leer":
+                try:
+                    archivos = [a for a in request.files.getlist("archivo") if a and a.filename]
+                    texto = (request.form.get("texto") or "").strip()
+                    if not archivos and not texto:
+                        raise pav.ErrorAviso("Subí un archivo o pegá el texto")
+                    toks = []
+                    for a in archivos[:10]:
+                        r = pav.leer(a.filename, a.read()[:15_000_000], a.mimetype or "", list(mios.values()))
+                        toks.append(pav.borrador_guardar(r))
+                    if texto:
+                        toks.append(pav.borrador_guardar(pav.leer("texto.txt", texto.encode(), "text/plain", list(mios.values()))))
+                    return redirect(url_for("puesto_avisos", ver=",".join(toks)))
+                except pav.ErrorAviso as e:
+                    flash(str(e), "error")
+                return redirect(url_for("puesto_avisos"))
+            if accion == "guardar":
+                tok = request.form.get("tok", "")
+                r = pav.borrador(tok)
+                if not r:
+                    flash("La vista previa venció: volvé a subir el archivo", "error")
+                    return redirect(url_for("puesto_avisos"))
+                prov = (request.form.get("proveedor") or r.get("proveedor") or "").strip()[:80]
+                total = 0
+                try:
+                    for i, nombre in enumerate(r["puesteros"] or [""]):
+                        cuit = request.form.get(f"cuit{i}", "")
+                        if cuit not in mios:
+                            continue
+                        rs = [x for x in r["renglones"] if (x.get("puestero") or "") == nombre or not r["puesteros"]]
+                        total += pav.guardar(cuit, prov, rs, r.get("archivo", ""), session["usuario"])
+                    flash(f"Guardados {total} renglones nuevos (los repetidos no se duplican)", "ok")
+                except pav.ErrorAviso as e:
+                    flash(str(e), "error")
+                return redirect(url_for("puesto_avisos"))
+        previas = []
+        for tok in (request.args.get("ver") or "").split(",")[:10]:
+            r = pav.borrador(tok)
+            if r:
+                r["tok"] = tok
+                r["sugeridos"] = [pav.asignar(n, mios) for n in (r["puesteros"] or [""])]
+                previas.append(r)
+        resumen = {c: pav.resumen(c) for c in mios}
+        return render_template("puesto_avisos.html", previas=previas, mios=mios,
+                               resumen={c: r for c, r in resumen.items() if r})
+
+    @app.route("/puesto/<cuit>/lp")
+    @A.requiere_login
+    def puesto_lp(cuit):
+        info = _info(cuit)
+        provs = list(pav.resumen(cuit))
+        prov = request.args.get("proveedor") or (provs[0] if provs else "")
+        try:
+            horas = max(0.0, min(500.0, float((request.args.get("horas") or "12").replace(",", "."))))
+        except ValueError:
+            horas = 12.0
+        ajustes = {}
+        for k, v in request.args.items():
+            if k.startswith("v") and k[1:].isdigit() and v.strip():
+                n = pav.numero(v)
+                if n is not None:
+                    ajustes[int(k[1:])] = n
+        b = pav.borrador_lp(cuit, prov, request.args.get("desde", ""), request.args.get("hasta", ""), horas, ajustes) if prov else None
+        return render_template("puesto_lp.html", c=info, p=pu.puestero(cuit), provs=provs, prov=prov, b=b)
+
     @app.route("/puesto/mercado", methods=["GET", "POST"])
     @A.requiere_login
     def puesto_mercado():
