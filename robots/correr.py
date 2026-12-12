@@ -493,7 +493,7 @@ def _correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None,
         else:
             res = ROBOTS[robot].correr(cuit, periodo, usuario, clave, metodo, visible=visible, **extra)
         alm.marcar_estado(cuit, "ARCA", "OK")
-        n_alertas = sum(len(a.get("alertas", [])) for a in res["archivos"].values())
+        n_alertas = sum(len(a.get("alertas", [])) for a in (res.get("archivos") or {}).values())   # 12/12: los robots sueltos no traen "archivos"
         errores = res.get("errores") or {}
         registrar({"robot": robot, "cuit": cuit, "periodo": periodo, "estado": "OK" if not errores else "OK parcial",
                    "alertas": n_alertas, "errores": errores})

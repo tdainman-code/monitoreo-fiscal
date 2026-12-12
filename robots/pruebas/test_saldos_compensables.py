@@ -43,5 +43,13 @@ chk(r["impuestos"][1]["vigente"] == 0 and r["impuestos"][1]["prescripto"] == 110
 chk(r["impuestos"][2]["prescripto"] == 100.0 and r["impuestos"][2]["vigente"] == 1494230.06, "IVA 10/2022 prescripto (más de 4 años)")
 chk(r["vigente"] == round(97146278.0 + 1494230.06, 2), "total a favor sin lo prescripto")
 chk(not s.prescripto("20221200", HOY) and s.prescripto("20221000", HOY), "corte de 4 años contado desde el fin del período")
+# 12/12/2026: pedido suelto (Reintentar): el robot devuelve sin "archivos" y no tiene que dar KeyError
+from robots import correr as _co  # noqa: E402
+_co.alm.obtener_clave = lambda *a, **k: ("20999999990", "x", "Directo")
+_co.alm.marcar_estado = lambda *a, **k: None
+_co.registrar = lambda *a, **k: None
+_co.ROBOTS["saldos_compensables"].correr = lambda *a, **k: {"cuit": "30999999993", "saldos_compensables": "OK"}
+_r = _co._correr_uno("saldos_compensables", "30999999993", None, False)
+chk(_r.startswith("OK"), f"pedido suelto sin 'archivos' termina OK ({_r[:60]})")
 print("TODO OK" if ok else "FALLAS")
 sys.exit(0 if ok else 1)
