@@ -237,6 +237,19 @@ def registrar(app, A):
         b = pav.borrador_lp(cuit, prov, request.args.get("desde", ""), request.args.get("hasta", ""), horas, ajustes) if prov else None
         return render_template("puesto_lp.html", c=info, p=pu.puestero(cuit), provs=provs, prov=prov, b=b)
 
+    @app.route("/puesto/<cuit>/nocturna")
+    @A.requiere_login
+    def puesto_nocturna(cuit):
+        from . import puesto_nocturna as pn
+        info = _info(cuit)
+        try:
+            f = dt.date.fromisoformat(request.args.get("fecha") or dt.date.today().isoformat())
+        except ValueError:
+            f = dt.date.today()
+        p = pu.puestero(cuit)
+        return render_template("puesto_nocturna.html", c=info, p=p, f=f, sim=pn.generar(cuit, f, tope=p.get("nocturna_tope")),
+                               hist=pn.historial(cuit), modos=pn.MODOS, hora=pn.HORA)
+
     @app.route("/puesto/mercado", methods=["GET", "POST"])
     @A.requiere_login
     def puesto_mercado():

@@ -208,6 +208,8 @@ import re as _re  # noqa: E402
 _tok = _re.search(r'name="tok" value="([0-9a-f]+)"', _pv)[1]
 cl.post("/puesto/avisos", data={"csrf": token(_pv), "accion": "guardar", "tok": _tok, "proveedor": "Tropical de Prueba", "cuit0": C2})
 _lp = cl.get(f"/puesto/{C2}/lp?horas=10").text
+ok(cl.get(f"/puesto/{C2}/nocturna").status_code == 200 and "Facturación nocturna" in cl.get(f"/puesto/{C2}").text,
+   "puesto: facturación nocturna (simulación y opción en la ficha)")
 ok("Neto al proveedor" in _lp and "18.000,00" in _lp, "puesto: borrador del LP con la depreciación (banana −1 %/h × 10 h)")
 for _n in os.listdir(os.path.join(BANDEJA, "pedidos")):     # el pedido de DTV no cuenta para las pruebas de la bandeja
     if _n.endswith(".json") and '"dtv"' in open(os.path.join(BANDEJA, "pedidos", _n)).read():

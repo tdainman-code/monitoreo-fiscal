@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block titulo %}Facturación nocturna · {{ c.razon_social }}{% endblock %}
+{% block cuerpo %}
+{% macro m(v) %}{{ '{:,.2f}'.format(v).replace(',', 'X').replace('.', ',').replace('X', '.') if v is not none else '' }}{% endmacro %}
+<h1>🌙 Facturación nocturna · {{ c.razon_social }}</h1>
+<p>Modo: <b>{{ modos.get(p.nocturna or 'no') }}</b> (se cambia en la <a href="{{ url_for('puesto_ficha', cuit=c.cuit) }}">ficha</a>). Corre todas las noches desde las {{ hora }} h.</p>
+<form method="get" class="caja" style="padding:10px"><label>Simular el día <input type="date" name="fecha" value="{{ f.isoformat() }}"></label> <button>Simular</button>
+<span class="sutil">La simulación no arma ni emite nada.</span></form>
+<div class="caja" style="padding:10px">
+{% if sim.meta is none %}<p style="color:#b45309">Sin meta para ese día: {{ sim.motivo }}.</p>{% else %}
+<p>Meta del día (plan): <b>{{ m(sim.meta) }}</b> · ya facturado a consumidor final: {{ m(sim.ya_facturado) }} · falta: <b>{{ m(sim.falta) }}</b></p>
+{% if sim.importes %}<p>{{ sim.importes|length }} facturas por {{ m(sim.total) }}:</p>
+<p>{% for v in sim.importes %}<span class="caja" style="display:inline-block;padding:2px 8px;margin:2px">{{ m(v) }}</span>{% endfor %}</p>
+{% else %}<p class="sutil">No se emitiría nada: {{ sim.motivo }}.</p>{% endif %}{% endif %}
+</div>
+<h2>Historial</h2>
+{% if hist %}<table class="tabla"><tr><th>Día</th><th>Modo</th><th>Meta</th><th>Facturas</th><th>Total</th><th>Lote</th><th>Resultado</th></tr>
+{% for h in hist %}<tr><td>{{ h.fecha }}</td><td>{{ modos.get(h.modo, h.modo) }}</td><td style="text-align:right">{{ m(h.meta) }}</td><td>{{ (h.importes or [])|length }}</td>
+<td style="text-align:right">{{ m(h.total) }}</td><td>{% if h.lote %}<a href="{{ url_for('facturador_lote', lid=h.lote) }}">{{ h.lote }}</a>{% endif %}</td>
+<td>{% if h.error %}<span style="color:#b91c1c">{{ h.error }}</span>{% elif h.confirmado %}emitido{% elif h.lote %}para confirmar{% else %}{{ h.motivo }}{% endif %}</td></tr>{% endfor %}</table>
+{% else %}<p class="sutil">Todavía no corrió ninguna noche.</p>{% endif %}
+{% endblock %}

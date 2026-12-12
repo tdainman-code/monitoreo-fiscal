@@ -72,7 +72,8 @@ def puestero(cuit: str) -> dict:
     d = _leer(_ruta(cuit), {})
     d.setdefault("cuit", cuit)
     for k, v in (("consignatario", True), ("camara_frio", False), ("mercado", ""), ("puesto", ""), ("productos", {}),
-                 ("comision", None)):
+                 ("comision", None), ("nocturna", "no"), ("nocturna_tope", None), ("nocturna_iva", "10.5"),
+                 ("nocturna_concepto", "")):
         d.setdefault(k, v)
     return d
 
@@ -115,6 +116,17 @@ def guardar_ficha(cuit: str, form: dict) -> None:
         if c is not None and not 0 <= c < 0.5:
             raise ErrorPuesto("Comisión inválida (entre 0 y 50 %)")
         d["comision"] = c
+    if "nocturna" in form:                     # 12/12/2026: facturación nocturna a consumidor final
+        if form.get("nocturna") not in ("no", "borrador", "automatica"):
+            raise ErrorPuesto("Opción de facturación nocturna inválida")
+        d["nocturna"] = form["nocturna"]
+        t = str(form.get("nocturna_tope") or "").replace(".", "").replace(",", ".").replace("$", "").strip()
+        try:
+            d["nocturna_tope"] = float(t) if t else None
+        except ValueError:
+            raise ErrorPuesto("Tope por factura inválido")
+        d["nocturna_iva"] = form.get("nocturna_iva") if form.get("nocturna_iva") in ("10.5", "21", "exento") else "10.5"
+        d["nocturna_concepto"] = str(form.get("nocturna_concepto") or "").strip()[:120]
     prods = {}
     for i, p in enumerate(productos_base()):
         if form.get(f"p{i}-usa") != "on":

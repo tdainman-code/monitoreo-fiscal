@@ -33,6 +33,14 @@
 <label>Mercado <input name="mercado" value="{{ p.mercado }}" placeholder="Mercado Central"></label>
 <label>Puesto <input name="puesto" value="{{ p.puesto }}" style="width:90px"></label>
 <label>Comisión % <input name="comision" value="{{ '%g' % (p.comision * 100) if p.comision is not none else '' }}" style="width:60px" placeholder="ej. 5"></label></div>
+<h2>Facturación nocturna a consumidor final</h2>
+<div class="caja" style="padding:10px">
+<p class="sutil">Cada noche (desde las 22 h) completa lo que falta del plan del día con facturas a consumidor final de importes al azar, parecidos a los reales del puestero. <a href="{{ url_for('puesto_nocturna', cuit=c.cuit) }}">Simular y ver el historial</a></p>
+<label>Modo <select name="nocturna">{% for k, v in [('no', 'apagada'), ('borrador', 'arma el lote para confirmar'), ('automatica', 'se emite sola')] %}<option value="{{ k }}" {{ 'selected' if p.nocturna == k }}>{{ v }}</option>{% endfor %}</select></label>
+<label>Tope por factura $ <input name="nocturna_tope" value="{{ '%.0f' % p.nocturna_tope if p.nocturna_tope else '' }}" style="width:110px" placeholder="sin tope"></label>
+<label>IVA <select name="nocturna_iva">{% for k in ['10.5', '21', 'exento'] %}<option {{ 'selected' if p.nocturna_iva == k }}>{{ k }}</option>{% endfor %}</select></label>
+<label>Concepto <input name="nocturna_concepto" value="{{ p.nocturna_concepto }}" placeholder="Venta de frutas y verduras" style="min-width:240px"></label>
+</div>
 <h2>Productos</h2>
 <p class="sutil">Valores de la planilla de parámetros (vida útil sin frío, merma, baja de precio por hora, tolerancia). Se pueden cambiar para este puestero{% if p.camara_frio %}: <b>tiene cámara de frío, cargá la vida útil en frío de lo que guarda ahí</b>{% endif %}. Lo cambiado queda en negrita.</p>
 <table class="tabla"><tr><th>Usa</th><th>Producto</th><th>Grupo</th><th>Unidad</th><th>Vida útil (h)</th><th>Merma %</th><th>Baja por hora %</th><th>Tolerancia %</th><th>Observaciones</th></tr>

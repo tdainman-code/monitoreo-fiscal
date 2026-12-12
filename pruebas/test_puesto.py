@@ -120,5 +120,31 @@ chk(pa.precio_estimado(21000, {"baja_hora": 0.01}, 10) == 18900 and pa.precio_es
     "avisos: el precio sugerido baja con las horas y no queda negativo")
 chk(pa.asignar("PEREZ JUAN CARLOS", {"20000000001": "Perez Juan Carlos", "20000000002": "Gomez Ana"}) == "20000000001",
     "avisos: asigna el puestero por el nombre")
+# Facturación nocturna a consumidor final (importes al azar parecidos a los reales)
+from robots_web import puesto_nocturna as pn  # noqa: E402
+hist = [1200.0, 2500.0, 3100.0, 4800.0, 900.0, 15000.0]
+g = pn.generar(C, dt.date(2026, 12, 12), historicos=hist, meta=50_000, ya=8_000)
+chk(g["falta"] == 42_000 and g["total"] <= 42_000 and g["total"] >= 42_000 - 900 and len(g["importes"]) >= 3,
+    f"nocturna: completa lo que falta de la meta sin pasarse ({g['total']}, {len(g['importes'])} facturas)")
+chk(all(v % 100 == 0 and v <= 15000 * 1.1 + 100 for v in g["importes"]), "nocturna: importes redondeados y parecidos a los reales")
+g2 = pn.generar(C, dt.date(2026, 12, 12), historicos=hist, meta=50_000, ya=8_000)
+g3 = pn.generar(C, dt.date(2026, 12, 13), historicos=hist, meta=50_000, ya=8_000)
+chk(g2["importes"] == g["importes"] and g3["importes"] != g["importes"], "nocturna: el mismo día da lo mismo; otro día, otro azar")
+chk(all(v <= 3000 for v in pn.generar(C, dt.date(2026, 12, 12), historicos=hist, meta=50_000, ya=0, tope=3000)["importes"]),
+    "nocturna: respeta el tope por factura")
+chk(not pn.generar(C, dt.date(2026, 12, 12), historicos=hist, meta=5_000, ya=6_000)["importes"], "nocturna: meta cubierta, no factura")
+chk(not pn.ciclo(dt.datetime(2026, 12, 12, 21, 0)), "nocturna: antes de las 22 h no hace nada")
+from robots_web import facturador as _fz  # noqa: E402
+_c = _fz.config(C); _c.update({"pv": 3, "activo": True, "condicion": "RI", "razon_social": "PUESTERO DE PRUEBA"}); _fz.guardar_config(_c)
+_d = pu.puestero(C); _d["nocturna"] = "borrador"; pu._guardar(pu._ruta(C), _d)
+_orig = pn.generar
+pn.generar = lambda cuit, f, **k: _orig(cuit, f, historicos=hist, meta=20_000, ya=0)
+reg = pn.ciclo(dt.datetime(2026, 12, 12, 22, 30))
+pn.generar = _orig
+_h = pn.historial(C)
+_lo = _fz.lote(_h[0]["lote"]) if _h and _h[0].get("lote") else None
+chk(_lo and _lo["nocturna"] and _lo["estado"] == "borrador" and abs(sum(i["importe"] for i in _lo["items"]) - _h[0]["total"]) < 0.01
+    and all(i["cond_iva"] == "Consumidor Final" for i in _lo["items"]), f"nocturna: arma el lote para confirmar ({reg})")
+chk(not pn.ciclo(dt.datetime(2026, 12, 12, 23, 0)), "nocturna: una sola vez por día")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

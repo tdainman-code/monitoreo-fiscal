@@ -1017,6 +1017,11 @@ def ciclo(ahora: dt.datetime | None = None) -> list[str]:
                 reg.append(f"{lo['id']}: emitido sin respuesta al 2º aviso")
             except ErrorFacturador as e:
                 reg.append(f"{lo['id']}: no se pudo emitir solo: {e}")
+    try:                                        # 12/12/2026: facturación nocturna a consumidor final de los puesteros
+        from . import puesto_nocturna
+        reg += puesto_nocturna.ciclo(ahora)
+    except Exception as e:
+        reg.append(f"facturación nocturna: {e}")
     return reg
 
 
