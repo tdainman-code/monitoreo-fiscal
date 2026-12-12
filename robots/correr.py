@@ -53,6 +53,8 @@ from . import sifere_3anios  # noqa: E402  (10/12/2026: Convenio Multilateral de
 ROBOTS["sifere_3anios"] = sifere_3anios
 from . import robot_exclusion_iva  # noqa: E402  (12/12/2026: certificados de exclusión de IVA)
 ROBOTS["exclusion_iva"] = robot_exclusion_iva
+from . import robot_dtv  # noqa: E402  (12/12/2026: SIGDTV, DTV recibidos del puestero — sistema Puesto)
+ROBOTS["dtv"] = robot_dtv
 from . import robot_sirpei  # noqa: E402  (10/12/2026: SIRPEI, exención de percepción en importaciones)
 ROBOTS["sirpei"] = robot_sirpei
 ROBOTS["pagos_sct"] = robot_pagos_sct
@@ -413,7 +415,7 @@ def correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None, 
 # (que solo miraba las corridas completas), así que aunque saliera bien el error viejo seguía hasta el fin de semana.
 PARTES_SUELTAS = {"mis_comprobantes", "f931", "sifere", "libro_iva", "observados", "fiscalizaciones", "ccma", "sct_historico",
                   "mis_retenciones", "dfe", "sistema_registral", "padron_cm", "pyme_iva", "planes_todos",
-                  "saldos_compensables", "pagos_sct", "sifere_3anios", "sirpei", "exclusion_iva"}
+                  "saldos_compensables", "pagos_sct", "sifere_3anios", "sirpei", "exclusion_iva", "dtv"}
 
 
 def _anotar_parte(robot: str, cuit: str, error: str | None) -> None:

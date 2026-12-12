@@ -195,6 +195,11 @@ cl.post("/puesto", data={"csrf": token(cl.get("/puesto").text), "accion": "alta"
 ok(all(cl.get(u).status_code == 200 for u in (f"/puesto/{C2}", f"/puesto/{C2}/estadistica", f"/puesto/{C2}/plan", "/puesto/mercado",
                                                "/puesto/nuevo", f"/puesto/{C2}/claves")),
    "puesto: ficha, estadística, plan y referencia del mercado")
+r_dtv = cl.post(f"/puesto/{C2}", data={"csrf": token(cl.get(f"/puesto/{C2}").text), "accion": "bajar_dtv"})
+ok(r_dtv.status_code == 302 and "Mercadería recibida" in cl.get(f"/puesto/{C2}").text, "puesto: botón Bajar DTV y bloque de mercadería recibida")
+for _n in os.listdir(os.path.join(BANDEJA, "pedidos")):     # el pedido de DTV no cuenta para las pruebas de la bandeja
+    if _n.endswith(".json") and '"dtv"' in open(os.path.join(BANDEJA, "pedidos", _n)).read():
+        os.remove(os.path.join(BANDEJA, "pedidos", _n))
 # 12/12/2026: actas (pantallas)
 _ra = cl.get(f"/cliente/{C2}/actas?tipo=balance")
 ok(_ra.status_code == 200 and "Armar el borrador" in _ra.text and "Datos de la sociedad" in _ra.text, "actas: pantalla del cliente con el modelo")

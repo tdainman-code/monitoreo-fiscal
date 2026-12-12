@@ -11,6 +11,21 @@
 {% if mon.alertas %}<ul>{% for a in mon.alertas %}<li><b>{{ a.prioridad }}</b> · {{ a.tipo or a['Tipo de alerta'] }}: {{ a.texto or a['Acción'] }}</li>{% endfor %}</ul>
 {% else %}<p class="sutil">Sin alertas.</p>{% endif %}</div>
 {% else %}<p class="sutil">Todavía no hay datos del Monitoreo para este CUIT (el robot lo da de alta cuando comprueba la clave).</p>{% endif %}
+<h2 id="dtv">Mercadería recibida (DTV de SENASA, últimos {{ dtv.dias }} días)</h2>
+<div class="caja" style="padding:10px">
+<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="bajar_dtv">
+<button>🚚 Bajar DTV del último mes</button></form>
+<span class="sutil">{% if dtv.ultima %}Última lectura: {{ dtv.ultima }}{% else %}Todavía no se bajaron (el robot entra al SIGDTV con la clave fiscal del puestero).{% endif %}</span>
+{% if dtv.lista %}
+<p><b>{{ dtv.dtv }}</b> DTV válidos.{% if dtv.productos %} Kilos por producto:
+{% for k, v in dtv.productos.items() %}{{ k }}: <b>{{ '{:,.0f}'.format(v).replace(',', '.') }}</b>{{ ' · ' if not loop.last }}{% endfor %}{% endif %}</p>
+{% if dtv.consignacion %}<p>En consignación (corresponde líquido producto al propietario):</p><ul>
+{% for prop, x in dtv.consignacion.items() %}<li>{{ prop }}: {{ x.dtv }} DTV · {{ '{:,.0f}'.format(x.kilos).replace(',', '.') }} kg</li>{% endfor %}</ul>{% endif %}
+<details><summary>Ver los DTV</summary><table class="tabla"><tr><th>DTV</th><th>Fecha</th><th>Estado</th><th>Origen</th><th>Propietario</th><th>Productos</th><th>Kg</th></tr>
+{% for d in dtv.lista %}<tr{% if not d.valido %} style="opacity:.5"{% endif %}><td>{{ d.numero }}</td><td>{{ d.fecha }}</td><td>{{ d.estado }}</td><td>{{ d.origen }}</td>
+<td>{{ d.propietario }}{% if d.consignacion %} <span class="sutil">(consignación)</span>{% endif %}</td><td>{{ d.productos }}</td><td style="text-align:right">{{ '{:,.0f}'.format(d.kilos).replace(',', '.') }}</td></tr>{% endfor %}
+</table></details>{% endif %}
+</div>
 <form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">
 <div class="caja" style="padding:10px">
 <label>¿Consignatario? <select name="consignatario"><option value="si" {{ 'selected' if p.consignatario }}>sí</option><option value="no" {{ 'selected' if not p.consignatario }}>no</option></select></label>

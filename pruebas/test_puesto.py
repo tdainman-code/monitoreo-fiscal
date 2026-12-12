@@ -66,5 +66,19 @@ pu.guardar_ficha(C, f)
 ps = pu.productos(C)
 chk(len(ps) == 41 and ps[0]["vida_util_horas"] == 120 and ps[0]["cambiado"] == ["vida_util_horas"] and not ps[1]["cambiado"],
     "ficha: 41 productos de la planilla; lo cambiado para el puestero queda marcado")
+# DTV (SENASA): kilos por producto y consignación (datos inventados)
+dd = os.path.join(pu.datos.DATOS, C, "dtv"); os.makedirs(dd, exist_ok=True)
+def _dtv(n, est, prop, kg, f="2026-12-10"):
+    with open(os.path.join(dd, f"{n}.json"), "w", encoding="utf-8") as fh:
+        json.dump({"numero": n, "estado": est, "carga": f, "propietario": prop, "kilos": kg, "procedencia": {"id": "X"},
+                   "carga_detalle": [{"producto": "Papa (Solanum tuberosum)", "unidad": "Kg.", "envio": {"total": kg}, "arribo": {}}]}, fh)
+_dtv("0099000001-1", "Emitido", "PRODUCTORA INVENTADA S A", 1000)
+_dtv("0099000002-2", "Anulado", "PRODUCTORA INVENTADA S A", 500)
+_dtv("0099000003-3", "Vencido", "PUESTERO DE PRUEBA SRL", 200)
+_dtv("0099000004-4", "Emitido", "OTRA SA", 300, "2026-10-01")
+r = pu.dtv_resumen(C, "Puestero de Prueba S.R.L.", hoy=dt.date(2026, 12, 12))
+chk(r["dtv"] == 2 and r["productos"] == {"Papa (Kg.)": 1200}, f"DTV: anulados y viejos no cuentan ({r['productos']})")
+chk(list(r["consignacion"]) == ["PRODUCTORA INVENTADA S A"] and r["consignacion"]["PRODUCTORA INVENTADA S A"]["kilos"] == 1000,
+    "DTV: consignación = propietario distinto del puestero")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

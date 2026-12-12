@@ -285,3 +285,62 @@ def plan_mes(cuit: str, anio: int, mes: int, hoy: dt.date | None = None) -> dict
                       "facturas": max(1, round(imp / prom)) if prom and imp > 0 else 0, "pasado": x < hoy})
     return {"meta": meta, "periodo_base": per_ant, "promedio_factura": round(prom, 2), "dias": filas,
             "facturas": sum(f["facturas"] for f in filas), "estacionalidad": est}
+
+
+# ------------------------------------------------------------------ DTV (SENASA) — 12/12/2026
+def _norm(t: str) -> str:
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().upper()
+    t = re.sub(r"\b(S\.?\s?A\.?|S\.?\s?R\.?\s?L\.?|S\.?\s?A\.?\s?S\.?|SOCIEDAD ANONIMA|SRL)\b", " ", t)
+    return re.sub(r"[^A-Z0-9]+", " ", t).strip()
+
+
+def dtv_lista(cuit: str) -> list[dict]:
+    """DTV guardados por el robot (DATOS/<cuit>/dtv/<numero>.json), del más nuevo al más viejo."""
+    out = []
+    for r in glob.glob(os.path.join(datos.DATOS, cuit, "dtv", "[0-9]*.json")):
+        d = _leer(r, None)
+        if isinstance(d, dict) and d.get("numero"):
+            out.append(d)
+    return sorted(out, key=lambda d: (d.get("emision") or d.get("carga") or ""), reverse=True)
+
+
+def dtv_resumen(cuit: str, razon_social: str = "", dias: int = 30, hoy: dt.date | None = None) -> dict:
+    """Mercadería recibida por DTV en los últimos `dias`: kilos por producto, y cuántos DTV vinieron en consignación
+    (propietario distinto del puestero: corresponde líquido producto). Los anulados y no admitidos no cuentan."""
+    hoy = hoy or dt.date.today()
+    desde = (hoy - dt.timedelta(days=dias)).isoformat()
+    yo = _norm(razon_social)
+    prods: dict = {}
+    propietarios: dict = {}
+    lista, n = [], 0
+    for d in dtv_lista(cuit):
+        f = (d.get("carga") or d.get("emision") or "")[:10]
+        if f < desde:
+            continue
+        est = (d.get("estado") or "").lower()
+        valido = est not in ("anulado", "no admitido", "rechazado")
+        prop = d.get("propietario") or ""
+        consig = bool(prop) and (not yo or _norm(prop) != yo)
+        fila = {"numero": d["numero"], "fecha": f, "estado": d.get("estado") or "", "origen": (d.get("procedencia") or {}).get("id", ""),
+                "propietario": prop, "consignacion": consig, "kilos": d.get("kilos") or 0,
+                "productos": ", ".join(sorted({(c.get("producto") or "").split("(")[0].strip()
+                                              for c in d.get("carga_detalle") or []})),
+                "valido": valido}
+        lista.append(fila)
+        if not valido:
+            continue
+        n += 1
+        if consig:
+            p = propietarios.setdefault(prop, {"dtv": 0, "kilos": 0.0})
+            p["dtv"] += 1
+            p["kilos"] = round(p["kilos"] + (d.get("kilos") or 0), 2)
+        for c in d.get("carga_detalle") or []:
+            nom = (c.get("producto") or "").split("(")[0].strip() or "?"
+            tot = (c.get("arribo") or {}).get("total") or (c.get("envio") or {}).get("total") or 0
+            u = (c.get("unidad") or "").strip() or "?"
+            k = f"{nom} ({u})"
+            prods[k] = round(prods.get(k, 0) + tot, 2)
+    return {"dias": dias, "dtv": n, "lista": lista, "productos": dict(sorted(prods.items(), key=lambda x: -x[1])),
+            "consignacion": dict(sorted(propietarios.items(), key=lambda x: -x[1]["kilos"])),
+            "ultima": _leer(os.path.join(datos.DATOS, cuit, "dtv", "_ultima.json"), {}).get("fecha", "")}

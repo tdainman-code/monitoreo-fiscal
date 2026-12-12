@@ -105,6 +105,13 @@ def registrar(app, A):
         info = _info(cuit)
         if request.method == "POST":
             A._controlar_csrf()
+            if request.form.get("accion") == "bajar_dtv":          # 12/12/2026: SIGDTV (SENASA) con la clave fiscal
+                try:
+                    A.pedidos.encolar(cuit, "dtv", session["usuario"])
+                    flash("Pedidos los DTV del último mes: los baja el robot en la próxima tanda de pedidos", "ok")
+                except A.pedidos.ErrorPedido as e:
+                    flash(str(e), "error")
+                return redirect(url_for("puesto_ficha", cuit=cuit) + "#dtv")
             try:
                 pu.guardar_ficha(cuit, request.form.to_dict())
                 flash("Ficha guardada", "ok")
@@ -120,7 +127,8 @@ def registrar(app, A):
         except Exception:
             mon = None
         return render_template("puesto_ficha.html", c=info, p=pu.puestero(cuit), productos=pu.productos(cuit),
-                               fuentes=pu.fuentes(), mon=mon)
+                               fuentes=pu.fuentes(), mon=mon,
+                               dtv=pu.dtv_resumen(cuit, info.get("razon_social") or ""))
 
     @app.route("/puesto/<cuit>/estadistica", methods=["GET", "POST"])
     @A.requiere_login

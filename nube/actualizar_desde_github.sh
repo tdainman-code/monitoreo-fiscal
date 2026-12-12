@@ -190,7 +190,9 @@ SALIDA2=$(cd "$PRUEBA" && timeout 3600 nice -n 19 sudo -u robot env PYTHONPATH="
          /home/robot/venv/bin/python robots/pruebas/test_resumen_mensual.py 2>&1 && \
          /home/robot/venv/bin/python robots/pruebas/test_bajas.py 2>&1 && \
          /home/robot/venv/bin/python pruebas/test_asientos.py 2>&1 && \
-         /home/robot/venv/bin/python pruebas/test_facturador.py 2>&1; echo "CODIGO=$?")
+         /home/robot/venv/bin/python pruebas/test_facturador.py 2>&1 && \
+         /home/robot/venv/bin/python robots/pruebas/test_dtv.py 2>&1 && \
+         /home/robot/venv/bin/python pruebas/test_puesto.py 2>&1; echo "CODIGO=$?")
 # solo cambia la web (no robots/ ni nube/): se puede instalar aunque haya una corrida de robots en curso
 SOLO_WEB=no
 if [ "$ACTUAL" != "ninguno" ] && git cat-file -e "$ACTUAL^{commit}" 2>/dev/null; then

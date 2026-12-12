@@ -36,6 +36,7 @@ ROBOTS_PERMITIDOS = {
     "sifere_3anios": "Convenio Multilateral: DDJJ de los últimos 3 años (SIFERE)",
     "sirpei": "Aduana (SIRPEI): pedir la exención de la percepción de IIBB en las importaciones",
     "exclusion_iva": "Certificado de exclusión de retenciones / percepciones de IVA",
+    "dtv": "SENASA: DTV recibidos del último mes (sistema Puesto)",
     "mis_retenciones": "Percepciones y retenciones de IVA (Mis Retenciones) vs Libro IVA",
     "sct_historico": "Deuda histórica (Cuentas Tributarias, estado de cumplimiento)",
     "agip": "AGIP (DFE, deuda, fiscalización)",
