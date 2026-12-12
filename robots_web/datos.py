@@ -1692,6 +1692,17 @@ def fallas(cuit: str) -> list[dict]:
         v = estado.get(k)
         if v and re.search(r"no est[aá] habilitado", v[1], re.I):
             estado.pop(k)
+    # 12/12/2026 (Gaby: "en Cuentas Tributarias no ves la deuda de los monotributistas"): su deuda está en el CCMA, que
+    # sí se lee. Que Cuentas Tributarias falle o no esté habilitado no es una falla a corregir para el monotributista
+    try:
+        if es_monotributista(cuit) or (monotributo_datos(cuit) or {}).get("categoria"):
+            for k in ("cuentas_tributarias", "sct", "pagos_sct", "saldos_compensables", "sct_historico"):
+                v = estado.get(k)
+                if v and re.search(r"no mostr[oó] las solapas|Cuentas Tributarias: no aparece|cuentas_tributarias' no est[aá] habilitado",
+                                   v[1], re.I):
+                    estado.pop(k)
+    except Exception:
+        pass
     out = []
     capt = sorted(glob.glob(os.path.join(base, "capturas", "*.png")), key=os.path.getmtime, reverse=True)
     for k, v in estado.items():

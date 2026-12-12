@@ -212,7 +212,10 @@ def login(ctx: BrowserContext, usuario: str, clave: str) -> Page:
 
 
 def abrir_servicio(ctx: BrowserContext, portal: Page, servicio: str) -> Page:
-    """Abre un servicio desde 'Mis servicios'. Los servicios abren pestaña nueva."""
+    """Abre un servicio desde 'Mis servicios'. Los servicios abren pestaña nueva.
+    12/12/2026 (Gaby, captura del CCMA en un error de Cuentas Tributarias): el título de respaldo de Cuentas Tributarias
+    ("CUENTA CORRIENTE") también coincidía con "CCMA - CUENTA CORRIENTE DE CONTRIBUYENTES MONOTRIBUTISTAS Y AUTONOMOS" y al
+    monotributista se le abría el CCMA: se excluye."""
     ident = SERVICIOS[servicio]
     portal.goto(URL_MIS_SERVICIOS, wait_until="domcontentloaded")
     pausa()
@@ -229,7 +232,7 @@ def abrir_servicio(ctx: BrowserContext, portal: Page, servicio: str) -> Page:
         except Exception:
             pass
         titulo = {"mis_retenciones": r"MIS\s+RETENCIONES", "mis_facilidades": r"MIS\s+FACILIDADES",
-                  "mis_comprobantes": r"MIS\s+COMPROBANTES", "cuentas_tributarias": r"CUENTAS?\s+TRIBUTARIA|CUENTA\s+CORRIENTE"}.get(servicio)
+                  "mis_comprobantes": r"MIS\s+COMPROBANTES", "cuentas_tributarias": r"CUENTAS?\s+TRIBUTARIA|^(?!.*(MONOTRIBUT|CCMA)).*CUENTA\s+CORRIENTE"}.get(servicio)
         limite = time.time() + 25
         while True:
             boton = portal.get_by_role("button", name=ident, exact=True)
@@ -309,7 +312,7 @@ def _boton_de_nuevo(portal: Page, ident: str, servicio: str):
             portal.locator("a[role=button], button").first.wait_for(state="attached", timeout=30_000)
             titulo = {"mis_retenciones": r"MIS\s+RETENCIONES", "mis_facilidades": r"MIS\s+FACILIDADES",
                       "mis_comprobantes": r"MIS\s+COMPROBANTES",
-                      "cuentas_tributarias": r"CUENTAS?\s+TRIBUTARIA|CUENTA\s+CORRIENTE"}.get(servicio)
+                      "cuentas_tributarias": r"CUENTAS?\s+TRIBUTARIA|^(?!.*(MONOTRIBUT|CCMA)).*CUENTA\s+CORRIENTE"}.get(servicio)
             limite = time.time() + 20
             while True:
                 b = portal.get_by_role("button", name=ident, exact=True)
