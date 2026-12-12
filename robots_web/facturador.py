@@ -383,6 +383,44 @@ def emitidas(cuit: str, meses: int = 6) -> list[dict]:
     return out
 
 
+def control_tope(lo: dict) -> list[dict]:
+    """12/12/2026 (Gaby): alerta si con las facturas del lote un monotributista se pasa de su categoría. Factura igual:
+    solo avisa. Facturado de los últimos 12 meses (Mis Comprobantes, en pesos) + lo del lote que todavía no se emitió,
+    contra el tope anual de la categoría actual (la que lee el robot en el Inicio de Monotributo)."""
+    from . import datos, monotributistas as mono
+    pend: dict[str, float] = {}
+    for it in lo.get("items") or []:
+        if it.get("incluir") and not (it.get("resultado") or {}).get("ok") and it.get("moneda", "PES") == "PES":
+            em = it.get("emisor") or lo["cuit"]
+            pend[em] = pend.get(em, 0.0) + float(it.get("importe") or 0)
+    out = []
+    topes = mono.categorias()["topes"]
+    for em, en_lote in pend.items():
+        try:
+            if config(em).get("condicion") != "monotributo" and lo.get("tipo") != "monotributistas":
+                continue
+            actual = str((datos.monotributo_datos(em) or {}).get("categoria") or "").upper()
+            em_12 = [e for e in emitidas(em, 12) if e["moneda"] == "PES"]
+            hecho = round(sum(e["importe"] for e in em_12), 2)
+            total = round(hecho + en_lote, 2)
+            nueva = mono.categoria_para(total)
+            hasta = max((e["periodo"] for e in em_12), default="")
+        except Exception:
+            continue
+        if actual in topes and nueva and mono.ORDEN.index(nueva) <= mono.ORDEN.index(actual):
+            continue
+        if not actual and nueva:          # sin la categoría leída: solo se avisa si se pasa de la K
+            continue
+        out.append({"emisor": em, "actual": actual, "nueva": nueva, "facturado_12m": hecho, "en_lote": round(en_lote, 2),
+                    "total": total, "tope_actual": topes.get(actual), "hasta": hasta,
+                    "texto": (f"Con estas facturas {em} suma ${total:,.2f} en 12 meses (${hecho:,.2f} facturado"
+                              f"{' hasta ' + hasta if hasta else ''} + ${en_lote:,.2f} de este lote)"
+                              .replace(",", "X").replace(".", ",").replace("X", ".")
+                              + (f": se pasa de la categoría {actual} y le correspondería la {nueva}." if nueva else
+                                 ": supera el tope de la categoría K y quedaría fuera del monotributo."))})
+    return out
+
+
 def ultima_emitida(cuit: str, doc: str, moneda: str) -> dict | None:
     xs = [e for e in emitidas(cuit) if e["doc"] == doc and e["moneda"] == moneda and e["importe"] > 0]
     return max(xs, key=lambda e: e["fecha"]) if xs else None

@@ -622,5 +622,21 @@ _p1, _p2 = _d.get("20111111112", {}), _d.get("27222222223", {})
 chk(_res["altas"] == 2 and _p1.get("jefe") == 1000000 and [(t["cuit"], t["importe"]) for t in _p1.get("terceros", [])]
     == [("30777777771", 50000), ("30777777771", 20000)] and _p2.get("jefe") == 600000 and not _p2.get("terceros"),
     "planilla de monotributistas corrida una columna: pago de la empresa, extras a la empresa del bloque y segundo pago")
+# ---------- 12/12/2026 (Gaby): alerta de tope de categoría del monotributista (factura igual, avisa)
+MONO = "20900055551"
+fz.alta_contribuyente(MONO, "MONOTRIBUTISTA DE PRUEBA", "monotributo", 4)
+os.makedirs(os.path.join(_datos.DATOS, MONO, "2026-11"), exist_ok=True)
+open(os.path.join(_datos.DATOS, MONO, "2026-11", "emitidos.csv"), "w", encoding="utf-8").write(
+    CAB + f"05/11/2026;11 - Factura C;4;1;80;{CLI_A};EMPRESA EJEMPLO S A;1;PES;0;0;0;0;11000000,00\n")
+os.makedirs(os.path.join(_datos.DATOS, MONO, "ccma"), exist_ok=True)
+json.dump({"monotributo": {"categoria": "A"}}, open(os.path.join(_datos.DATOS, MONO, "ccma", "2026-12-01.json"), "w"))
+_lt = {"cuit": MONO, "tipo": "suelta", "items": [{"incluir": True, "moneda": "PES", "importe": 2000000.0}]}
+_t = fz.control_tope(_lt)
+chk(len(_t) == 1 and _t[0]["actual"] == "A" and _t[0]["nueva"] == "B" and _t[0]["total"] == 13000000.0,
+    f"tope: 11 M facturados + 2 M del lote pasan de la A a la B ({_t})")
+_lt["items"][0]["importe"] = 500000.0
+chk(fz.control_tope(_lt) == [], "tope: si no se pasa de la categoría, no avisa")
+chk(fz.control_tope({"cuit": EST, "tipo": "suelta", "items": [{"incluir": True, "moneda": "PES", "importe": 9e9}]}) == [],
+    "tope: a un responsable inscripto no se le controla")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

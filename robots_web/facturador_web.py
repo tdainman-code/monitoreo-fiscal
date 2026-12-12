@@ -298,6 +298,8 @@ def registrar(app, A):
                 if request.form.get("accion") == "confirmar":
                     fz.confirmar(lid, session["usuario"], request.form)
                     flash("Confirmado: el robot está emitiendo. Actualizá en un minuto para ver los CAE.", "ok")
+                    for t_ in fz.control_tope(lo):                 # 12/12/2026: factura igual, pero avisa
+                        flash("⚠ " + t_["texto"], "error")
                 elif request.form.get("accion") == "anular":
                     fz.anular(lid, session["usuario"])
                 A.usuarios.registrar(session["usuario"], f"facturador lote: {request.form.get('accion')}", lid, A._ip())
@@ -328,7 +330,11 @@ def registrar(app, A):
                 t_ = ""
             if t_:
                 tels.setdefault(t_, []).append(i.get("receptor") or "")
-        return render_template("facturador_lote.html", lo=lo, tot=tot, am=am, tres=tres, cond_venta=factura.COND_VENTA, grupos=grupos, grupos_ml=grupos_ml, tels=tels,
+        try:
+            topes_ = fz.control_tope(lo) if lo.get("estado") not in ("emitido", "anulado") else []
+        except Exception:
+            topes_ = []
+        return render_template("facturador_lote.html", lo=lo, topes=topes_, tot=tot, am=am, tres=tres, cond_venta=factura.COND_VENTA, grupos=grupos, grupos_ml=grupos_ml, tels=tels,
                                cv_defecto={x: factura.marca(fz.config(x))["cond_venta"]
                                            for x in {i.get("emisor") or lo["cuit"] for i in lo["items"]}})
 

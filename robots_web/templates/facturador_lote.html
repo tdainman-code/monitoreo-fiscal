@@ -5,6 +5,7 @@
 {% set colores = {'borrador': '#64748b', 'aviso1': '#b45309', 'aviso2': '#b45309', 'emitiendo': '#2563eb', 'emitido': '#15803d', 'con errores': '#b91c1c', 'anulado': '#64748b'} %}
 {% if lo.estado == 'emitiendo' %}<span data-actualizar-solo hidden></span>{% endif %}<p>Estado: <b style="color:#fff;background:{{ colores.get(lo.estado, '#64748b') }};padding:2px 10px;border-radius:99px">{{ lo.estado }}</b>
 {% if lo.confirmado_por %} <span class="sutil">· confirmó {{ lo.confirmado_por }} ({{ lo.confirmado|fecha }})</span>{% endif %}</p>
+{% for t in topes %}<p class="caja" style="background:#fef3c7;border:1px solid #f59e0b;padding:8px 12px">⚠ <b>Tope de categoría:</b> {{ t.texto }} Se puede facturar igual; conviene revisar la recategorización.</p>{% endfor %}
 {% for a in lo.avisos %}<p class="sutil">Aviso {{ a.n }}: {{ a.fecha.replace('T', ' ') }} a {{ (a.para + a.cc)|join(', ') or '—' }} ({{ a.mail }}). {% if a.n == 1 %}2º aviso{% else %}Se emite solo{% endif %} el {{ a.limite|fecha }}.</p>{% endfor %}
 {% if grupos %}<div id="env-sel" class="caja" style="position:sticky;top:34px;z-index:20;display:none;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;margin:6px 0;background:#ecfdf5;border:1px solid #86efac">
 <b id="env-n"></b>
