@@ -1226,6 +1226,35 @@ def calcular_apoc_todos(cuits: list[str]) -> None:
         _APOC_CACHE.pop("_corriendo", None)
 
 
+def alertas_exclusion_iva(cuit: str, hoy: date | None = None) -> list[dict]:
+    """12/12/2026 (Gaby): certificado de exclusión de retenciones / percepciones de IVA (RG 2226). El día 1 del mes en
+    que vence, aviso; desde el 15, recordatorio; importador sin certificado vigente: marca. Si ya salió el siguiente
+    (empieza cuando termina el vigente), no se avisa."""
+    hoy = hoy or date.today()
+    d = _leer(_ultimo(os.path.join(DATOS, cuit, "exclusion_iva", "????-??-??.json"))) or {}
+    certs = d.get("certificados") or []
+    h = hoy.isoformat()
+    vig = [c for c in certs if (c.get("desde") or "") <= h <= (c.get("hasta") or "") and not (c.get("caducidad") and c["caducidad"] <= h)]
+    out = []
+    if vig:
+        v = max(vig, key=lambda c: c["hasta"])
+        siguiente = [c for c in certs if (c.get("desde") or "") > v["hasta"]]
+        if v["hasta"][:7] == h[:7] and not siguiente:
+            fh = f"{v['hasta'][8:]}/{v['hasta'][5:7]}/{v['hasta'][:4]}"
+            out.append({"prioridad": "ALTA" if hoy.day >= 15 else "Media", "tipo": "Exclusión de IVA: vence el certificado",
+                        "texto": (f"{'Recordatorio: ' if hoy.day >= 15 else ''}el certificado {v['certificado']} "
+                                  f"({v.get('tipo', '').replace('_', ' ')}) vence el {fh}: pedir el nuevo")})
+    elif d:
+        try:
+            imp = "IMPORT" in str(((registral(cuit).get("aduana") or {}).get("operador") or "")).upper()
+        except Exception:
+            imp = False
+        if imp:
+            out.append({"prioridad": "Media", "tipo": "Exclusión de IVA: importador sin certificado",
+                        "texto": "importador sin certificado de exclusión de percepción de IVA vigente (se le percibe IVA en la Aduana)"})
+    return out
+
+
 def alertas_del_dia(solo: set | None = None) -> list[dict]:
     """Lo urgente (ALTA) de todos los clientes, para la pantalla 'Alertas del día'."""
     out = []
@@ -1250,6 +1279,10 @@ def alertas_del_dia(solo: set | None = None) -> list[dict]:
                     partes.append(f"{len(ap['observados_alto'])} comprobante(s) observado(s) por ARCA computado(s)")
                 al.append({"prioridad": "ALTA", "tipo": "APOC: crédito fiscal a rectificar",
                            "texto": "; ".join(partes) + " — conviene rectificar antes de que llegue una fiscalización"})
+        except Exception:
+            pass
+        try:                                           # 12/12/2026: certificado de exclusión de IVA
+            al += [a for a in alertas_exclusion_iva(c["cuit"]) if a["prioridad"] == "ALTA" or date.today().day < 15]
         except Exception:
             pass
         al = [{**a, "tipo": a.get("tipo") or a.get("Tipo de alerta", ""), "texto": a.get("texto") or a.get("Acción", "")}
