@@ -11,6 +11,17 @@
 {% if mon.alertas %}<ul>{% for a in mon.alertas %}<li><b>{{ a.prioridad }}</b> · {{ a.tipo or a['Tipo de alerta'] }}: {{ a.texto or a['Acción'] }}</li>{% endfor %}</ul>
 {% else %}<p class="sutil">Sin alertas.</p>{% endif %}</div>
 {% else %}<p class="sutil">Todavía no hay datos del Monitoreo para este CUIT (el robot lo da de alta cuando comprueba la clave).</p>{% endif %}
+<h2 id="controles">Controles mensuales (Libros IVA y DJ de Ingresos Brutos)</h2>
+<div class="caja" style="padding:10px">
+{% macro m0(v) %}{{ '{:,.0f}'.format(v).replace(',', '.') if v is not none else '—' }}{% endmacro %}
+{% if controles %}<p class="sutil">Criterio del estudio: LP entero en compras y la comisión en ventas. Base de IIBB del consignatario = ventas − LP en compras.</p>
+<table class="tabla"><tr><th>Mes</th><th>Ventas mercadería</th><th>LP en compras</th><th>Comisión</th><th>Base IIBB estimada</th><th>Base declarada</th><th>Alertas</th></tr>
+{% for x in controles %}<tr><td>{{ x.periodo }}</td><td style="text-align:right">{{ m0(x.ventas_mercaderia) }}</td><td style="text-align:right">{{ m0(x.lp_compras) }}</td>
+<td style="text-align:right">{{ m0(x.comision) }}</td><td style="text-align:right">{{ m0(x.base_estimada) }}</td>
+<td style="text-align:right">{{ m0(x.base_declarada) }}{% if x.fuentes %} <span class="sutil">({{ x.fuentes|join(', ') }})</span>{% endif %}</td>
+<td style="color:#b45309">{{ x.alertas|join(' · ') }}</td></tr>{% endfor %}</table>
+{% else %}<p class="sutil">Sin Libros IVA bajados todavía para este puestero.</p>{% endif %}
+</div>
 <h2 id="dtv">Mercadería recibida (DTV de SENASA, últimos {{ dtv.dias }} días)</h2>
 <div class="caja" style="padding:10px">
 <form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="bajar_dtv">

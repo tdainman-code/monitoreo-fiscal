@@ -410,3 +410,60 @@ def comision_libro_iva(cuit: str, hasta: dt.date | None = None, meses: int = 6) 
     raros = [p for p in pares if abs(p["pct"] - med) > 0.01]               # más de 1 punto de diferencia
     return {"pct": round(med, 4), "minimo": round(pcts[0], 4), "maximo": round(pcts[-1], 4), "pares": pares,
             "raros": raros, "sueltos": sueltos, "periodos": leidos}
+
+
+# ------------------------------------------------------------------ controles mensuales — 12/12/2026
+def _neto(c: dict) -> float:
+    n = float(c.get("neto") or 0) + float(c.get("no_gravado") or 0) + float(c.get("exento") or 0)
+    return n if n else float(c.get("total") or 0) / 1.105          # B o C sin desglose: frutas y verduras al 10,5 %
+
+
+def controles(cuit: str, hasta: dt.date | None = None, meses: int = 6) -> list[dict]:
+    """Por mes, con el criterio del estudio (LP entero en compras, comisión en ventas):
+      · mercadería: ventas a los compradores (todo lo que no es LP) contra los LP en compras. Si se liquidó a los
+        proveedores más de lo que se vendió, el crédito supera al débito en esa mercadería: alerta.
+      · Ingresos Brutos: base del consignatario estimada = ventas totales − LP en compras (lo transferido a los
+        comitentes), contra la base declarada en la DJ (Convenio / ARBA / AGIP, lo que haya bajado el robot).
+        Si declara bastante más, puede estar pagando sobre la venta total; si declara bastante menos, a revisar."""
+    hasta = hasta or dt.date.today()
+    a, m = hasta.year, hasta.month
+    out = []
+    for _ in range(meses):
+        m -= 1
+        if m == 0:
+            a, m = a - 1, 12
+        per = f"{a}-{m:02d}"
+        d = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{per}.json"), None)
+        if not d or d.get("comprobantes_ventas") is None:
+            continue
+        ventas = d.get("comprobantes_ventas") or []
+        signo = lambda c: -1 if int(c.get("tipo") or 0) in (3, 8, 13, 53, 113) else 1      # noqa: E731  notas de crédito
+        merc = round(sum(signo(c) * _neto(c) for c in ventas if int(c.get("tipo") or 0) not in TIPOS_LP), 2)
+        com = round(sum(_neto(c) for c in ventas if int(c.get("tipo") or 0) in TIPOS_LP), 2)
+        lp = round(sum(_neto(c) for c in d.get("comprobantes_compras") or [] if int(c.get("tipo") or 0) in TIPOS_LP), 2)
+        base_est = round(merc + com - lp, 2)
+        declarada, fuentes = 0.0, []
+        for fuente, ruta in (("Convenio", os.path.join(datos.DATOS, cuit, "sifere", f"{per}.json")),
+                             ("ARBA", os.path.join(datos.DATOS, cuit, "arba", f"{per}.json")),
+                             ("AGIP", os.path.join(datos.DATOS, cuit, "agip_ddjj", f"{per}.json"))):
+            x = _leer(ruta, None)
+            if not x:
+                continue
+            acts = [a_ for v in (x.get("jurisdicciones") or {}).values() for a_ in (v or {}).get("actividades") or []] \
+                if fuente == "Convenio" else x.get("actividades") or []
+            if acts:
+                declarada += sum(float(a_.get("base_imponible") or 0) for a_ in acts)
+                fuentes.append(fuente)
+            if fuente == "Convenio" and acts:
+                break                                                 # en Convenio, la base ya incluye todas
+        alertas = []
+        if lp and merc < lp * 0.98:
+            alertas.append(f"se liquidó a los proveedores más de lo que se vendió ({lp:,.0f} contra {merc:,.0f})".replace(",", "."))
+        if fuentes and base_est > 0:
+            if declarada > base_est * 1.15:
+                alertas.append("IIBB: la base declarada es bastante mayor que la del consignatario (¿se paga sobre la venta total?)")
+            elif declarada < base_est * 0.85:
+                alertas.append("IIBB: la base declarada es menor que la estimada")
+        out.append({"periodo": per, "ventas_mercaderia": merc, "comision": com, "lp_compras": lp, "base_estimada": base_est,
+                    "base_declarada": round(declarada, 2) if fuentes else None, "fuentes": fuentes, "alertas": alertas})
+    return out

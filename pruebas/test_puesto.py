@@ -165,5 +165,25 @@ with open(os.path.join(_dl, "2026-11.json"), "w") as fh:
 _r = pu.comision_libro_iva("20000000019", dt.date(2026, 12, 12))
 chk(_r["pct"] == 0.08 and len(_r["raros"]) == 1 and _r["raros"][0]["lp"] == "00007-00000003" and len(_r["sueltos"]) == 1,
     f"comisión desde el Libro IVA: 8 %, un LP con otra comisión y uno en un solo libro ({_r['pct']})")
+# Controles mensuales: mercadería vs LP y base de IIBB del consignatario (datos inventados)
+_dv = list(_v) + [{"fecha": "2026-11-11", "tipo": 6, "punto_venta": 1, "numero": 9, "cuit": "", "nombre": "", "neto": 0,
+                   "iva": 0, "total": 165_750.0, "no_gravado": 0, "exento": 0}]
+with open(os.path.join(_dl, "2026-11.json"), "w") as fh:
+    json.dump({"comprobantes_ventas": _dv, "comprobantes_compras": list(_c)}, fh)
+_da = os.path.join(pu.datos.DATOS, "20000000019", "arba"); os.makedirs(_da, exist_ok=True)
+with open(os.path.join(_da, "2026-11.json"), "w") as fh:
+    json.dump({"actividades": [{"codigo": "462120", "base_imponible": 164_000, "alicuota": 1.5}]}, fh)
+_ct = pu.controles("20000000019", dt.date(2026, 12, 12))[0]
+chk(_ct["lp_compras"] == 170_000 and round(_ct["ventas_mercaderia"]) == 150_000
+    and any("más de lo que se vendió" in a for a in _ct["alertas"]), f"control: liquidó más de lo que vendió ({_ct})")
+_dv2 = [dict(x, fecha="2026-10-10") for x in _v] + [{"fecha": "2026-10-11", "tipo": 6, "punto_venta": 1, "numero": 10, "cuit": "",
+         "nombre": "", "neto": 0, "iva": 0, "total": 221_000.0, "no_gravado": 0, "exento": 0}]
+with open(os.path.join(_dl, "2026-10.json"), "w") as fh:
+    json.dump({"comprobantes_ventas": _dv2, "comprobantes_compras": list(_c)}, fh)
+with open(os.path.join(_da, "2026-10.json"), "w") as fh:
+    json.dump({"actividades": [{"codigo": "462120", "base_imponible": 214_000, "alicuota": 1.5}]}, fh)
+_ct2 = pu.controles("20000000019", dt.date(2026, 12, 12))[1]
+chk(_ct2["periodo"] == "2026-10" and round(_ct2["base_estimada"]) == 44_000 and not any("vendió" in a for a in _ct2["alertas"])
+    and any("venta total" in a for a in _ct2["alertas"]), f"control: IIBB declarado sobre la venta total ({_ct2['base_estimada']})")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
