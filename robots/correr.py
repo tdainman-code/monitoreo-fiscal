@@ -374,26 +374,19 @@ def correr_agip(cuit: str) -> str:
 CANDADOS_ARCA = os.environ.get("ROBOTS_CANDADOS_ARCA", "/tmp/robots_arca")
 
 
-@contextlib.contextmanager
-def candado_arca(usuario: str):
+def candado_arca(usuario: str, quien: str = "monitoreo"):
     """03/12/2026: una sola sesión de ARCA por clave a la vez en todo el servidor (corrida larga, sus trabajadores y el
     carril rápido de pedidos). Si dos procesos entran con la misma clave (apoderado), ARCA corta una de las sesiones.
-    El que llega segundo espera a que el otro termine ese cliente (minutos)."""
-    import fcntl
-    import hashlib
-    os.makedirs(CANDADOS_ARCA, exist_ok=True)
-    nombre = hashlib.sha256(str(usuario).encode()).hexdigest()[:16]
-    with open(os.path.join(CANDADOS_ARCA, nombre + ".lock"), "a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
+    El que llega segundo espera a que el otro termine ese cliente (minutos).
+    12/12/2026: es el semáforo compartido (robots/semaforo.py), el mismo que usan los subsistemas (sueldos, verduleros)."""
+    from . import semaforo
+    semaforo.DIR = CANDADOS_ARCA
+    return semaforo.ocupar(usuario, quien)
 
 
 def candado_cliente(cuit: str):
     """El candado de la clave con la que entra ese cliente a ARCA (la del apoderado si entra con otra CUIT)."""
-    return candado_arca(_usuarios_arca().get(cuit) or cuit)
+    return candado_arca(_usuarios_arca().get(cuit) or cuit, f"monitoreo: pedido de {cuit}")
 
 
 def correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None, meses=None, forzar=False,
@@ -404,7 +397,7 @@ def correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None, 
         usuario = _usuarios_arca().get(cuit) or cuit
     except Exception:
         usuario = cuit
-    with candado_arca(usuario):
+    with candado_arca(usuario, f"monitoreo: {robot} de {cuit}"):
         try:
             res = _correr_uno(robot, cuit, periodo, visible, partes, meses, forzar, modo, fecha_cierre)
         except Exception as e:
