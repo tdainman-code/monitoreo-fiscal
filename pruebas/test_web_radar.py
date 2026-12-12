@@ -969,6 +969,11 @@ _fa = {(f["cuit"], f["codigo"]): f for f in _an.alicuotas_iibb([(_C14, "C14"), (
 ok(_fa[(_C14, "960990")]["sin_movimiento"] and not _fa[(_C14, "461011")]["sin_movimiento"], "IIBB: actividad sin movimiento en los meses vistos")
 ok((_fa[(_C14, "461011")]["industria"] or {}).get("ahorro_mes") == 50000.0, "IIBB: reventa al 4 % con industria al 1,5 % en la misma jurisdicción")
 ok(_fa[(_C15, "620100")]["fuente"] == "Local ARBA" and _fa[(_C15, "620100")]["jur"] == "902", "IIBB: suma a los locales de ARBA")
+_C16 = "27444444441"
+escribir(f"{D}/{_C16}/agip_ddjj/2026-10.json", {"periodo": "2026-10", "actividades": [{"codigo": "702099", "descripcion": "Asesoramiento",
+         "alicuota": 3.0, "base_imponible": 100000.0}]})
+_fb = {(f["cuit"], f["codigo"]): f for f in _an.alicuotas_iibb([(_C16, "C16")], hoy=_dt.date(2026, 11, 15))}
+ok(_fb[(_C16, "702099")]["fuente"] == "Local AGIP" and _fb[(_C16, "702099")]["jur"] == "901", "IIBB: suma a los locales de AGIP (e-Sicol)")
 # 03/12/2026: estado público (solo cantidades) y motivo por cliente de la DDJJ de IVA no leída
 import flask as _fl  # noqa: E402
 _ep = _app.app.test_client().get("/estado/iva_ddjj")

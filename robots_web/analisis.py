@@ -760,7 +760,8 @@ def alicuotas_iibb(cuits_nombres: list[tuple[str, str]], hoy=None) -> list[dict]
         movs: dict = {}          # (jur, codigo) -> [bases de los últimos 12 meses]
         ult: dict = {}           # fuente -> (periodo, ddjj, actividades) de la última con actividades
         for fuente, patron in (("Convenio", os.path.join(datos.DATOS, cuit, "sifere", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")),
-                               ("Local ARBA", os.path.join(datos.DATOS, cuit, "arba", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json"))):
+                               ("Local ARBA", os.path.join(datos.DATOS, cuit, "arba", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")),
+                               ("Local AGIP", os.path.join(datos.DATOS, cuit, "agip_ddjj", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json"))):
             rutas = sorted(glob.glob(patron))
             for ruta in rutas:
                 per = os.path.basename(ruta)[:7]
@@ -770,28 +771,35 @@ def alicuotas_iibb(cuits_nombres: list[tuple[str, str]], hoy=None) -> list[dict]
                     for j, v in ((d.get("jurisdicciones") or {}).items()):
                         acts += [(j, a) for a in (v or {}).get("actividades") or []]
                 else:
-                    acts = [("902", a) for a in d.get("actividades") or []]
+                    acts = [("902" if fuente == "Local ARBA" else "901", a) for a in d.get("actividades") or []]
                 if not acts:
                     continue
                 if per > corte:
                     for j, a in acts:
                         movs.setdefault((j, str(a.get("codigo") or "")), []).append(float(a.get("base_imponible") or 0))
                 ult[fuente] = (per, d, acts)       # rutas ordenadas: queda la última
-        fuente = "Convenio" if "Convenio" in ult else "Local ARBA" if "Local ARBA" in ult else None
-        if not fuente:
+        fuentes = ["Convenio"] if "Convenio" in ult else [f_ for f_ in ("Local ARBA", "Local AGIP") if f_ in ult]
+        for fuente in fuentes:
+            per, d, acts = ult[fuente]
+            _agregar(filas, cuit, nombre, fuente, per, d, acts, movs)
+    return _comparar(filas)
+
+
+def _agregar(filas, cuit, nombre, fuente, per, d, acts, movs):
+    for j, a in acts:
+        if a.get("alicuota") is None:
             continue
-        per, d, acts = ult[fuente]
-        for j, a in acts:
-            if a.get("alicuota") is None:
-                continue
-            k = (j, str(a.get("codigo") or ""))
-            bases = movs.get(k) or []
-            filas.append({"cuit": cuit, "nombre": nombre, "periodo": d.get("periodo", "") or per, "jur": j, "fuente": fuente,
-                          "codigo": k[1], "descripcion": a.get("descripcion") or "",
-                          "alicuota": float(a["alicuota"]), "base": a.get("base_imponible") or 0.0,
-                          "impuesto": a.get("impuesto"),
-                          "sin_movimiento": len(bases) >= 6 and not any(b > 0 for b in bases), "meses_vistos": len(bases),
-                          "alicuota_informada": a.get("alicuota_informada"), "motivo_alicuota": a.get("motivo_alicuota") or ""})
+        k = (j, str(a.get("codigo") or ""))
+        bases = movs.get(k) or []
+        filas.append({"cuit": cuit, "nombre": nombre, "periodo": d.get("periodo", "") or per, "jur": j, "fuente": fuente,
+                      "codigo": k[1], "descripcion": a.get("descripcion") or "",
+                      "alicuota": float(a["alicuota"]), "base": a.get("base_imponible") or 0.0,
+                      "impuesto": a.get("impuesto"),
+                      "sin_movimiento": len(bases) >= 6 and not any(b > 0 for b in bases), "meses_vistos": len(bases),
+                      "alicuota_informada": a.get("alicuota_informada"), "motivo_alicuota": a.get("motivo_alicuota") or ""})
+
+
+def _comparar(filas: list[dict]) -> list[dict]:
     minimo: dict = {}
     for f in filas:
         k = (f["jur"], f["codigo"])

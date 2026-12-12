@@ -28,6 +28,7 @@ import re
 from datetime import date
 
 from . import arca
+from .lector_situacion import importe
 from .notificaciones import clasificar
 from .robot_situacion_fiscal import JS_TABLA
 
@@ -51,6 +52,9 @@ SERVICIOS = [
     # Retenciones / Percepciones" -> CUIT, Mes/Año desde/hasta, Régimen (Todas, Retenciones, Percepciones, Retenciones
     # Bancarias, Retenciones SIRTAC, Percepciones Aduaneras) -> Buscar -> solapas con tabla y "Descargar Excel" (CSV)
     ("percepciones", ["Gestion-AR Agtes. de Recaudacion", "Gestión-AR Agtes. de Recaudación", "Gestion-AR"]),
+    # e-Sicol (lb.agip.gob.ar/eSicol), relevado con Gaby el 12/12/2026: DDJJ de IIBB de los LOCALES de CABA. Solo se lee
+    # la última presentada: actividades, base imponible y alícuota (revisión de alícuotas). Los de Convenio no la tienen.
+    ("esicol", ["e-Sicol", "eSicol", "e-SICOL", "E-Sicol"]),
 ]
 MESES_PERCEPCIONES = 13
 
@@ -568,6 +572,62 @@ def _abrir(ctx, page, textos: list[str]):
     return None
 
 
+_MESES_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+             "noviembre", "diciembre"]
+
+
+def leer_calculo_esicol(texto: str) -> dict:
+    """Ventana "Información para el cálculo del impuesto. Año: 2026 - Mes: Octubre - Tipo: Original" de e-Sicol:
+    Cód. | Descripción | Base imponible | Alícuota | Valor."""
+    t = re.sub(r"[ \t]+", " ", texto or "")
+    out: dict = {"actividades": []}
+    m = re.search(r"Informaci[oó]n para el c[aá]lculo del impuesto\.?\s*A[ñn]o:\s*(\d{4})\s*-\s*Mes:\s*(\w+)"
+                  r"(?:\s*-\s*Tipo:\s*(\w+))?", t, re.I)
+    if m and m[2].lower() in _MESES_ES:
+        out["periodo"] = f"{m[1]}-{_MESES_ES.index(m[2].lower()) + 1:02d}"
+        out["tipo"] = m[3] or ""
+    for r in re.finditer(r"(?m)^\s*(\d{6})\s+(.+?)\s+\$\s?(-?[\d.]+,\d{2})\s+([\d.,]+)\s?%\s+\$\s?(-?[\d.]+,\d{2})", t):
+        out["actividades"].append({"codigo": r[1], "descripcion": r[2].strip()[:120], "base_imponible": importe(r[3]),
+                                   "alicuota": float(r[4].replace(",", ".")), "impuesto": importe(r[5])})
+    return out
+
+
+def leer_esicol(pag, cuit: str) -> dict:
+    """Última DDJJ presentada en e-Sicol: abre la lista, entra a la más nueva y lee "Información para el Cálculo del
+    impuesto". Solo lectura: nunca toca Nueva / Rectificar / Eliminar."""
+    pag.wait_for_timeout(3000)
+    if cuit not in re.sub(r"\D", "", pag.inner_text("body")[:4000]):
+        raise arca.CuitEquivocado(f"AGIP e-Sicol: la pantalla no muestra el CUIT {arca.cuit_fmt(cuit)}")
+    grupo = pag.get_by_text(re.compile(r"Declaraciones Juradas Presentadas", re.I))
+    if not grupo.count():
+        menu = pag.get_by_text(re.compile(r"^\s*Declaraci[oó]n jurada\s*$", re.I))
+        if menu.count():
+            menu.first.click()
+            pag.wait_for_timeout(2000)
+            grupo = pag.get_by_text(re.compile(r"Declaraciones Juradas Presentadas", re.I))
+    if not grupo.count():
+        raise arca.ErrorRobot("AGIP e-Sicol: no apareció la lista de declaraciones juradas presentadas")
+    grupo.first.click()
+    pag.wait_for_timeout(1500)
+    periodos = pag.get_by_text(re.compile(r"^\s*\d{4}-\d{2}\s*$"))
+    if not periodos.count():
+        return {"actividades": [], "nota": "sin DDJJ presentadas"}
+    vistos = sorted({(periodos.nth(i).inner_text().strip(), i) for i in range(min(periodos.count(), 80))}, reverse=True)
+    ultimo, i = vistos[0]
+    periodos.nth(i).dblclick()
+    pag.wait_for_timeout(3000)
+    calc = pag.get_by_text(re.compile(r"Informaci[oó]n para el C[aá]lculo del impue", re.I))
+    if not calc.count():
+        raise arca.ErrorRobot(f"AGIP e-Sicol: no apareció «Información para el Cálculo del impuesto» de {ultimo}")
+    calc.first.click()
+    pag.wait_for_timeout(3000)
+    r = leer_calculo_esicol(pag.inner_text("body"))
+    r.setdefault("periodo", ultimo)
+    if r["periodo"] != ultimo:
+        raise arca.ErrorRobot(f"AGIP e-Sicol: se abrió {r['periodo']} en vez de {ultimo}")
+    return r
+
+
 def _tablas(pag) -> list[dict]:
     out = []
     for t in pag.locator("table").all():
@@ -689,8 +749,14 @@ def paso(usuario: str, clave: str, cuit: str, estado: dict, visible: bool = True
                 if page.url != inicio:
                     page.goto(inicio, wait_until="domcontentloaded")
                 for clave_srv, textos in SERVICIOS:
+                    if clave_srv == "esicol" and _es_convenio(cuit):
+                        r["servicios"]["esicol"] = "no corresponde (Convenio Multilateral: DDJJ en SIFERE)"
+                        continue
                     try:
                         pag = _abrir_servicio(ctx, page, cuit, textos, clave_srv)
+                        if pag is None and clave_srv == "esicol":
+                            r["servicios"][clave_srv] = "no figura e-Sicol en el portal (sin DDJJ local de CABA)"
+                            continue
                         if pag is None:
                             r["servicios"][clave_srv] = "no encontrado en el portal"
                             caps = arca.capturar(ctx, os.path.join(DATOS, cuit, "capturas"), f"agip_{clave_srv}_no_encontrado")
@@ -701,6 +767,26 @@ def paso(usuario: str, clave: str, cuit: str, estado: dict, visible: bool = True
                                     {"paso": "Menú de Clave Ciudad: tarjeta 'Gestión-AR Agtes. de Recaudación'", "ok": False}],
                                     "error": "no aparece la tarjeta de Gestión-AR en el menú (ver captura)",
                                     "captura": os.path.basename(caps[0]) if caps else ""})
+                            continue
+                        if clave_srv == "esicol":
+                            try:
+                                dj = leer_esicol(pag, cuit)
+                                if dj.get("periodo") and dj["actividades"]:
+                                    cdj = os.path.join(DATOS, cuit, "agip_ddjj")
+                                    os.makedirs(cdj, exist_ok=True)
+                                    with open(os.path.join(cdj, f"{dj['periodo']}.json"), "w", encoding="utf-8") as fh:
+                                        json.dump(dj, fh, ensure_ascii=False, indent=1)
+                                r["servicios"][clave_srv] = (f"OK ({dj.get('periodo', '')}: {len(dj['actividades'])} actividad(es))"
+                                                             if dj["actividades"] else f"OK ({dj.get('nota', 'sin actividades leídas')})")
+                            except arca.CuitEquivocado:
+                                raise
+                            except Exception as e:
+                                r["servicios"][clave_srv] = f"error: {str(e).splitlines()[0][:160] if str(e) else type(e).__name__}"
+                                arca.capturar(ctx, os.path.join(DATOS, cuit, "capturas"), "agip_esicol")
+                            if pag is not page:
+                                pag.close()
+                            else:
+                                page.goto(inicio, wait_until="domcontentloaded")
                             continue
                         if not _elegir_cuit(pag, cuit) and clave_srv == "fiscalizacion":
                             # Gaby (25/11/2026): Fiscalización Electrónica solo muestra algo si hay una abierta; si la hay,

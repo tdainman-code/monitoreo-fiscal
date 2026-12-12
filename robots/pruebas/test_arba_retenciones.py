@@ -80,5 +80,11 @@ _a2 = {a["codigo"]: a for a in _la(_t)}
 ok(_a2["107121"]["alicuota"] == 1.5 and _a2["107121"]["base_imponible"] == 11821788.73 and _a2["107121"]["alicuota_informada"] == 0.0
    and _a2["472112"]["base_imponible"] == 0.0 and _a2["472171"]["tipo_actividad"] == "Principal",
    "ARBA: «Listado de actividades y alícuotas» (captura del 12/12/2026)")
+from robots.robot_agip import leer_calculo_esicol as _le  # noqa: E402
+_e = _le("Información para el cálculo del impuesto. Año: 2026 - Mes: Octubre - Tipo: Original\nDetalle del período\n"
+         "Cód.\tDescripción\tBase imponible\tAlícuota\tValor\n702099\tServicios de asesoramiento, dirección y gestión e...\t$0,00\t3%\t$0,00\n"
+         "620100\tSoftware\t$1.234.567,89\t3,5%\t$43.209,88\nTotal\t$1.234.567,89\t\t$43.209,88")
+ok(_e["periodo"] == "2026-10" and [(a["codigo"], a["alicuota"], a["base_imponible"]) for a in _e["actividades"]]
+   == [("702099", 3.0, 0.0), ("620100", 3.5, 1234567.89)], f"AGIP e-Sicol: actividades de la DDJJ ({_e})")
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)
