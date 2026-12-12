@@ -355,7 +355,8 @@ def subir_documento(cuit: str, tipo_doc: str, nombre: str, contenido: bytes, por
 
 def designacion(d: dict) -> dt.date | None:
     """Fecha de la última designación de autoridades: la del acta más nueva de autoridades (no anulada) o la cargada."""
-    fs = [_fecha(a["fecha"]) for a in d["actas"] if a["tipo"] in ("autoridades", "aceptacion_cargos") and a["estado"] != "anulada"]
+    fs = [_fecha(a["fecha"]) for a in d["actas"] if a["estado"] != "anulada"
+          and ({a["tipo"]} | set(a.get("temas") or [])) & {"autoridades", "aceptacion_cargos"}]
     fs = [f for f in fs if f]
     cargada = _fecha(d["sociedad"].get("designacion_fecha"))
     return max(fs + ([cargada] if cargada else []), default=None)
@@ -822,6 +823,186 @@ def recordatorios(cuit: str, hoy: dt.date | None = None) -> list[dict]:
             out.append({"nivel": "gris", "texto": f"El acta «{a['nombre']}» del {a['fecha'][8:10]}/{a['fecha'][5:7]}/{a['fecha'][:4]} sigue en borrador (sin firmar)"})
         elif a["estado"] == "firmada" and edad > 30:
             out.append({"nivel": "gris", "texto": f"El acta «{a['nombre']}» del {a['fecha'][8:10]}/{a['fecha'][5:7]}/{a['fecha'][:4]} está firmada pero falta transcribirla al libro"})
+    return out
+
+
+# ------------------------------------------------------------------ importar actas viejas (Gaby 12/12/2026)
+_MES = {m: i for i, m in enumerate(MESES, 1)}
+_TIPO_TEXTO = [
+    ("aceptacion_cargos", r"aceptaci[oó]n de (?:los )?cargos|distribuci[oó]n de (?:los )?cargos|aceptan sus cargos"),
+    ("aumento_capital", r"aumento de(?:l)? capital"),
+    ("firma_digital", r"firma digital"),
+    ("poder", r"otorgamiento de (?:un )?poder|poder general"),
+    ("inmueble", r"inmueble|escritura traslativa|lote de terreno"),
+    ("compensacion_prestamos", r"pr[eé]stamos? (?:acreditados )?a (?:los )?socios|compensaci[oó]n como retiro"),
+    ("prestamo_socio", r"pr[eé]stamo (?:transitorio )?(?:de|del) (?:los )?socios?"),
+    ("balance", r"estados contables|art\.? ?n?º? ?234|documentaci[oó]n del art|aprobaci[oó]n de (?:los )?balances?"),
+    ("autoridades", r"designaci[oó]n de autoridades|renovaci[oó]n de autoridades|nuevo directorio|elegir nuevas autoridades|nombramiento"),
+    ("honorarios", r"remuneraci[oó]n del directorio|honorarios"),
+]
+
+
+def analizar_acta(texto: str) -> dict:
+    """De un acta ya hecha: tipo, órgano, fecha, sociedad, ejercicio, socios y autoridades (lo que se pueda leer)."""
+    t = re.sub(r"[ \t]+", " ", texto or "")
+    plano = re.sub(r"\s+", " ", t)
+    out: dict = {"organo": "directorio" if re.search(r"ACTA DE DIRECTORIO", plano[:200], re.I) else "asamblea"}
+    m = re.search(r"a los (?:d[ií]as )?(\d{1,2}) (?:d[ií]as )?del mes (?:de )?(\w+) de (\d{4})", plano, re.I)
+    if m and m[2].lower() in _MES:
+        try:
+            out["fecha"] = dt.date(int(m[3]), _MES[m[2].lower()], int(m[1])).isoformat()
+        except ValueError:
+            pass
+    m = re.search(r'(?:Se[ñn]ores (?:Socios|Accionistas|Directores)|miembros del Directorio de la empresa|sede social|'
+                  r'constituyen el 100\s?% de|representando a)\s+(?:de\s+)?(?:la empresa\s+)?["“]?'
+                  r'([A-ZÁÉÍÓÚÑ0-9][^"”,]{1,80}?\s(?-i:S\.? ?A\.?(?: ?S\.?)?|S\.? ?R\.? ?L\.?|Sociedad de Responsabilidad Limitada|'
+                  r'Sociedad An[oó]nima|FIDEICOMISO[^"”,]*))["”]?(?=[\s,."”]|$)', plano, re.I)
+    if m and not re.match(r"en la ", m[1], re.I):
+        out["denominacion"] = m[1].strip()
+    trat = plano
+    corte = re.search(r"ORDEN DEL D[IÍ]A|orden del d[ií]a", plano)
+    if corte:
+        trat = plano[corte.start():]
+    tipos = [k for k, pat in _TIPO_TEXTO if re.search(pat, trat, re.I)]
+    if out["organo"] != "directorio" and "aceptacion_cargos" in tipos:      # en asamblea: es la designación
+        tipos = ["autoridades" if k == "aceptacion_cargos" else k for k in tipos]
+    tipos = list(dict.fromkeys(tipos))
+    out["tipo"] = "balance" if "balance" in tipos else tipos[0] if tipos else "libre"
+    if out["organo"] == "directorio" and out["tipo"] == "balance":
+        out["tipo"] = "directorio_balance"
+    out["temas"] = tipos or ["libre"]
+    m = re.search(r"cerrad[oa]s? el (\d{1,2}) de (\w+) de (\d{4})", plano, re.I)
+    if m and m[2].lower() in _MES:
+        try:
+            out["ejercicio"] = dt.date(int(m[3]), _MES[m[2].lower()], int(m[1])).isoformat()
+        except ValueError:
+            pass
+    else:
+        m = re.search(r"cerrad[oa]s? el (\d{1,2})/(\d{1,2})/(\d{4})", plano, re.I)
+        if m:
+            try:
+                out["ejercicio"] = dt.date(int(m[3]), int(m[2]), int(m[1])).isoformat()
+            except ValueError:
+                pass
+    socios = []
+    for m in re.finditer(r"([A-ZÁÉÍÓÚÑa-záéíóúñ][\wÁÉÍÓÚÑáéíóúñ .'-]{3,60}?):\s*([\d.]+)\s+(Acciones|Cuotas(?: Sociales)?)\s+de\s+\$\s*([\d.,]+)",
+                         t):
+        socios.append({"nombre": m[1].strip().title() if m[1].isupper() else m[1].strip(), "dni": "",
+                       "cantidad": m[2].replace(".", ""), "valor": m[4].replace(".", "").replace(",", ".")})
+        out["unidad"] = "Acciones" if m[3].startswith("Acc") else "Cuotas"
+    if socios:
+        out["socios"] = socios
+    auts = []
+    for m in re.finditer(r"(Presidente|Vicepresidente|Director(?:a)? (?:Titular|Suplente)|Socio Gerente|Gerente)\s*:\s*"
+                         r"([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ .'-]{3,60}?)(?=\s*(?:\n|$|Director|Presidente|Vicepresidente|Lo |Los |;))", t):
+        auts.append({"cargo": m[1], "nombre": m[2].strip(), "dni": ""})
+    if not auts:
+        m = re.search(r"Se propone (?:a la Sra?\.?|al Sr\.?) ([A-ZÁÉÍÓÚÑ][\w ÁÉÍÓÚÑáéíóúñ]+?) como Presidente y (?:a )?(?:la|el) Sra?\.? "
+                      r"([A-ZÁÉÍÓÚÑ][\w ÁÉÍÓÚÑáéíóúñ]+?) como Director Suplente", plano)
+        if m:
+            auts = [{"cargo": "Presidente", "nombre": m[1].strip(), "dni": ""},
+                    {"cargo": "Director Suplente", "nombre": m[2].strip(), "dni": ""}]
+    if auts and set(out["temas"]) & {"autoridades", "aceptacion_cargos", "balance"}:
+        out["autoridades"] = auts
+    out["es_modelo"] = bool(re.search(r"\b20\dx\b|\bxxx\b|xx%", plano, re.I))
+    den = out.get("denominacion", "")
+    if re.search(r"\bS\.? ?R\.? ?L\b|Responsabilidad Limitada", den, re.I):
+        out["tipo_sociedad"] = "S.R.L."
+    elif re.search(r"\bS\.? ?A\.? ?S\.?$", den, re.I):
+        out["tipo_sociedad"] = "S.A.S."
+    elif re.search(r"\bS\.? ?A\.?$|An[oó]nima", den, re.I):
+        out["tipo_sociedad"] = "S.A."
+    elif out.get("unidad"):
+        out["tipo_sociedad"] = "S.A." if out["unidad"] == "Acciones" else "S.R.L."
+    return out
+
+
+def importar_acta(cuit: str, texto: str, nombre_archivo: str, por: str, contenido: bytes | None = None) -> dict:
+    """Agrega un acta ya hecha al historial (como firmada) y completa los datos de la sociedad que estén vacíos.
+    Las autoridades se toman del acta de designación más nueva."""
+    a_ = analizar_acta(texto)
+    if a_.get("es_modelo"):
+        raise ErrorActas("Es un modelo (tiene 202x / xxx), no un acta hecha: no se carga en el historial")
+    d = leer(cuit)
+    s = d["sociedad"]
+    fecha = a_.get("fecha")
+    if not fecha:
+        raise ErrorActas("No encontré la fecha del acta («a los … días del mes de … de …»)")
+    if any(x["fecha"] == fecha and x["tipo"] == a_["tipo"] for x in d["actas"]):
+        raise ErrorActas("Esa acta ya está cargada")
+    acta_n = {"id": uuid.uuid4().hex[:12], "tipo": a_["tipo"], "temas": a_.get("temas", []), "nombre": MODELOS[a_["tipo"]]["nombre"], "fecha": fecha,
+              "numero": "", "estado": "firmada", "texto": (texto or "").strip()[:60_000], "campos": {}, "escaneos": [],
+              "ejercicio": a_.get("ejercicio", "") if a_["tipo"] in ("balance", "directorio_balance") else "",
+              "creada_por": por, "creada": dt.datetime.now().isoformat(timespec="seconds"), "origen": nombre_archivo[:120],
+              "historia": [{"de": "", "a": "firmada", "por": por, "fecha": dt.datetime.now().isoformat(timespec="seconds"),
+                            "nota": "importada"}]}
+    d["actas"].append(acta_n)
+    d["actas"].sort(key=lambda x: x["fecha"], reverse=True)
+    if not s.get("denominacion") and a_.get("denominacion"):
+        s["denominacion"] = a_["denominacion"]
+    if not s.get("tipo") and a_.get("tipo_sociedad"):
+        s["tipo"] = a_["tipo_sociedad"]
+    if a_.get("socios") and (not s.get("socios") or fecha >= s.get("_socios_de", "")):
+        s["socios"], s["_socios_de"] = a_["socios"], fecha
+    if a_.get("autoridades") and (not s.get("autoridades") or fecha >= s.get("_autoridades_de", "")):
+        s["autoridades"], s["_autoridades_de"] = a_["autoridades"], fecha
+    guardar(cuit, d)
+    if contenido:
+        try:
+            guardar_escaneo(cuit, acta_n["id"], nombre_archivo, contenido, por)
+        except ErrorActas:
+            pass
+    return acta_n
+
+
+def _norm_soc(t: str) -> str:
+    import unicodedata
+    t = "".join(c for c in unicodedata.normalize("NFD", t or "") if unicodedata.category(c) != "Mn").upper()
+    t = re.sub(r"SOCIEDAD DE RESPONSABILIDAD LIMITADA|SOCIEDAD ANONIMA|\bS\.? ?R\.? ?L\.?|\bS\.? ?A\.?(?: ?S\.?)?$|\bS\.? ?A\.? ", " ", t)
+    return re.sub(r"[^A-Z0-9]", "", t)
+
+
+def buscar_sociedad(denominacion: str, clientes: list[tuple[str, str]]) -> str | None:
+    """El CUIT del cliente cuya razón social coincide con la denominación del acta (o None si no hay uno solo)."""
+    n = _norm_soc(denominacion)
+    if len(n) < 3:
+        return None
+    exactos = [c for c, rs in clientes if _norm_soc(rs) == n]
+    if len(exactos) == 1:
+        return exactos[0]
+    parecidos = [c for c, rs in clientes if len(_norm_soc(rs)) >= 4 and (n in _norm_soc(rs) or _norm_soc(rs) in n)]
+    return parecidos[0] if len(set(parecidos)) == 1 else None
+
+
+def importar_lote(archivos: list[tuple[str, bytes]], clientes: list[tuple[str, str]], por: str,
+                  cuit_fijo: str | None = None) -> dict:
+    """Varias actas (Word .docx, PDF, .txt o el paquete .json que arma Claude con los .doc viejos). Devuelve
+    {"cargadas": [(cuit, nombre, fecha, archivo)], "sin_sociedad": [(archivo, denominacion)], "errores": [(archivo, motivo)]}."""
+    out = {"cargadas": [], "sin_sociedad": [], "errores": []}
+    items = []
+    for nombre, contenido in archivos:
+        if nombre.lower().endswith(".json"):
+            try:
+                for x in json.loads(contenido.decode("utf-8")).get("actas") or []:
+                    items.append((str(x.get("archivo") or "acta")[:120], str(x.get("texto") or ""), None))
+            except (ValueError, AttributeError):
+                out["errores"].append((nombre, "el paquete .json no se pudo leer"))
+            continue
+        try:
+            items.append((nombre, texto_documento(nombre, contenido), contenido))
+        except ErrorActas as e:
+            out["errores"].append((nombre, str(e)))
+    for nombre, texto, contenido in items:
+        a_ = analizar_acta(texto)
+        cuit = cuit_fijo or buscar_sociedad(a_.get("denominacion", ""), clientes)
+        if not cuit:
+            out["sin_sociedad"].append((nombre, a_.get("denominacion") or "(no se leyó la sociedad)"))
+            continue
+        try:
+            n = importar_acta(cuit, texto, nombre, por, contenido)
+            out["cargadas"].append((cuit, n["nombre"], n["fecha"], nombre))
+        except ErrorActas as e:
+            out["errores"].append((nombre, str(e)))
     return out
 
 

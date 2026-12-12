@@ -2,6 +2,9 @@
 {% block cuerpo %}
 <h1>📜 Actas de las sociedades</h1>
 <p class="sutil">Personas jurídicas y fideicomisos: modelos de actas, historial (borrador → firmada → transcripta) y recordatorios del balance (4 meses del cierre) y del mandato de las autoridades.</p>
+<form method="post" enctype="multipart/form-data" class="caja" style="padding:8px 10px;margin:8px 0"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="importar">
+<b>Cargar actas ya hechas al historial</b> <input type="file" name="archivos" multiple accept=".docx,.pdf,.txt,.json"> <button class="gris">Cargar</button>
+<br><small class="sutil">Word (.docx), PDF con texto o el paquete .json. De cada acta se lee la fecha, de qué trata, los socios y las autoridades; quedan como «firmada». Los .doc viejos: guardalos como .docx. Los modelos (con 202x / xxx) no se cargan. Cada acta va a la sociedad cuya razón social coincide.</small></form>
 {% if filas %}<table class="tabla"><tr><th>Sociedad</th><th>Tipo</th><th>Actas</th><th>Recordatorios</th></tr>
 {% for f in filas %}<tr><td><a href="{{ url_for('actas_cliente', cuit=f.cuit) }}">{{ f.razon_social or f.cuit }}</a></td><td>{{ f.tipo or '—' }}</td><td>{{ f.n }}</td>
 <td>{% for r in f.recordatorios %}<div style="color:{{ {'rojo': '#b91c1c', 'amarillo': '#b45309', 'gris': '#64748b'}[r.nivel] }}">{{ '⚠' if r.nivel != 'gris' else '·' }} {{ r.texto }}</div>{% else %}<span class="sutil">al día</span>{% endfor %}</td></tr>{% endfor %}</table>

@@ -19,10 +19,29 @@ def registrar(app, A):
             abort(404)
         return A._cliente_info(cuit)
 
-    @app.route("/actas")
+    def _importar(cuit_fijo=None):
+        arch = [(f.filename, f.read(25_000_001)) for f in request.files.getlist("archivos") if f and f.filename][:200]
+        if not arch:
+            flash("Elegí los archivos de las actas", "error")
+            return
+        clientes = [(c["cuit"], c.get("razon_social") or "") for c in A.datos.lista_clientes() if A._puede(c["cuit"])]
+        r = ac.importar_lote(arch, clientes, session["usuario"], cuit_fijo)
+        A.usuarios.registrar(session["usuario"], "actas: importar", f"{len(r['cargadas'])} cargadas", A._ip())
+        flash(f"Actas cargadas en el historial: {len(r['cargadas'])}.", "ok")
+        if r["sin_sociedad"]:
+            flash("No encontré a qué cliente corresponden (subilas desde la pantalla de Actas de esa sociedad): "
+                  + " · ".join(f"{a} ({d})" for a, d in r["sin_sociedad"][:15]), "error")
+        if r["errores"]:
+            flash("No se cargaron: " + " · ".join(f"{a}: {e}" for a, e in r["errores"][:15]), "error")
+
+    @app.route("/actas", methods=["GET", "POST"])
     @A.requiere_login
     def actas_lista():
         """Todas las sociedades con datos de actas y sus recordatorios; y las jurídicas sin cargar."""
+        if request.method == "POST":
+            A._controlar_csrf()
+            _importar()
+            return redirect(url_for("actas_lista"))
         hoy = dt.date.today()
         cargadas = [c for c in ac.todas() if A._puede(c)]
         rs = {c["cuit"]: c.get("razon_social", "") for c in A.datos.lista_clientes()}
@@ -68,6 +87,8 @@ def registrar(app, A):
                               if r.get("ejercicios") else "Mandato por tiempo indeterminado." if r.get("indeterminado")
                               else "No encontré la duración del mandato: cargala a mano en los datos de la sociedad."),
                               "ok" if (r.get("ejercicios") or r.get("indeterminado")) else "error")
+                elif f.get("accion") == "importar":
+                    _importar(cuit)
                 elif f.get("accion") == "nueva":
                     a = ac.nueva(cuit, f.get("tipo", ""), f.to_dict(), session["usuario"])
                     A.usuarios.registrar(session["usuario"], "actas: nueva", f"{cuit} {a['tipo']}", A._ip())

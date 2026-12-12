@@ -101,5 +101,28 @@ try:
     chk(False, "un .doc viejo pide guardarlo como .docx")
 except ac.ErrorActas as e:
     chk(".docx" in str(e), "un .doc viejo pide guardarlo como .docx")
+# importar actas ya hechas (Gaby 12/12/2026)
+_acta = ("ACTA DE ASAMBLEA\nEn la ciudad Autónoma de Buenos Aires a los 20 días del mes de Mayo de 2024 y siendo las 12:00 horas se "
+         "reúnen en la sede social, en Asamblea General Ordinaria los Señores Socios de PRUEBA IMPORTADA S.A. que figuran en el "
+         "Registro de Asistencia. Preside el Acto el Sr. Juan Prueba, quien pone a consideración los puntos del ORDEN DEL DIA:\n"
+         "1. Designación de Autoridades societarias. Se propone al Sr. Juan Prueba como Presidente y la Sra. Ana Prueba como "
+         "Director Suplente. Los que son aprobados por unanimidad.\n2. Designación de dos Accionistas para firmar el Acta.\n"
+         "ASISTENCIA A ASAMBLEA:\nJuan Prueba: 500 Acciones de $ 1 c/u, representando $ 500, equivalente al 50% del Capital Social.\n"
+         "Ana Prueba: 500 Acciones de $ 1 c/u, representando $ 500, equivalente al 50% del Capital Social.")
+_a = ac.analizar_acta(_acta)
+chk(_a["tipo"] == "autoridades" and _a["fecha"] == "2024-05-20" and _a["denominacion"] == "PRUEBA IMPORTADA S.A."
+    and len(_a["socios"]) == 2 and [x["cargo"] for x in _a["autoridades"]] == ["Presidente", "Director Suplente"],
+    f"importar: lee tipo, fecha, sociedad, socios y autoridades ({_a})")
+C4 = "30555555551"
+_r = ac.importar_lote([("acta.txt", _acta.encode()), ("modelo.txt", _acta.replace("2024", "202x").encode()),
+                       ("otra.txt", _acta.replace("PRUEBA IMPORTADA", "DESCONOCIDA").encode())],
+                      [(C4, "PRUEBA IMPORTADA SA"), (C3, "OTRA COSA SRL")], "prueba")
+chk([x[0] for x in _r["cargadas"]] == [C4] and len(_r["sin_sociedad"]) == 1 and len(_r["errores"]) == 1,
+    f"importar en lote: busca la sociedad por la razón social; el modelo no se carga ({_r})")
+_s = ac.leer(C4)["sociedad"]
+chk(_s["tipo"] == "S.A." and len(_s["socios"]) == 2 and _s["autoridades"][0]["nombre"] == "Juan Prueba", "importar: completa los datos de la sociedad")
+ac.guardar_sociedad(C4, {"mandato_ejercicios": "3", "cierre": "31/12"})
+chk(ac.designacion(ac.leer(C4)) == dt.date(2024, 5, 20), "importar: la designación importada cuenta para el mandato")
+chk(ac.importar_lote([("acta2.txt", _acta.encode())], [(C4, "PRUEBA IMPORTADA SA")], "prueba")["errores"], "importar: no duplica")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

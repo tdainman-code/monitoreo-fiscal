@@ -34,6 +34,9 @@
 <br><small class="sutil">Del estatuto se lee cuántos ejercicios duran las autoridades; con la fecha de la última designación se calcula el vencimiento y se avisa 4 meses antes. Del balance se lee el resultado del ejercicio y el patrimonio neto para el acta, y avisa que falta el acta.</small></form>
 
 <h2>Historial</h2>
+<form method="post" enctype="multipart/form-data" class="caja" style="padding:8px 10px;margin:8px 0"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="importar">
+<b>Cargar actas ya hechas al historial</b> <input type="file" name="archivos" multiple accept=".docx,.pdf,.txt,.json"> <button class="gris">Cargar</button>
+<br><small class="sutil">Word (.docx), PDF con texto o el paquete .json. De cada acta se lee la fecha, de qué trata, los socios y las autoridades; quedan como «firmada». Los .doc viejos: guardalos como .docx. Los modelos (con 202x / xxx) no se cargan.</small></form>
 {% if actas %}<table class="tabla"><tr><th>Fecha</th><th>Nº</th><th>Acta</th><th>Estado</th><th>Escaneo</th></tr>
 {% for a in actas %}<tr><td>{{ a.fecha|fecha }}</td><td>{{ a.numero }}</td><td><a href="{{ url_for('acta_ver', cuit=c.cuit, aid=a.id) }}">{{ a.nombre }}</a></td>
 <td>{{ a.estado }}</td><td>{% for e in a.escaneos %}<a href="{{ url_for('acta_escaneo', cuit=c.cuit, archivo=e.archivo) }}">📎</a>{% endfor %}</td></tr>{% endfor %}</table>
