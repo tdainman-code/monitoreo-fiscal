@@ -213,6 +213,7 @@ ok(cl.get(f"/puesto/{C2}/nocturna").status_code == 200 and "Facturación nocturn
 _ra = cl.post(f"/puesto/{C2}/acreditaciones", data={"csrf": token(cl.get(f"/puesto/{C2}/acreditaciones").text),
               "texto": "01/12/2026  Mercado Pago  1.000,00", "cuenta": ""})
 ok(_ra.status_code == 302 and "Mercado Pago" in cl.get(f"/puesto/{C2}/acreditaciones").text, "puesto: carga de acreditaciones")
+ok(cl.get("/sueldos").status_code == 200 and cl.get(f"/sueldos/{C2}").status_code == 200, "sueldos: lista y control por cliente")
 ok("Neto al proveedor" in _lp and "18.000,00" in _lp, "puesto: borrador del LP con la depreciación (banana −1 %/h × 10 h)")
 _ped = [json.load(open(os.path.join(BANDEJA, "pedidos", _n))) for _n in os.listdir(os.path.join(BANDEJA, "pedidos")) if _n.endswith(".json")]
 _ped = {(x["robot"], x.get("meses")) for x in _ped if x.get("cuit") == C2}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block titulo %}Sueldos · {{ c.razon_social }}{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('sueldos_lista') }}">← Sueldos</a> · <a href="{{ url_for('cliente', cuit=c.cuit) }}">Ficha del cliente</a></p>
+<h1>👥 Sueldos · {{ c.razon_social or c.cuit }}</h1>
+<form method="post" class="caja" style="padding:8px 10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<button class="gris">📥 Pedir el F.931 de 12 meses y los pagos</button>
+<span class="sutil">{% if s.pagos_desde %}Pagos de Cuentas Tributarias desde el {{ s.pagos_desde }}.{% else %}Sin pagos de Cuentas Tributarias bajados: no se controla lo pagado.{% endif %}</span></form>
+<table class="tabla"><tr><th>Mes</th><th>F.931</th><th class="num">Empleados</th><th class="num">Remuneración</th><th class="num">No remun.</th><th class="num">Promedio</th>
+<th class="num">Aportes</th><th class="num">Contribuciones</th><th class="num">Pagado</th><th>Alertas</th></tr>
+{% for m in s.meses|reverse %}<tr><td>{{ m.periodo }}</td>
+<td>{% if m.presentado %}{{ 'original' if not m.secuencia else 'rect. %d'|format(m.secuencia) }}{% if m.manual %} <small class="sutil">(manual)</small>{% endif %}{% else %}<span class="sutil">—</span>{% endif %}</td>
+<td class="num">{{ m.empleados if m.presentado }}</td><td class="num">{{ m.remuneracion|pesos if m.presentado }}</td><td class="num">{{ m.no_remunerativo|pesos if m.presentado and m.no_remunerativo }}</td>
+<td class="num">{{ m.promedio|pesos if m.presentado and m.promedio }}</td><td class="num">{{ m.aportes|pesos if m.presentado }}</td><td class="num">{{ m.cargas|pesos if m.presentado }}</td>
+<td class="num">{{ m.pagado|pesos if m.pagado }}</td>
+<td style="color:#b91c1c">{{ (m.alertas or [])|join(' · ') }}</td></tr>{% endfor %}</table>
+{% endblock %}

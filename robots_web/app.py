@@ -3403,3 +3403,5 @@ from . import actas_web as _actas_web  # noqa: E402  (12/12/2026: repositorio de
 _actas_web.registrar(app, _sys.modules[__name__])
 from . import puesto_web as _puesto_web  # noqa: E402  (12/12/2026: Puesto, facturación de puesteros, v0.1)
 _puesto_web.registrar(app, _sys.modules[__name__])
+from . import sueldos_web as _sueldos_web  # noqa: E402  (13/12/2026: Sueldos, control de cargas sociales)
+_sueldos_web.registrar(app, _sys.modules[__name__])
