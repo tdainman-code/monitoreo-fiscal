@@ -152,12 +152,13 @@ def controlar(d: dict, f931_presentado: dict | None = None, socios: list[str] | 
                                           "(¿alta, baja o licencia sin la situación que corresponde?)"))
                 if detr_mes and abs((e.get("detraer") or 0) - detr_mes * e["dias"] / env["dias_base"]) > 1:
                     al.append(("revisar", "el importe a detraer no es proporcional a los días"))
+            # 13/12/2026: tiempo parcial (art. 92 ter LCT): la obra social va sobre la remuneración de jornada completa,
+            # así que las bases 4 y 8 = base común + base diferencial (guía G18 de ARCA). Con diferencial informado, una
+            # base de obra social mayor es lo correcto; solo se avisa si es mucho mayor SIN diferencial que la explique.
             b48 = max(e.get("base4") or 0, e.get("base8") or 0)
-            if e["bruta"] and b48 > e["bruta"] * 1.5:
-                al.append(("revisar", f"la base de obra social ({_p(b48)}) es casi el doble de la remuneración ({_p(e['bruta'])})"
-                                      + (f": parece la base diferencial ({_p(e['dif_os'])}) sumada dos veces" if e.get("dif_os")
-                                         and abs(b48 - 2 * e["dif_os"]) < 1 else "")
-                                      + ". Si es tiempo parcial con aporte diferencial puede estar bien; si no, la obra social sale duplicada"))
+            if e["bruta"] and b48 > e["bruta"] * 1.5 and not e.get("dif_os"):
+                al.append(("revisar", f"la base de obra social ({_p(b48)}) es mucho mayor que la remuneración "
+                                      f"({_p(e['bruta'])}) y no hay base diferencial que lo explique"))
             if e.get("cct") != e.get("scvo") and e.get("cct") in ("0", "1"):
                 al.append(("revisar", "marca de convenio y de seguro de vida distintas"))
         fp = e.get("forma_pago")
@@ -229,10 +230,6 @@ def controlar_config(campos: dict[str, list[str]]) -> dict:
     for clave, (nivel, texto) in CAMPOS_CLAVE.items():
         if any(k.startswith(clave) for k in vacios):
             al.append((nivel, f"{clave}: {texto}"))
-    for b, dif in (("Base imponible 4", "L291"), ("Base imponible 8", "L282")):
-        if any(v.startswith(dif) for v in campos.get(b) or []):
-            al.append(("revisar", f"{b} suma la base diferencial de obra social ({dif}) además de la base común: a los de "
-                                  "tiempo parcial con diferencial la base de obra social les sale casi al doble"))
     tipo = next((v[0] for k, v in campos.items() if k.startswith("Tipo de Empleador") and v), "")
     red = next((v[0] for k, v in campos.items() if k.startswith("Corresponde Reducciones") and v), "")
     dias_sin = next((v for k, v in campos.items() if re.search(r"(?i)d[ií]as que no generan cargas", k)), [])

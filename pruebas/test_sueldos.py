@@ -167,7 +167,10 @@ chk(_d2["envio"]["cantidad_04"] == 1 and [e["legajo"] for e in _d2["empleados"]]
 _d3 = lsd.leer_txt(_tx)
 _d3["empleados"][0].update({"base4": 2_000_000.0, "base8": 2_000_000.0, "dif_os": 1_000_000.0})
 _r3 = lsd.controlar(_d3)
-chk(any("sumada dos veces" in t for _, t in _r3["empleados"][0]["alertas"]), "LSD: base de obra social con el diferencial sumado dos veces")
+chk(not any("obra social" in t for _, t in _r3["empleados"][0]["alertas"]), "LSD: tiempo parcial con diferencial: base de obra social mayor es correcta")
+_d3["empleados"][0].update({"dif_os": 0.0})
+_r3 = lsd.controlar(_d3)
+chk(any("no hay base diferencial" in t for _, t in _r3["empleados"][0]["alertas"]), "LSD: base de obra social mayor sin diferencial que la explique")
 # Varios envíos del mes: el registro 04 del último es el acumulado
 _e1 = lsd.leer_txt(_tx)
 _e2 = json.loads(json.dumps(_e1))
