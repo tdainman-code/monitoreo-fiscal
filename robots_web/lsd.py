@@ -102,6 +102,8 @@ def leer(contenido: bytes) -> dict:
                               for i in (1, 2, 3)],
                   "bruta": _num(_col(f, r"Remuneraci[oó]n bruta")), "base1": _num(_col(f, r"^Base imponible 1$")),
                   "base9": _num(_col(f, r"^Base imponible 9$")), "detraer": _num(_col(f, r"detraer")),
+                  "base4": _num(_col(f, r"^Base imponible 4$")), "base8": _num(_col(f, r"^Base imponible 8$")),
+                  "dif_os": _num(_col(f, r"Diferencial Aportes OS")),
                   "cct": _col(f, r"Marca CCT"), "scvo": _col(f, r"Marca SCVO"), "modalidad": _col(f, r"modalidad")})
     return {"envio": envio, "empleados": list(emp.values()), "registro5": len(h.get("5", []))}
 
@@ -150,6 +152,12 @@ def controlar(d: dict, f931_presentado: dict | None = None, socios: list[str] | 
                                           "(¿alta, baja o licencia sin la situación que corresponde?)"))
                 if detr_mes and abs((e.get("detraer") or 0) - detr_mes * e["dias"] / env["dias_base"]) > 1:
                     al.append(("revisar", "el importe a detraer no es proporcional a los días"))
+            b48 = max(e.get("base4") or 0, e.get("base8") or 0)
+            if e["bruta"] and b48 > e["bruta"] * 1.5:
+                al.append(("revisar", f"la base de obra social ({_p(b48)}) es casi el doble de la remuneración ({_p(e['bruta'])})"
+                                      + (f": parece la base diferencial ({_p(e['dif_os'])}) sumada dos veces" if e.get("dif_os")
+                                         and abs(b48 - 2 * e["dif_os"]) < 1 else "")
+                                      + ". Si es tiempo parcial con aporte diferencial puede estar bien; si no, la obra social sale duplicada"))
             if e.get("cct") != e.get("scvo") and e.get("cct") in ("0", "1"):
                 al.append(("revisar", "marca de convenio y de seguro de vida distintas"))
         fp = e.get("forma_pago")
@@ -285,7 +293,8 @@ def leer_txt(contenido: bytes) -> dict:
             e = emp.setdefault(d["cuil"], {"cuil": d["cuil"], "legajo": "", "dependencia": "", "conceptos": []})
             e.update({"obra_social": d["obra_social"], "dias": int(d["dias"] or 0), "cct": d["cct"], "scvo": d["scvo"],
                       "modalidad": d["modalidad"], "revista": [(d[f"rev{i}"].strip(), d[f"dia{i}"]) for i in (1, 2, 3)],
-                      "bruta": d["bruta"], "base1": d["base1"], "base9": d["base9"], "detraer": d["detraer"]})
+                      "bruta": d["bruta"], "base1": d["base1"], "base9": d["base9"], "detraer": d["detraer"],
+                      "base4": d["base4"], "base8": d["base8"], "dif_os": d["dif_aporte_os"]})
     return {"envio": envio, "empleados": list(emp.values()), "registro5": sum(1 for l in lineas if l[:2] == "05")}
 
 
