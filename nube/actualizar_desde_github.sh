@@ -12,6 +12,14 @@
 #           sudo bash /opt/monitoreo/repo/nube/actualizar_desde_github.sh --volver   (vuelve a la versión anterior)
 # =====================================================================================================
 set -uo pipefail
+# 13/12/2026: el script corre desde UNA COPIA. Al instalar hace "git checkout" del repo, que reescribe este mismo archivo
+# mientras bash lo está leyendo: con un cambio grande en el script, bash seguía leyendo desde el medio del archivo nuevo
+# y la instalación quedaba colgada (el temporizador no vuelve a lanzar un servicio que no terminó).
+if [ -z "${MONITOREO_COPIA:-}" ]; then
+  COPIA=$(mktemp --suffix=.sh /tmp/monitoreo_actualizar.XXXXXX); cp "$0" "$COPIA"
+  MONITOREO_COPIA=1 exec /bin/bash "$COPIA" "$@"
+fi
+trap 'rm -f "$0"' EXIT
 REPO=/opt/monitoreo/repo
 RAMA=main
 PUB=/var/lib/robots/publico
@@ -129,6 +137,12 @@ CRON
       head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' > /var/lib/robots-web/backup_token
     fi
     chown root:web /var/lib/robots-web/backup_token; chmod 640 /var/lib/robots-web/backup_token
+  fi
+  # 13/12/2026: tope de 3 horas al servicio de actualización: si algo se cuelga, systemd lo corta y el temporizador
+  # vuelve a probar a los 5 minutos (antes no tenía tope y una instalación colgada frenaba todas las siguientes).
+  U=/etc/systemd/system/monitoreo-actualizar.service
+  if [ -f "$U" ] && ! grep -q '^TimeoutStartSec=' "$U"; then
+    sed -i 's|^Type=oneshot|Type=oneshot\nTimeoutStartSec=3h|' "$U" && systemctl daemon-reload
   fi
   systemctl restart robots-web
   [ "$EN_CURSO" = si ] && echo "$(date) instalada con una corrida en marcha: esa corrida termina con la versión anterior" >> "$LOG"

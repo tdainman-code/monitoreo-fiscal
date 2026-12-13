@@ -74,6 +74,7 @@ cat > /etc/systemd/system/monitoreo-actualizar.service <<U
 Description=Monitoreo fiscal: instalar cambios de GitHub (con pruebas)
 [Service]
 Type=oneshot
+TimeoutStartSec=3h
 ExecStart=/bin/bash /opt/monitoreo/repo/nube/actualizar_desde_github.sh
 U
 cat > /etc/systemd/system/monitoreo-actualizar.timer <<U
