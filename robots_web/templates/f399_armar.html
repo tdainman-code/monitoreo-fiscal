@@ -17,6 +17,10 @@
 <label>Banco <input name="p_banco" size="22" value="{{ f.p_banco }}"></label>
 <label>Sucursal <input name="p_sucursal" size="6" value="{{ f.p_sucursal }}"></label>
 <label>Importe pagado <input name="p_importe" size="14" value="{{ f.p_importe }}"></label></p>
+{% if saldos %}<p><b>¿Qué se reimputa?</b> <span class="sutil">Pagos de más que encontró el robot: tildá uno y completa el RUBRO I.</span></p>
+<table class="tabla"><tr><th></th><th>Impuesto</th><th>Período</th><th class="num">Saldo a favor</th></tr>
+{% for s in saldos %}<tr><td><input type="radio" name="_origen" onchange="origen('{{ s.impuesto }}','{{ (s.concepto or '19').split(' ')[0] }}','{{ per(s.periodo) }}',{{ s.sld }})"
+{{ 'checked' if f.o_impuesto == s.impuesto and f.o_periodo == per(s.periodo) }}></td><td>{{ s.impuesto }} {{ s.nombre }}</td><td>{{ per(s.periodo) }}</td><td class="num">{{ s.sld|pesos }}</td></tr>{% endfor %}</table>{% endif %}
 <p><b>RUBRO I – Origen (BAJA)</b><br>
 <label>Impuesto <input name="o_impuesto" size="4" value="{{ f.o_impuesto }}"></label>
 <label>Concepto <input name="o_concepto" size="3" value="{{ f.o_concepto or 19 }}"></label>
@@ -25,33 +29,40 @@
 <label>Anticipo <input name="o_anticipo" size="3" value="{{ f.o_anticipo }}"></label>
 <label>Determinado en la DDJJ <input name="o_determinado" size="14" value="{{ f.o_determinado }}"></label>
 <label>Importe BAJA <input name="o_importe" size="14" value="{{ f.o_importe }}" placeholder="pagado − determinado"></label></p>
-<p><b>RUBRO II – Destinos (ALTA)</b> <span class="sutil">Los elegís vos según el cliente. Abajo están sus deudas: «Usar» copia una al primer renglón libre.</span></p>
+<p><b>RUBRO II – Destinos (ALTA)</b> <span class="sutil">Tildá a qué deudas va: se reparte la BAJA en el orden en que aparecen (de la más vieja a la más nueva), sin pasarse de cada deuda. Después podés corregir los importes.</span></p>
+{% if deudas %}<table class="tabla"><tr><th></th><th>Impuesto</th><th>Período</th><th>Concepto</th><th class="num">Deuda</th><th class="num">Se aplica</th></tr>
+{% for m in deudas %}<tr><td><input type="checkbox" class="deuda" data-imp="{{ m.impuesto }}" data-con="{{ (m.concepto or '19').split(' ')[0] }}" data-per="{{ per(m.periodo) }}" data-deuda="{{ m.deuda }}" onchange="repartir()"></td>
+<td>{{ m.impuesto }} {{ m.nombre }}</td><td>{{ per(m.periodo) }}</td><td>{{ m.concepto }}</td><td class="num">{{ m.deuda|pesos }}</td><td class="num aplica"></td></tr>{% endfor %}</table>
+<p id="resto" class="sutil"></p>{% else %}<p class="sutil">No hay deudas en la Deuda histórica de este CUIT: cargá los destinos a mano.</p>{% endif %}
 <table class="tabla"><tr><th>#</th><th>Impuesto</th><th>Concepto</th><th>Subconcepto</th><th>Período</th><th>Anticipo</th><th>Importe ALTA</th></tr>
 {% for i in range(n) %}<tr><td>{{ i + 1 }}</td>
 {% for k, w in [('impuesto', 4), ('concepto', 3), ('subconcepto', 3), ('periodo', 8), ('anticipo', 3), ('importe', 14)] %}<td><input name="d{{ i }}_{{ k }}" size="{{ w }}" value="{{ f['d%d_%s'|format(i, k)] or '' }}"></td>{% endfor %}</tr>{% endfor %}</table>
 <p><button>⬇ Armar F.399 y Excel</button></p></form>
-{% if deudas %}<details open><summary>Deudas de este CUIT según la Deuda histórica ({{ deudas|length }})</summary><table class="tabla"><tr><th>Impuesto</th><th>Período</th><th>Concepto</th><th class="num">Deuda</th><th></th></tr>
-{% for m in deudas %}<tr><td>{{ m.impuesto }} {{ m.nombre }}</td><td>{{ per(m.periodo) }}</td><td>{{ m.concepto }}</td><td class="num">{{ m.deuda|pesos }}</td>
-<td><button type="button" class="boton gris" onclick="usar('{{ m.impuesto }}','{{ (m.concepto or '19').split(' ')[0] }}','{{ per(m.periodo) }}',{{ m.deuda }})">Usar</button></td></tr>{% endfor %}</table><p id="lleno" hidden style="color:#b91c1c">Ya están los 10 destinos: hacé otro F.399.</p></details>
 <script>
-function num(v) { v = (v || '').trim(); if (v.includes(',')) v = v.replace(/\./g, '').replace(',', '.'); return parseFloat(v) || 0; }
-function usar(imp, con, per, deuda) {
-  for (let i = 0; i < {{ n }}; i++) {
-    const c = document.querySelector(`[name=d${i}_impuesto]`);
-    if (c.value) continue;
-    c.value = imp;
-    document.querySelector(`[name=d${i}_concepto]`).value = con;
-    document.querySelector(`[name=d${i}_subconcepto]`).value = con;
-    document.querySelector(`[name=d${i}_periodo]`).value = per;
-    const baja = num(document.querySelector('[name=o_importe]').value);
-    let usado = 0;
-    for (let j = 0; j < i; j++) usado += num(document.querySelector(`[name=d${j}_importe]`).value);
-    const resto = Math.max(0, Math.round((baja - usado) * 100) / 100);
-    document.querySelector(`[name=d${i}_importe]`).value = (baja ? Math.min(resto, deuda) : deuda).toFixed(2);
-    return;
-  }
-  document.getElementById('lleno').hidden = false;
+function num(v) { v = (v || '').toString().trim(); if (v.includes(',')) v = v.replace(/\./g, '').replace(',', '.'); return parseFloat(v) || 0; }
+function campo(n) { return document.querySelector(`[name=${n}]`); }
+function origen(imp, con, per, sld) {
+  campo('o_impuesto').value = imp; campo('o_concepto').value = con; campo('o_subconcepto').value = con;
+  campo('o_periodo').value = per; campo('o_importe').value = sld.toFixed(2); repartir();
 }
-</script>{% endif %}
-{% if saldos %}<details><summary>Saldos a recuperar de este CUIT ({{ saldos|length }})</summary><ul>{% for s in saldos %}<li><a href="{{ url_for('f399_armar', cuit=cuit, impuesto=s.impuesto, periodo=per(s.periodo)) }}">{{ s.impuesto }} {{ s.nombre }} {{ per(s.periodo) }}: {{ s.sld|pesos }}</a></li>{% endfor %}</ul></details>{% endif %}
+function repartir() {
+  const marcadas = [...document.querySelectorAll('.deuda')];
+  let resto = num(campo('o_importe').value), i = 0;
+  for (let k = 0; k < {{ n }}; k++) for (const c of ['impuesto', 'concepto', 'subconcepto', 'periodo', 'anticipo', 'importe']) campo(`d${k}_${c}`).value = '';
+  for (const c of marcadas) {
+    const celda = c.closest('tr').querySelector('.aplica');
+    celda.textContent = '';
+    if (!c.checked) continue;
+    if (i >= {{ n }}) { c.checked = false; continue; }
+    const imp = Math.round(Math.min(resto, num(c.dataset.deuda)) * 100) / 100;
+    campo(`d${i}_impuesto`).value = c.dataset.imp; campo(`d${i}_concepto`).value = c.dataset.con;
+    campo(`d${i}_subconcepto`).value = c.dataset.con; campo(`d${i}_periodo`).value = c.dataset.per;
+    campo(`d${i}_importe`).value = imp.toFixed(2);
+    celda.textContent = imp.toLocaleString('es-AR', {minimumFractionDigits: 2});
+    resto = Math.round((resto - imp) * 100) / 100; i++;
+  }
+  const r = document.getElementById('resto');
+  if (r) r.textContent = i ? (resto > 0 ? `Quedan ${resto.toLocaleString('es-AR', {minimumFractionDigits: 2})} sin asignar: tildá otra deuda.` : 'Toda la BAJA está asignada.') + (i >= {{ n }} ? ' Ya están los 10 destinos: para más, otro F.399.' : '') : '';
+}
+</script>
 {% endblock %}

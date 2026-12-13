@@ -53,7 +53,7 @@ def _hojas(contenido: bytes) -> dict[str, list[dict]]:
     except ImportError:
         try:
             import pandas as pd
-            hojas = {n: [list(df.columns)] + df.astype(str).values.tolist()
+            hojas = {n: df.fillna("").astype(str).values.tolist()           # header=None: la cabecera es la 1.ª fila
                      for n, df in pd.read_excel(io.BytesIO(contenido), sheet_name=None, header=None, dtype=str).items()}
         except Exception as e:
             raise ErrorLSD(f"No pude abrir la planilla: {e}")
@@ -202,7 +202,7 @@ def leer_config(contenido: bytes) -> dict:
         hojas = {n: wb.get_sheet_by_name(n).to_python(skip_empty_area=False) for n in wb.sheet_names}
     except ImportError:
         import pandas as pd
-        hojas = {n: [list(df.columns)] + df.astype(str).values.tolist()
+        hojas = {n: df.fillna("").astype(str).values.tolist()          # header=None: la cabecera es la 1.ª fila
                  for n, df in pd.read_excel(io.BytesIO(contenido), sheet_name=None, header=None, dtype=str).items()}
     campos: dict[str, list[str]] = {}
     for nombre, filas in hojas.items():
