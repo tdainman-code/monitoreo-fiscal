@@ -222,6 +222,17 @@ _txt = ("00100004" + "0" * 17 + "100" + "000000000100000" + "0005" + "0000000000
 _r = cl.post("/portal_iva/control", data={"csrf": token(cl.get("/portal_iva/control").text), "cuit": C2, "periodo": "2026-10",
                                           "archivo": (_io.BytesIO(_txt), "alicuotas.txt")}, content_type="multipart/form-data")
 ok(_r.status_code == 200 and "21 %" in _r.text and "Neto gravado" in _r.text, "Portal IVA: revisa el TXT subido")
+ok(cl.get("/f399").status_code == 200, "F.399: lista de saldos a recuperar")
+_h = cl.get(f"/f399/{C2}?impuesto=312&periodo=2025/11")
+ok(_h.status_code == 200 and "RUBRO I" in _h.text, "F.399: pantalla de armado")
+_d = {"csrf": token(_h.text), "nombre": "Prueba SA", "caracter": "Titular", "p_fecha": "05/01/2026", "p_transaccion": "123",
+      "p_banco": "Banco", "p_sucursal": "1", "p_importe": "1000", "o_impuesto": "312", "o_concepto": "19", "o_subconcepto": "19",
+      "o_periodo": "2025/11", "o_determinado": "600", "d0_impuesto": "351", "d0_concepto": "19", "d0_subconcepto": "19",
+      "d0_periodo": "2026/10", "d0_importe": "400"}
+_r = cl.post(f"/f399/{C2}", data=_d)
+ok(_r.status_code == 200 and _r.mimetype == "application/zip", "F.399: baja el ZIP con el formulario y el Excel")
+_d["d0_importe"] = "300"
+ok("tienen que ser iguales" in cl.post(f"/f399/{C2}", data=_d).text, "F.399: avisa si los destinos no suman la BAJA")
 from openpyxl import Workbook as _WB  # noqa: E402
 _wb = _WB(); _ws = _wb.active; _ws.title = "Registro 1"
 _ws.append(["Identificador de registro", "CUIT", "Identificación del envío", "Período", "Tipo liquidación", "Número de liquidación", "Días base", "Cantidad Registros 04"])

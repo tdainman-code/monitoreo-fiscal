@@ -1,0 +1,67 @@
+"""Pruebas del armado del F.399/PD y del Excel de reimputación (datos inventados)."""
+import io
+import os
+import sys
+import zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from robots_web import f399 as f  # noqa: E402
+
+ok = True
+
+
+def chk(c, n):
+    global ok
+    ok = ok and bool(c)
+    print(("✔ " if c else "✘ ") + n)
+
+
+BASE = {"cuit": "20111111112", "nombre": "Pérez Juan",
+        "pago": {"fecha": "05/01/2026", "transaccion": "1234567890", "banco": "Banco de Prueba", "sucursal": "0001",
+                 "importe": "1.000.000,00"},
+        "origen": {"impuesto": "312", "concepto": "19", "subconcepto": "19", "periodo": "2025-11", "determinado": "600000"},
+        "destinos": [{"impuesto": "351", "concepto": "19", "subconcepto": "19", "periodo": "2026/10", "importe": 300000},
+                     {"impuesto": "301", "concepto": "19", "subconcepto": "19", "periodo": "10/2026", "importe": "100.000,00"}]}
+d = f.normalizar(BASE)
+chk(d["origen"]["importe"] == 400000 and d["origen"]["periodo"] == "2025/11" and d["destinos"][1]["periodo"] == "2026/10",
+    "BAJA = pagado − determinado; períodos AAAA/MM")
+
+
+def error(cambio, texto, nombre):
+    import copy
+    x = copy.deepcopy(BASE)
+    cambio(x)
+    try:
+        f.normalizar(x)
+        chk(False, nombre)
+    except f.ErrorF399 as e:
+        chk(texto in str(e), f"{nombre} ({e})")
+
+
+error(lambda x: x["destinos"].pop(), "tienen que ser iguales", "destinos que no suman la BAJA")
+error(lambda x: x["origen"].update(importe="500000"), "mayor que lo pagado de más", "BAJA mayor que lo pagado de más")
+error(lambda x: x["pago"].update(transaccion=""), "F.800", "faltan los datos del pago")
+error(lambda x: x["destinos"].extend([{"impuesto": "351", "concepto": "19", "subconcepto": "19", "periodo": "2026/09",
+                                       "importe": 1}] * 9), "hasta 10", "más de 10 destinos")
+import pypdf  # noqa: E402
+r = pypdf.PdfReader(io.BytesIO(f.pdf(d))).get_fields()
+chk(r["orig"]["/V"] == "20-11111111-2" and r["Impuesto.0"]["/V"] == "312" and r["ImporteBAJA.0"]["/V"] == "400000.00"
+    and r["Impuesto.1.0.0.0.1"]["/V"] == "301" and r["Añoymes.1.0.0.1"]["/V"] == "2026/10"
+    and r["N°Tique"]["/V"] == "1234567890" and r["Check Box1"]["/V"] == "/Yes" and r["Desplegable"]["/V"] == "Titular",
+    "F.399/PD con los campos completos")
+from openpyxl import load_workbook  # noqa: E402
+ws = load_workbook(io.BytesIO(f.excel(d))).active
+txt = " ".join(str(c.value) for row in ws.iter_rows() for c in row if c.value is not None)
+chk("Saldo a reasignar" in txt and "=SUM(" in txt and "De nuestra consideración" in txt, "Excel con la explicación, controles y descargo")
+z = zipfile.ZipFile(io.BytesIO(f.zip_archivos(d)[0]))
+chk(len(z.namelist()) == 3 and any(n.endswith(".pdf") for n in z.namelist()), f"ZIP: {z.namelist()}")
+chk("Contribuciones SIPA - 10/2026 ítem 351-19-19 $ 300.000,00" in f.descargo(d), "texto del descargo")
+from robots_web import f399_web as fw  # noqa: E402
+sc = {"movimientos": [{"impuesto": "351", "periodo": "20260900", "concepto": "19 - DDJJ", "deuda": 250000},
+                      {"impuesto": "30", "periodo": "20260500", "concepto": "19", "deuda": 900000},
+                      {"impuesto": "301", "periodo": "20261000", "concepto": "19", "deuda": 500000}]}
+s = fw.sugerir_destinos(sc, "312", 400000)
+chk([(x["impuesto"], x["periodo"], x["importe"]) for x in s] == [("351", "2026/09", 250000), ("301", "2026/10", 150000)],
+    f"destinos sugeridos: cargas sociales, la más vieja primero ({s})")
+print("fin", "OK" if ok else "CON FALLAS")
+sys.exit(0 if ok else 1)

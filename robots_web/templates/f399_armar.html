@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% block titulo %}Armar F.399{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('f399_lista') }}">← F.399</a></p>
+<h1>Armar el F.399/PD · {{ c.razon_social or cuit }}</h1>
+<p class="sutil">Baja un ZIP con el F.399/PD completo, el Excel que explica la reimputación y el texto del descargo. Después, en Presentaciones Digitales → «Reimputación de pagos - Formulario 399»: pegar el descargo y adjuntar el F.800 («Otros», PAGO EN EXCESO) y el F.399. No presenta nada.</p>
+<form method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+{% for k, v in f.items() if k not in ('csrf', 'accion') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<b>1. Leer el comprobante F.800</b> (opcional, con IA): <input type="file" name="f800" accept=".pdf,image/*"> <button name="accion" value="leer_f800">Leer</button></form>
+<form method="post" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<p><label>Apellido y nombre o denominación <input name="nombre" size="40" value="{{ f.nombre }}"></label>
+<label>Firma <input name="firmante" size="30" value="{{ f.firmante }}" placeholder="igual al titular"></label>
+<label>Carácter <select name="caracter">{% for x in caracteres %}<option {{ 'selected' if f.caracter == x }}>{{ x }}</option>{% endfor %}</select></label></p>
+<p><b>Datos del pago según el F.800</b><br>
+<label>Fecha <input name="p_fecha" size="10" value="{{ f.p_fecha }}" placeholder="dd/mm/aaaa"></label>
+<label>N° obligación <input name="p_obligacion" size="12" value="{{ f.p_obligacion }}"></label>
+<label>N° tique / transacción <input name="p_transaccion" size="14" value="{{ f.p_transaccion }}"></label>
+<label>Banco <input name="p_banco" size="22" value="{{ f.p_banco }}"></label>
+<label>Sucursal <input name="p_sucursal" size="6" value="{{ f.p_sucursal }}"></label>
+<label>Importe pagado <input name="p_importe" size="14" value="{{ f.p_importe }}"></label></p>
+<p><b>RUBRO I – Origen (BAJA)</b><br>
+<label>Impuesto <input name="o_impuesto" size="4" value="{{ f.o_impuesto }}"></label>
+<label>Concepto <input name="o_concepto" size="3" value="{{ f.o_concepto or 19 }}"></label>
+<label>Subconcepto <input name="o_subconcepto" size="3" value="{{ f.o_subconcepto or 19 }}"></label>
+<label>Período <input name="o_periodo" size="8" value="{{ f.o_periodo }}" placeholder="AAAA/MM"></label>
+<label>Anticipo <input name="o_anticipo" size="3" value="{{ f.o_anticipo }}"></label>
+<label>Determinado en la DDJJ <input name="o_determinado" size="14" value="{{ f.o_determinado }}"></label>
+<label>Importe BAJA <input name="o_importe" size="14" value="{{ f.o_importe }}" placeholder="pagado − determinado"></label></p>
+<p><b>RUBRO II – Destinos (ALTA)</b> <span class="sutil">Sugeridos: las deudas más viejas (de cargas sociales si el origen es del F.931). Corregilos si hace falta.</span></p>
+<table class="tabla"><tr><th>#</th><th>Impuesto</th><th>Concepto</th><th>Subconcepto</th><th>Período</th><th>Anticipo</th><th>Importe ALTA</th></tr>
+{% for i in range(n) %}<tr><td>{{ i + 1 }}</td>
+{% for k, w in [('impuesto', 4), ('concepto', 3), ('subconcepto', 3), ('periodo', 8), ('anticipo', 3), ('importe', 14)] %}<td><input name="d{{ i }}_{{ k }}" size="{{ w }}" value="{{ f['d%d_%s'|format(i, k)] or '' }}"></td>{% endfor %}</tr>{% endfor %}</table>
+<p><button>⬇ Armar F.399 y Excel</button></p></form>
+{% if deudas %}<details><summary>Deudas de este CUIT según la Deuda histórica ({{ deudas|length }})</summary><table class="tabla"><tr><th>Impuesto</th><th>Período</th><th>Concepto</th><th class="num">Deuda</th></tr>
+{% for m in deudas %}<tr><td>{{ m.impuesto }} {{ m.nombre }}</td><td>{{ per(m.periodo) }}</td><td>{{ m.concepto }}</td><td class="num">{{ m.deuda|pesos }}</td></tr>{% endfor %}</table></details>{% endif %}
+{% if saldos %}<details><summary>Saldos a recuperar de este CUIT ({{ saldos|length }})</summary><ul>{% for s in saldos %}<li><a href="{{ url_for('f399_armar', cuit=cuit, impuesto=s.impuesto, periodo=per(s.periodo)) }}">{{ s.impuesto }} {{ s.nombre }} {{ per(s.periodo) }}: {{ s.sld|pesos }}</a></li>{% endfor %}</ul></details>{% endif %}
+{% endblock %}
