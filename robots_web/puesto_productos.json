@@ -13,52 +13,52 @@
   {
    "producto": "Acelga",
    "grupo": "Hortaliza de hoja",
-   "unidad": "atado",
+   "unidad": "paquete",
    "vida_util_horas": 48,
    "merma": 0.1,
    "baja_hora": 0.02,
    "tolerancia": 0.15,
-   "observaciones": "Perecibilidad muy alta. UNL 2013, puesto sin frío a 19,5 °C: descarte total al día 2."
+   "observaciones": "Perecibilidad muy alta. UNL 2013, puesto sin frío a 19,5 °C: descarte total al día 2. Mayorista: paquete (bulto de varios atados de verdulería) o jaula de 10 a 14 paquetes."
   },
   {
    "producto": "Espinaca",
    "grupo": "Hortaliza de hoja",
-   "unidad": "atado",
+   "unidad": "paquete",
    "vida_util_horas": 36,
    "merma": 0.15,
    "baja_hora": 0.02,
    "tolerancia": 0.15,
-   "observaciones": "Perecibilidad muy alta. UNL 2013, puesto sin frío a 19,5 °C: 25-37 % descartado al día 1, total al día 2."
+   "observaciones": "Perecibilidad muy alta. UNL 2013, puesto sin frío a 19,5 °C: 25-37 % descartado al día 1, total al día 2. Mayorista: paquete (bulto de varios atados de verdulería) o jaula de 10 a 14 paquetes."
   },
   {
    "producto": "Rúcula",
    "grupo": "Hortaliza de hoja",
-   "unidad": "atado",
+   "unidad": "paquete",
    "vida_util_horas": 24,
    "merma": 0.15,
    "baja_hora": 0.02,
    "tolerancia": 0.15,
-   "observaciones": "Perecibilidad muy alta. UNL 2013, puesto sin frío a 19,5 °C: 36-38 % descartado al día 1, total al día 2. Pierde ~1,9 % de peso por día a 20 °C (Udelar 2023)."
+   "observaciones": "Perecibilidad muy alta. UNL 2013, puesto sin frío a 19,5 °C: 36-38 % descartado al día 1, total al día 2. Pierde ~1,9 % de peso por día a 20 °C (Udelar 2023). Mayorista: paquete (bulto de varios atados de verdulería) o jaula de 10 a 14 paquetes."
   },
   {
    "producto": "Perejil",
    "grupo": "Hortaliza de hoja",
-   "unidad": "atado",
+   "unidad": "paquete",
    "vida_util_horas": 48,
    "merma": 0.1,
    "baja_hora": 0.02,
    "tolerancia": 0.15,
-   "observaciones": "Perecibilidad muy alta. Aromática de hoja: sin frío no se recomienda guardar (CPMA); se estima como las hojas tiernas. Dura más con los tallos en agua."
+   "observaciones": "Perecibilidad muy alta. Aromática de hoja: sin frío no se recomienda guardar (CPMA); se estima como las hojas tiernas. Dura más con los tallos en agua. Mayorista: paquete (bulto de varios atados de verdulería) o jaula de 10 a 14 paquetes."
   },
   {
    "producto": "Cebolla de verdeo",
    "grupo": "Hortaliza de hoja",
-   "unidad": "atado",
+   "unidad": "paquete",
    "vida_util_horas": 96,
    "merma": 0.07,
    "baja_hora": 0.01,
    "tolerancia": 0.1,
-   "observaciones": "Perecibilidad alta. UNL 2013, puesto sin frío a 19,5 °C: descarte total al día 4."
+   "observaciones": "Perecibilidad alta. UNL 2013, puesto sin frío a 19,5 °C: descarte total al día 4. Mayorista: paquete (bulto de varios atados de verdulería) o jaula de 10 a 14 paquetes."
   },
   {
    "producto": "Puerro",
@@ -428,7 +428,8 @@
   "Perecibilidad alta (49 a 120 h): baja 1 % por hora, tolerancia 10 %.",
   "Perecibilidad media (121 a 336 h): baja 0,4 % por hora, tolerancia 7 %.",
   "Perecibilidad baja (más de 336 h): baja 0,1 % por hora, tolerancia 5 %.",
-  "Ejemplo: en 10 horas de noche, una lechuga baja 20 % y una bolsa de papa 1 %."
+  "Ejemplo: en 10 horas de noche, una lechuga baja 20 % y una bolsa de papa 1 %.",
+  "13/12/2026: verduras de hoja (acelga, espinaca, rúcula, perejil, verdeo) se venden por paquete (varios atados de verdulería) o por jaula de 10 a 14 paquetes; el paquete es el estándar del mercado (búsqueda de Gaby)."
  ],
  "version": "2026-12-12"
 }

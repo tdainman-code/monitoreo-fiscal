@@ -164,6 +164,9 @@ def guardar_ficha(cuit: str, form: dict) -> None:
                 x["vida_util_horas"] = float(vu)
         except ValueError:
             raise ErrorPuesto(f"{p['producto']}: vida útil inválida")
+        u = str(form.get(f"p{i}-unidad") or "").strip().lower()[:30]
+        if u and u != p.get("unidad"):
+            x["unidad"] = u                       # 13/12/2026: unidad mayorista editable (paquete, jaula, bolsa 20 kg…)
         t = str(form.get(f"p{i}-precio") or "").replace(".", "").replace(",", ".").replace("$", "").strip()
         if t:
             try:

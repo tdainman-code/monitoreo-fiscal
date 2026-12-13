@@ -72,9 +72,9 @@
 </div>
 <h2>Productos</h2>
 <p class="sutil">Valores de la planilla de parámetros (vida útil sin frío, merma, baja de precio por hora, tolerancia). Se pueden cambiar para este puestero{% if p.camara_frio %}: <b>tiene cámara de frío, cargá la vida útil en frío de lo que guarda ahí</b>{% endif %}. Lo cambiado queda en negrita.</p>
-<table class="tabla"><tr><th>Usa</th><th>Producto</th><th>Grupo</th><th>Unidad</th><th>Vida útil (h)</th><th>Merma %</th><th>Baja por hora %</th><th>Tolerancia %</th><th>Precio por unidad $</th><th>Observaciones</th></tr>
+<table class="tabla"><tr><th>Usa</th><th>Producto</th><th>Grupo</th><th>Unidad mayorista</th><th>Vida útil (h)</th><th>Merma %</th><th>Baja por hora %</th><th>Tolerancia %</th><th>Precio por unidad $</th><th>Observaciones</th></tr>
 {% for x in productos %}{% set i = loop.index0 %}<tr>
-<td><input type="checkbox" name="p{{ i }}-usa" {{ 'checked' if x.usa }}></td><td>{{ x.producto }}</td><td>{{ x.grupo }}</td><td>{{ x.unidad }}</td>
+<td><input type="checkbox" name="p{{ i }}-usa" {{ 'checked' if x.usa }}></td><td>{{ x.producto }}</td><td>{{ x.grupo }}</td><td><input name="p{{ i }}-unidad" value="{{ x.unidad }}" style="width:90px;{{ 'font-weight:700' if 'unidad' in x.cambiado }}"></td>
 <td><input name="p{{ i }}-vida" value="{{ '%g'|format(x.vida_util_horas) }}" style="width:70px;{{ 'font-weight:700' if 'vida_util_horas' in x.cambiado }}"></td>
 <td><input name="p{{ i }}-merma" value="{{ '%g'|format(x.merma * 100) }}" style="width:55px;{{ 'font-weight:700' if 'merma' in x.cambiado }}"></td>
 <td><input name="p{{ i }}-baja" value="{{ '%g'|format(x.baja_hora * 100) }}" style="width:55px;{{ 'font-weight:700' if 'baja_hora' in x.cambiado }}"></td>
