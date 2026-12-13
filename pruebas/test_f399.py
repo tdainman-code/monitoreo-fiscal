@@ -79,5 +79,29 @@ y = f.normalizar(x)
 chk(y["origen"]["importe"] == 900000 and y["destinos"][0]["periodo"] == "2026/00",
     "manda el saldo de Cuentas Tributarias aunque lo pagado sea igual a la DDJJ; anticipo anual AAAA/00")
 error(lambda x: x["origen"].update(saldo="100000", importe="200000"), "saldo de libre disponibilidad", "BAJA mayor que el saldo de CT")
+T1931 = """CUIT Nº: 30-11111111-8 Establecimiento: 0
+EMPLEADOR DJ
+Apellido y Nombre o Razón Social: PRUEBA S R L
+F. 1931 Versión 0 Transacción:
+1234567890
+Fecha de Operación: 21/08/2025 Hora: 09:22
+Datos del Pago
+Período
+Fiscal
+Ant. /
+Cuota Impuesto Concepto Subconcepto
+2025/07 0 301 - EMPLEADOR-APORTES DE LA
+SEGURIDAD SOCIAL LEY 24241
+19 - DECLARACIÓN JURADA 19 - DECLARACIÓN JURADA
+Fecha de Depósito Forma de Pago Moneda Importe de la Moneda Importe
+21/08/2025 09:30:07 1 1 - Pesos $ 1.000,00 $ 1.000,00
+Datos Bancarios
+Banco Sucursal Tipo de sucursal Banco anexo operativo
+285 - BANCO DE PRUEBA S.A. 1002 8 285
+Observaciones"""
+c = f.leer_comprobante_sct(T1931)
+chk(c and c["transaccion"] == "1234567890" and c["sucursal"] == "1002" and c["banco"] == "BANCO DE PRUEBA S.A."
+    and c["impuesto"] == "301" and c["periodo"] == "2025/07" and c["concepto"] == "19" and c["importe"] == "1.000,00",
+    f"comprobante de Cuentas Tributarias (F.1931): tique, banco y sucursal (no el tipo de sucursal) ({c})")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

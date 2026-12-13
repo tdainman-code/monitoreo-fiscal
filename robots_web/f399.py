@@ -290,13 +290,33 @@ def leer_vep(texto: str) -> dict | None:
             "importe": g(r"IMPORTE PAGADO\s*\$?\s*([\d.,]+)")}
 
 
+def leer_comprobante_sct(texto: str) -> dict | None:
+    """Comprobante de pago de Cuentas Tributarias (F.1931 / F.800 con texto: «Transacción», «Datos Bancarios»).
+    Gaby 13/12/2026 (DINAFER): trae el N° de transacción que va como tique, el banco y la SUCURSAL (ojo: la columna
+    que sigue, «Tipo de sucursal», no es la sucursal)."""
+    t = (texto or "").replace("\xa0", " ")
+    if "Transacci" not in t or "Datos Bancarios" not in t:
+        return None
+    g = lambda pat: (re.search(pat, t, re.S) or [None, ""])[1].strip()
+    banco = re.search(r"Datos Bancarios.*?Banco anexo operativo\s*(\d+)\s*-\s*(.+?)\s+(\d+)\s+\d+\s+\d+", t, re.S)
+    det = re.search(r"(\d{4}/\d{2})\s+(\d+)\s+(\d{2,4})\s*-.*?(\d+)\s*-\s*[A-ZÁÉÍÓÚ ]+?\s+(\d+)\s*-", t, re.S)
+    imp = re.findall(r"\$\s*([\d.]+,\d{2})", t)
+    return {"cuit": g(r"CUIT N[º°o]?:?\s*([\d-]+)"), "nombre": g(r"Raz[oó]n Social:\s*([^\n]+)"),
+            "transaccion": g(r"Transacci[oó]n:\s*(\d+)"), "fecha": g(r"Fecha de Operaci[oó]n:\s*(\d{2}/\d{2}/\d{4})"),
+            "banco": banco[2].strip() if banco else "", "sucursal": banco[3] if banco else "",
+            "periodo": det[1] if det else "", "anticipo": (det[2] if det and det[2] != "0" else ""),
+            "impuesto": det[3] if det else "", "concepto": det[4] if det else "", "subconcepto": det[5] if det else "",
+            "importe": imp[-1] if imp else ""}
+
+
 def leer_f800(contenido: bytes, clave_archivo: str) -> dict:
     """El comprobante F.800 que da ARCA es un PDF-imagen: lo lee el lector con IA. Devuelve los datos para revisar."""
     es_pdf = contenido[:4] == b"%PDF"
     if es_pdf:                                       # el comprobante del VEP trae texto: se lee sin IA
         try:
             import pypdf
-            v = leer_vep("\n".join(p.extract_text() or "" for p in pypdf.PdfReader(io.BytesIO(contenido)).pages))
+            txt = "\n".join(p.extract_text() or "" for p in pypdf.PdfReader(io.BytesIO(contenido)).pages)
+            v = leer_vep(txt) or leer_comprobante_sct(txt)
             if v:
                 return v
         except Exception:

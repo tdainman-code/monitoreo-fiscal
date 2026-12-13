@@ -34,10 +34,11 @@
 {% if deudas %}<table class="tabla"><tr><th></th><th>Impuesto</th><th>Período</th><th>Concepto</th><th class="num">Deuda</th><th class="num">Se aplica</th></tr>
 {% for m in deudas %}<tr><td><input type="checkbox" class="deuda" data-imp="{{ m.impuesto }}" data-con="{{ (m.concepto or '19').split(' ')[0] }}" data-per="{{ per(m.periodo) }}" data-ant="{{ m.cuota or '' }}" data-deuda="{{ m.deuda }}" onchange="repartir()"></td>
 <td>{{ m.impuesto }} {{ m.nombre }}</td><td>{{ per(m.periodo) }}{% if m.cuota %} · ant./cuota {{ m.cuota }}{% endif %}</td><td>{{ m.concepto }}</td><td class="num">{{ m.deuda|pesos }}</td><td class="num aplica"></td></tr>{% endfor %}</table>
-<p id="resto" class="sutil"></p>{% else %}<p class="sutil">No hay deudas en la Deuda histórica de este CUIT: cargá los destinos a mano.</p>{% endif %}
+{% else %}<p class="sutil">No hay deudas en la Deuda histórica de este CUIT: cargá los destinos a mano.</p>{% endif %}
 <table class="tabla"><tr><th>#</th><th>Impuesto</th><th>Concepto</th><th>Subconcepto</th><th>Período</th><th>Anticipo</th><th>Importe ALTA</th></tr>
 {% for i in range(n) %}<tr><td>{{ i + 1 }}</td>
 {% for k, w in [('impuesto', 4), ('concepto', 3), ('subconcepto', 3), ('periodo', 8), ('anticipo', 3), ('importe', 14)] %}<td><input name="d{{ i }}_{{ k }}" size="{{ w }}" value="{{ f['d%d_%s'|format(i, k)] or '' }}"></td>{% endfor %}</tr>{% endfor %}</table>
+<p id="resto" style="position:sticky;bottom:0;background:var(--fondo,#fff);padding:8px 10px;border-top:2px solid #2563eb;font-weight:600;margin:0"></p>
 <p><button>⬇ Armar F.399 y Excel</button></p></form>
 <script>
 function num(v) { v = (v || '').toString().trim(); if (v.includes(',')) v = v.replace(/\./g, '').replace(',', '.'); return parseFloat(v) || 0; }
@@ -62,8 +63,20 @@ function repartir() {
     celda.textContent = imp.toLocaleString('es-AR', {minimumFractionDigits: 2});
     resto = Math.round((resto - imp) * 100) / 100; i++;
   }
-  const r = document.getElementById('resto');
-  if (r) r.textContent = i ? (resto > 0 ? `Quedan ${resto.toLocaleString('es-AR', {minimumFractionDigits: 2})} sin asignar: tildá otra deuda.` : 'Toda la BAJA está asignada.') + (i >= {{ n }} ? ' Ya están los 10 destinos: para más, otro F.399.' : '') : '';
+  resumen();
 }
+function resumen() {
+  const r = document.getElementById('resto');
+  if (!r) return;
+  const f = v => v.toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const baja = num(campo('o_importe').value);
+  let asig = 0, n = 0;
+  for (let k = 0; k < {{ n }}; k++) { const v = num(campo(`d${k}_importe`).value); if (v) { asig += v; n++; } }
+  const resto = Math.round((baja - asig) * 100) / 100;
+  r.textContent = `A reimputar $ ${f(baja)} · asignado $ ${f(asig)} · resta $ ${f(resto)}`
+    + (n && Math.abs(resto) < 0.01 ? ' ✔ todo asignado' : '') + (resto < -0.009 ? ' ⚠ te pasaste' : '')
+    + (n >= {{ n }} ? ' · ya están los 10 destinos: para más, otro F.399' : '');
+}
+document.addEventListener('DOMContentLoaded', () => { const b = campo('o_importe'); if (b) b.addEventListener('input', resumen); document.querySelectorAll('[name$=_importe]').forEach(x => x.addEventListener('input', resumen)); resumen(); });
 </script>
 {% endblock %}
