@@ -70,14 +70,16 @@
 </div>
 <h2>Productos</h2>
 <p class="sutil">Valores de la planilla de parámetros (vida útil sin frío, merma, baja de precio por hora, tolerancia). Se pueden cambiar para este puestero{% if p.camara_frio %}: <b>tiene cámara de frío, cargá la vida útil en frío de lo que guarda ahí</b>{% endif %}. Lo cambiado queda en negrita.</p>
-<table class="tabla"><tr><th>Usa</th><th>Producto</th><th>Grupo</th><th>Unidad</th><th>Vida útil (h)</th><th>Merma %</th><th>Baja por hora %</th><th>Tolerancia %</th><th>Observaciones</th></tr>
+<table class="tabla"><tr><th>Usa</th><th>Producto</th><th>Grupo</th><th>Unidad</th><th>Vida útil (h)</th><th>Merma %</th><th>Baja por hora %</th><th>Tolerancia %</th><th>Precio por unidad $</th><th>Observaciones</th></tr>
 {% for x in productos %}{% set i = loop.index0 %}<tr>
 <td><input type="checkbox" name="p{{ i }}-usa" {{ 'checked' if x.usa }}></td><td>{{ x.producto }}</td><td>{{ x.grupo }}</td><td>{{ x.unidad }}</td>
 <td><input name="p{{ i }}-vida" value="{{ '%g'|format(x.vida_util_horas) }}" style="width:70px;{{ 'font-weight:700' if 'vida_util_horas' in x.cambiado }}"></td>
 <td><input name="p{{ i }}-merma" value="{{ '%g'|format(x.merma * 100) }}" style="width:55px;{{ 'font-weight:700' if 'merma' in x.cambiado }}"></td>
 <td><input name="p{{ i }}-baja" value="{{ '%g'|format(x.baja_hora * 100) }}" style="width:55px;{{ 'font-weight:700' if 'baja_hora' in x.cambiado }}"></td>
 <td><input name="p{{ i }}-tol" value="{{ '%g'|format(x.tolerancia * 100) }}" style="width:55px;{{ 'font-weight:700' if 'tolerancia' in x.cambiado }}"></td>
+<td><input name="p{{ i }}-precio" value="{{ '%.0f'|format(x.precio_unidad) if x.precio_unidad else '' }}" placeholder="(avisos)" style="width:90px"></td>
 <td><small class="sutil">{{ x.observaciones }}</small></td></tr>{% endfor %}</table>
+<p class="sutil">Precio por unidad mayorista (cajón, bolsa, atado…): si está vacío se usa el último precio sugerido de los avisos de los proveedores, con la baja por hora. La facturación nocturna arma cada factura como unidades enteras de lo que entró, así que nunca factura menos de una unidad.</p>
 <p><button>Guardar la ficha</button></p></form>
 <details><summary>Fuentes y criterios de los parámetros</summary><ul>{% for f in fuentes %}<li>{{ f }}</li>{% endfor %}</ul></details>
 {% endblock %}

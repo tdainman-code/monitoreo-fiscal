@@ -249,7 +249,8 @@ def registrar(app, A):
             f = dt.date.today()
         p = pu.puestero(cuit)
         sim = pn.generar(cuit, f, tope=p.get("nocturna_tope"))
-        sim["conceptos"] = pn.conceptos_de(cuit, f, len(sim.get("importes") or []), p.get("nocturna_concepto") or pn.CONCEPTO)
+        sim["conceptos"] = sim.get("conceptos") or pn.conceptos_de(cuit, f, len(sim.get("importes") or []),
+                                                                  p.get("nocturna_concepto") or pn.CONCEPTO)
         sim["comprado"] = pu.productos_comprados(cuit, f)
         return render_template("puesto_nocturna.html", c=info, p=p, f=f, sim=sim,
                                hist=pn.historial(cuit), modos=pn.MODOS, hora=pn.HORA)

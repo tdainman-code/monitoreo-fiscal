@@ -27,6 +27,7 @@ from . import puesto as pu
 HORA = 22                     # desde las 22 h (el cron del facturador corre cada 30 minutos)
 MODOS = {"no": "apagada", "borrador": "arma el lote para confirmar", "automatica": "se emite sola"}
 CONCEPTO = "Venta de frutas y verduras"
+PLURAL = {"cajón": "cajones", "unidad": "unidades", "kg": "kg"}
 
 
 def _carpeta(cuit: str) -> str:
@@ -64,6 +65,7 @@ def generar(cuit: str, fecha: dt.date, historicos: list[float] | None = None, me
     else:
         aj = {"ajuste": 0.0}
     p = pu.puestero(cuit)
+    por_unidad_ok = historicos is None          # si se pasan importes de modelo (pruebas), no se arma por unidades
     if historicos is None and p.get("cf_min") and p.get("cf_max"):
         # rango fijado en la ficha (cuando las facturas reales a CF no sirven de modelo): 20 importes repartidos
         lo_, hi_ = float(p["cf_min"]), float(p["cf_max"])
@@ -75,10 +77,14 @@ def generar(cuit: str, fecha: dt.date, historicos: list[float] | None = None, me
             "acreditaciones": aj}
     if falta <= 0:
         return {**base, "motivo": "la meta del día ya está cubierta"}
-    if not hist:
-        return {**base, "motivo": "no hay facturas reales a consumidor final para tomar de modelo (falta el Libro IVA)"}
     semilla = int(hashlib.sha256(f"{cuit}{fecha.isoformat()}".encode()).hexdigest()[:12], 16)
     rnd = random.Random(semilla)
+    if por_unidad_ok:
+        por_unidad = por_unidades(cuit, fecha, falta, rnd, tope=tope)
+        if por_unidad:
+            return {**base, **por_unidad}
+    if not hist:
+        return {**base, "motivo": "no hay facturas reales a consumidor final para tomar de modelo (falta el Libro IVA)"}
     minimo = max(100.0, round(min(hist) / 100) * 100)
     importes, resto = [], falta
     limite = max(10, int(3 * falta / (sum(hist) / len(hist))) + 5)
@@ -94,6 +100,49 @@ def generar(cuit: str, fecha: dt.date, historicos: list[float] | None = None, me
         importes.append(float(v))
         resto = round(resto - v, 2)
     return {**base, "importes": importes, "total": round(sum(importes), 2)}
+
+
+def por_unidades(cuit: str, fecha: dt.date, falta: float, rnd: random.Random, tope: float | None = None) -> dict | None:
+    """Gaby, 13/12/2026: "no son verdulerías de barrio, venden por bolsa, cajón o la unidad mayorista". Cada factura
+    = un producto de los que ENTRARON (sorteado según cuánto entró) × unidades enteras × precio por unidad (ficha o
+    último aviso del proveedor). Piso: una unidad. Rango de la ficha (cf_min/cf_max) y tope por factura: se respetan
+    ajustando la cantidad de unidades. Devuelve None si no hay productos con precio (se usa el método por importes)."""
+    pesos = pu.productos_comprados(cuit, fecha)
+    precios = pu.precios_unidad(cuit, fecha)
+    unidades = {p["producto"]: p.get("unidad") or "unidad" for p in pu.productos(cuit)}
+    pesos = {k: w for k, w in pesos.items() if k in precios}
+    if not pesos:
+        return None
+    p = pu.puestero(cuit)
+    lo_ = float(p.get("cf_min") or 0)
+    hi_ = min(x for x in (float(p.get("cf_max") or 0) or float("inf"), float(tope or 0) or float("inf")))
+    nombres, w = list(pesos), list(pesos.values())
+    importes, conceptos, resto = [], [], falta
+    piso = min(precios[k][0] for k in nombres)
+    for _ in range(3000):
+        if resto < piso:
+            break
+        k = rnd.choices(nombres, weights=w)[0]
+        pr = precios[k][0]
+        if pr > resto:
+            continue
+        n_min = max(1, int(-(-lo_ // pr)) if lo_ else 1)
+        n_max = int(min(hi_, resto) // pr) if hi_ != float("inf") else int(resto // pr)
+        n_max = min(n_max, n_min + 9)
+        if n_max < n_min:
+            if pr <= resto and n_max >= 1:
+                n_min = n_max
+            else:
+                continue
+        n = rnd.randint(n_min, n_max)
+        importes.append(round(n * pr, 2))
+        u = unidades.get(k, "unidad")
+        conceptos.append(f"{k} × {n} {PLURAL.get(u, u + 's') if n > 1 else u}")
+        resto = round(resto - n * pr, 2)
+    if not importes:
+        return None
+    return {"importes": importes, "conceptos": conceptos, "total": round(sum(importes), 2), "por_unidad": True,
+            "precios": {k: precios[k] for k in nombres}}
 
 
 def conceptos_de(cuit: str, fecha: dt.date, n: int, generico: str = CONCEPTO) -> list[str]:
@@ -131,7 +180,7 @@ def ciclo(ahora: dt.datetime | None = None) -> list[str]:
             res.update(g)
             if g["importes"]:
                 iva = p.get("nocturna_iva") or "10.5"
-                conceptos = conceptos_de(cuit, hoy, len(g["importes"]), p.get("nocturna_concepto") or CONCEPTO)
+                conceptos = g.get("conceptos") or conceptos_de(cuit, hoy, len(g["importes"]), p.get("nocturna_concepto") or CONCEPTO)
                 filas = [{"receptor": "", "doc_nro": "", "cond_iva": "Consumidor Final", "importe": v,
                           "concepto": con, "iva": iva, "tipo_concepto": 1,
                           "fecha_serv": hoy.isoformat()} for v, con in zip(g["importes"], conceptos)]

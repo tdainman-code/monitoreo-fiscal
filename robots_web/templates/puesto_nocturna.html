@@ -12,6 +12,7 @@
 <p>Meta del día: <b>{{ m(sim.meta) }}</b>{% if aj.ajuste %} (plan + {{ m(aj.ajuste) }} por acreditaciones: acreditado {{ m(aj.acreditado) }} contra facturado {{ m(aj.facturado) }} hasta el {{ aj.hasta }}){% endif %} · ya facturado a consumidor final: {{ m(sim.ya_facturado) }} · falta: <b>{{ m(sim.falta) }}</b></p>
 {% if sim.importes %}<p>{{ sim.importes|length }} facturas por {{ m(sim.total) }}:</p>
 <p>{% for v in sim.importes %}<span class="caja" style="display:inline-block;padding:2px 8px;margin:2px">{{ m(v) }} <small class="sutil">{{ sim.conceptos[loop.index0] }}</small></span>{% endfor %}</p>
+{% if sim.precios %}<p class="sutil">Precio por unidad: {% for k, v in sim.precios.items() %}{{ k }} {{ m(v[0]) }} <small>({{ v[1] }})</small>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
 <p class="sutil">{% if sim.comprado %}Se factura lo que entró en los últimos 15 días: {% for k, v in sim.comprado.items() %}{{ k }} {{ '%.0f'|format(v * 100) }} %{{ ', ' if not loop.last }}{% endfor %}.{% else %}<span style="color:#b45309">No hay compras conocidas (avisos de LP o DTV) en los últimos 15 días: se usaría el concepto genérico.</span>{% endif %}</p>
 {% else %}<p class="sutil">No se emitiría nada: {{ sim.motivo }}.</p>{% endif %}{% endif %}
 </div>

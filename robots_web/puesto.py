@@ -164,6 +164,14 @@ def guardar_ficha(cuit: str, form: dict) -> None:
                 x["vida_util_horas"] = float(vu)
         except ValueError:
             raise ErrorPuesto(f"{p['producto']}: vida útil inválida")
+        t = str(form.get(f"p{i}-precio") or "").replace(".", "").replace(",", ".").replace("$", "").strip()
+        if t:
+            try:
+                x["precio_unidad"] = float(t)
+            except ValueError:
+                raise ErrorPuesto(f"{p['producto']}: precio inválido")
+            if x["precio_unidad"] <= 0:
+                raise ErrorPuesto(f"{p['producto']}: precio inválido")
         for k, campo in (("merma", "merma"), ("baja_hora", "baja"), ("tolerancia", "tol")):
             v = _pct(form.get(f"p{i}-{campo}"))
             if v is not None and abs(v - p[k]) > 1e-9:
@@ -911,3 +919,20 @@ def productos_comprados(cuit: str, hasta: dt.date, dias: int = 15) -> dict[str, 
                     out[k] = out.get(k, 0) + ((c.get("arribo") or {}).get("total") or (c.get("envio") or {}).get("total") or 0)
     tot = sum(out.values())
     return {k: round(v / tot, 4) for k, v in sorted(out.items(), key=lambda x: -x[1]) if v > 0} if tot else {}
+
+
+def precios_unidad(cuit: str, fecha: dt.date, dias: int = 30, horas: float = 12) -> dict[str, tuple[float, str]]:
+    """Precio de venta por unidad mayorista de cada producto: el de la ficha si se cargó; si no, el último precio
+    sugerido por los proveedores en los avisos de los últimos `dias` (con IVA y con la baja de `horas` horas)."""
+    from . import puesto_avisos as pav
+    prods = productos(cuit)
+    out = {p["producto"]: (float(p["precio_unidad"]), "ficha") for p in prods if p.get("precio_unidad")}
+    desde = (fecha - dt.timedelta(days=dias)).isoformat()
+    for r in sorted(pav.lista(cuit), key=lambda r: r.get("fecha") or ""):
+        if not (desde <= (r.get("fecha") or "") <= fecha.isoformat()) or not r.get("precio"):
+            continue
+        b = pav.producto_base(r["producto"], prods)
+        if b and out.get(b["producto"], (0, ""))[1] != "ficha":           # el último aviso pisa a los anteriores
+            v = pav.precio_estimado(r["precio"], b, horas) * (1 + pav.IVA)
+            out[b["producto"]] = (round(v, 2), f"aviso {r.get('proveedor', '')} {r.get('fecha', '')}")
+    return out

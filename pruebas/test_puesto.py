@@ -273,5 +273,17 @@ chk("1 líquido(s) producto en el Libro IVA que no figuran emitidos" in _a11, "c
 chk("se facturó solo" in _a11 and "100 % del consumidor final se facturó en un solo día" in _a11, "control: pocos días y concentración")
 chk("ventas al 21 %" in _a11 and "la comisión cambió: 6,00 % contra 5,00 %" in _a11, "control: 21 % y comisión que cambia")
 chk("ninguna venta a consumidor final" in _a10, "control: mes sin consumidor final")
+# Nocturna por unidades mayoristas: producto comprado × unidades enteras × precio por unidad (piso: una unidad)
+_d7 = pu.puestero(_C5)
+_d7["productos"] = {"Banana": {"usa": True, "precio_unidad": 30000.0}, "Papa": {"usa": True, "precio_unidad": 12000.0}}
+_d7["cf_min"], _d7["cf_max"] = 20000.0, 150000.0
+pu._guardar(pu._ruta(_C5), _d7)
+_g = pn.generar(_C5, dt.date(2026, 12, 13), meta=1_000_000, ya=0)
+_okmult = all(any(abs(v / pr - round(v / pr)) < 1e-9 and round(v / pr) >= 1 for pr in (30000, 12000)) for v in _g["importes"])
+chk(_g.get("por_unidad") and _okmult and all(20000 <= v <= 150000 for v in _g["importes"]) and _g["total"] <= 1_000_000
+    and _g["total"] > 1_000_000 - 30000 and all(c.split(" × ")[0] in ("Banana", "Papa") for c in _g["conceptos"]),
+    f"nocturna por unidades: cajones/bolsas enteros, dentro del rango ({_g['conceptos'][:3]}, {_g['total']})")
+chk(any("cajones" in c or "cajón" in c for c in _g["conceptos"]) and any("bolsa" in c for c in _g["conceptos"]),
+    "nocturna por unidades: dice la unidad mayorista (cajón, bolsa)")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
