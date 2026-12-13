@@ -29,6 +29,15 @@ def _per(p: str) -> str:
 IMPUESTOS_F399 = {"301", "302", "312", "28", "351", "352"}
 
 
+def prescripto(periodo: str, hoy=None) -> bool:
+    """Gaby 13/12/2026: un saldo de más de 4 años ARCA ya no lo toma. Misma regla que el resto del sistema
+    (datos._prescripto: 4 años desde el fin del período; los anuales, desde el 31/12)."""
+    import datetime as _dt
+    from . import datos
+    p = re.sub(r"\D", "", str(periodo or "")).ljust(8, "0")[:8]
+    return datos._prescripto(p, hoy or _dt.date.today())
+
+
 def _va_por_f399(impuesto) -> bool:
     return str(impuesto or "").lstrip("0") in IMPUESTOS_F399
 
@@ -43,10 +52,15 @@ def registrar(app, A):
                 filas.append({"cuit": c["cuit"], "nombre": c.get("razon_social") or c["cuit"], "impuesto": s.get("impuesto"),
                               "detalle": s.get("nombre"), "periodo": _per(s.get("periodo")), "sld": s.get("sld") or 0})
         filas.sort(key=lambda f: -f["sld"])
-        f399s = [f for f in filas if _va_por_f399(f["impuesto"])]
-        comp = [f for f in filas if not _va_por_f399(f["impuesto"])]
-        return render_template("f399_lista.html", filas=f399s, comp=comp, total=round(sum(f["sld"] for f in f399s), 2),
-                               total_comp=round(sum(f["sld"] for f in comp), 2), n_clientes=len({f["cuit"] for f in f399s}))
+        for f in filas:
+            f["prescripto"] = prescripto(f["periodo"])
+        vivos = [f for f in filas if not f["prescripto"]]
+        f399s = [f for f in vivos if _va_por_f399(f["impuesto"])]
+        comp = [f for f in vivos if not _va_por_f399(f["impuesto"])]
+        presc = [f for f in filas if f["prescripto"]]
+        return render_template("f399_lista.html", filas=f399s, comp=comp, presc=presc, total=round(sum(f["sld"] for f in f399s), 2),
+                               total_comp=round(sum(f["sld"] for f in comp), 2), total_presc=round(sum(f["sld"] for f in presc), 2),
+                               n_clientes=len({f["cuit"] for f in f399s}), anios=4)
 
     @app.route("/f399/<cuit>", methods=["GET", "POST"])
     @A.requiere_login

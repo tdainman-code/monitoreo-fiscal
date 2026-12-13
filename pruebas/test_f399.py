@@ -68,5 +68,9 @@ from robots_web import f399_web as fw  # noqa: E402
 chk(all(fw._va_por_f399(x) for x in ("301", "302", "312", "028", "28", "351", "352"))
     and not any(fw._va_por_f399(x) for x in ("10", "11", "180", "30", "767")),
     "F.399 solo cargas sociales; Ganancias, Bienes Personales, IVA y SICORE van a compensación")
+import datetime as _d  # noqa: E402
+_h = _d.date(2026, 12, 13)
+chk(fw.prescripto("2010/00", _h) and fw.prescripto("2021/00", _h) and fw.prescripto("2022/05", _h) and not fw.prescripto("2022/12", _h)
+    and not fw.prescripto("2025/00", _h), "más de 4 años: prescripto (no se ofrece)")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

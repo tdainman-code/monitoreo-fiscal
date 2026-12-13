@@ -11,4 +11,7 @@
 <p class="sutil">Ganancias, Bienes Personales, IVA y los demás impuestos no van por F.399: se imputan directamente en Cuentas Tributarias → Transacciones → Compensación.</p>
 <table class="tabla"><tr><th>Cliente</th><th>Impuesto</th><th>Período</th><th class="num">Saldo</th></tr>
 {% for x in comp %}<tr><td><a href="{{ url_for('cliente', cuit=x.cuit) }}">{{ x.nombre }}</a></td><td>{{ x.impuesto }} {{ x.detalle }}</td><td>{{ x.periodo }}</td><td class="num">{{ x.sld|pesos }}</td></tr>{% endfor %}</table>{% endif %}
+{% if presc %}<details style="margin-top:20px"><summary>Prescriptos: más de {{ anios }} años, ARCA ya no los toma ({{ presc|length }} · {{ total_presc|pesos }})</summary>
+<table class="tabla sutil"><tr><th>Cliente</th><th>Impuesto</th><th>Período</th><th class="num">Saldo</th></tr>
+{% for x in presc %}<tr><td>{{ x.nombre }}</td><td>{{ x.impuesto }} {{ x.detalle }}</td><td>{{ x.periodo }}</td><td class="num">{{ x.sld|pesos }}</td></tr>{% endfor %}</table></details>{% endif %}
 {% endblock %}
