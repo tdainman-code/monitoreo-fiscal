@@ -24,6 +24,21 @@ REPO=/opt/monitoreo/repo
 RAMA=main
 PUB=/var/lib/robots/publico
 LOG=/var/log/monitoreo-actualizacion.log
+paso() {   # $1 = versión, $2 = qué está haciendo
+  python3 -c 'import json,sys,datetime; json.dump({"version": sys.argv[1], "paso": sys.argv[2], "desde": datetime.datetime.now().isoformat(timespec="seconds")}, open(sys.argv[3], "w"), ensure_ascii=False)' \
+      "$1" "$2" "$PUB/actualizacion_paso.json" 2>/dev/null
+  tail -n 40 "$LOG" > "$PUB/actualizacion_log.txt" 2>/dev/null
+  chmod 644 "$PUB/actualizacion_paso.json" "$PUB/actualizacion_log.txt" 2>/dev/null
+}
+probar() {   # $1 = archivo de prueba, $2 = tope en segundos
+  paso "$CORTO" "probando $1"
+  echo "$(date) probando $CORTO: $1" >> "$LOG"
+  (cd "$PRUEBA" && timeout -k 30 "$2" nice -n 19 sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
+       /home/robot/venv/bin/python "$1" 2>&1)
+  local rc=$?
+  [ "$rc" = 124 ] || [ "$rc" = 137 ] && echo "✘ $1: se cortó por tiempo (más de $(( $2 / 60 )) minutos)"
+  return $rc
+}
 ANT=/opt/monitoreo/anterior
 exec 8>/tmp/monitoreo_actualizacion.lock; flock -n 8 || exit 0
 [ -d "$REPO/.git" ] || exit 0
@@ -161,6 +176,7 @@ NUEVO=$(git rev-parse "origin/$RAMA"); ACTUAL=$(cat /opt/monitoreo/instalado 2>/
 [ "$NUEVO" = "$(cat /opt/monitoreo/rechazado 2>/dev/null)" ] && [ "${1:-}" != "--ya" ] && exit 0
 MSJ=$(git log -1 --format=%s "$NUEVO"); CORTO=$(git rev-parse --short "$NUEVO")
 echo "$(date) nueva versión $CORTO: $MSJ" >> "$LOG"
+paso "$CORTO" "bajó la versión nueva y arma la prueba"
 # 29/11/2026 (Gaby): las versiones que esperan para instalarse, para la pantalla Sistema (con la hora estimada)
 { if [ "$ACTUAL" != "ninguno" ] && git cat-file -e "$ACTUAL^{commit}" 2>/dev/null; then
     TZ=America/Argentina/Buenos_Aires git log --format='%h%x09%cd%x09%s' --date=iso-strict-local "$ACTUAL..$NUEVO"
@@ -176,38 +192,25 @@ git --work-tree="$PRUEBA" checkout -q "$NUEVO" -- . && chown -R robot:robot "$PR
 # 05/12/2026 (Gaby: "toco otra cosa del menú y no responde"): las pruebas corren con la prioridad más baja para que
 # no le saquen el procesador a la web ni a los robots mientras se prueba una versión nueva. Con prioridad baja tardan
 # más cuando hay corridas: el tope pasa de 20/15 minutos a 1 hora (una versión se rechazó por tiempo, sin ✘).
-SALIDA=$(cd "$PRUEBA" && timeout 3600 nice -n 19 sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
-         /home/robot/venv/bin/python pruebas/test_web_radar.py 2>&1; echo "CODIGO=$?")
-SALIDA2=$(cd "$PRUEBA" && timeout 3600 nice -n 19 sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
-         /home/robot/venv/bin/python robots/pruebas/test_agip_simulado.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_observados_pantalla.py 2>&1 && \
-         /home/robot/venv/bin/python pruebas/test_parte_suelta.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_cruce_apoc.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_limpieza.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_conciliacion_compras.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_ccma.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_sct_historico.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_mis_retenciones.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_vep_deuda.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_vep_iva90.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_dfe_rutinarias.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_abrir_servicio.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_servicio_no_habilitado.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_sircreb.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_iva_ddjj.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_iva_ddjj_simulado.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_saldos_compensables.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_arba_retenciones.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_sistema_registral.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_deuda_cierre.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_corridas.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_resumen_mensual.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_bajas.py 2>&1 && \
-         /home/robot/venv/bin/python pruebas/test_asientos.py 2>&1 && \
-         /home/robot/venv/bin/python pruebas/test_facturador.py 2>&1 && \
-         /home/robot/venv/bin/python robots/pruebas/test_dtv.py 2>&1 && \
-         /home/robot/venv/bin/python pruebas/test_puesto.py 2>&1 && \
-         /home/robot/venv/bin/python pruebas/test_sueldos.py 2>&1; echo "CODIGO=$?")
+# 13/12/2026 (Gaby: "algo frena las actualizaciones y después se destraban"): cada prueba corre con su propio tope de
+# tiempo, como usuario robot y con prioridad baja (antes solo la primera de la lista; las demás corrían sin tope y una
+# colgada frenaba el instalador por horas). Y queda publicado qué prueba está corriendo y desde cuándo, más el final del
+# registro, para verlo en Más -> Sistema sin entrar a la consola.
+SALIDA=$(probar pruebas/test_web_radar.py 3600; echo "CODIGO=$?")
+SALIDA2=$(R=0
+  for t in robots/pruebas/test_agip_simulado.py robots/pruebas/test_observados_pantalla.py pruebas/test_parte_suelta.py \
+           robots/pruebas/test_cruce_apoc.py robots/pruebas/test_limpieza.py robots/pruebas/test_conciliacion_compras.py \
+           robots/pruebas/test_ccma.py robots/pruebas/test_sct_historico.py robots/pruebas/test_mis_retenciones.py \
+           robots/pruebas/test_vep_deuda.py robots/pruebas/test_vep_iva90.py robots/pruebas/test_dfe_rutinarias.py \
+           robots/pruebas/test_abrir_servicio.py robots/pruebas/test_servicio_no_habilitado.py robots/pruebas/test_sircreb.py \
+           robots/pruebas/test_iva_ddjj.py robots/pruebas/test_iva_ddjj_simulado.py robots/pruebas/test_saldos_compensables.py \
+           robots/pruebas/test_arba_retenciones.py robots/pruebas/test_sistema_registral.py robots/pruebas/test_deuda_cierre.py \
+           robots/pruebas/test_corridas.py robots/pruebas/test_resumen_mensual.py robots/pruebas/test_bajas.py \
+           pruebas/test_asientos.py pruebas/test_facturador.py robots/pruebas/test_dtv.py pruebas/test_puesto.py \
+           pruebas/test_sueldos.py pruebas/test_saldos_iibb.py pruebas/test_portal_iva.py pruebas/test_f399.py; do
+    probar "$t" 1200 || { R=1; break; }
+  done; echo "CODIGO=$R")
+paso "$CORTO" "terminó de probar"
 # solo cambia la web (no robots/ ni nube/): se puede instalar aunque haya una corrida de robots en curso
 SOLO_WEB=no
 if [ "$ACTUAL" != "ninguno" ] && git cat-file -e "$ACTUAL^{commit}" 2>/dev/null; then
@@ -238,3 +241,4 @@ else
   echo "$(date) RECHAZADA $CORTO (pruebas)" >> "$LOG"
 fi
 rm -rf "$PRUEBA"
+paso "$CORTO" "terminado"

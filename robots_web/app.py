@@ -899,7 +899,20 @@ def sistema():
     return render_template("sistema.html", version=v_local, nube=_version_nube(v_local), cambios=leer("actualizaciones.json", []),
                            pedidos_listo=pedidos.listo(), claves_listo=claves.listo(),
                            paquete=datos.paquete_oficina(), oficina=datos.oficina_instalada(),
-                           pend_inst=datos.pendientes_instalar(), backup=_estado_backup())
+                           pend_inst=datos.pendientes_instalar(), backup=_estado_backup(),
+                           inst_paso=leer("actualizacion_paso.json", None), inst_log=_log_actualizacion())
+
+
+def _log_actualizacion() -> str:
+    """13/12/2026: final del registro del instalador (lo publica actualizar_desde_github.sh), para ver sin consola por
+    qué no se instala una versión. Solo los administradores (la ruta ya lo exige para lo demás de esta pantalla)."""
+    if not _ve_todos():
+        return ""
+    try:
+        with open(os.path.join(datos.PUBLICO, "actualizacion_log.txt"), encoding="utf-8", errors="replace") as f:
+            return f.read()[-6000:]
+    except OSError:
+        return ""
 
 
 @app.route("/sistema/oficina/<archivo>")

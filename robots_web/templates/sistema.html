@@ -17,6 +17,9 @@
 {% else %}⚠ <b>Estás atrasado:</b> en la nube corre la versión <b>{{ nube.commit }}</b> del {{ (nube.fecha_version or nube.fecha)[:16]|replace('T', ' ') }}
  y acá está la {{ version.commit or 'inicial' }}{% if version.fecha_version %} del {{ version.fecha_version[:16]|replace('T', ' ') }}{% endif %}.
  Bajá el paquete desde Más → Sistema en la nube e instalalo.{% endif %}</div>{% endif %}
+{% if inst_paso and inst_paso.paso and inst_paso.paso != 'terminado' %}<div class="aviso" style="margin:12px 0">⚙ <b>El instalador está trabajando con la versión {{ inst_paso.version }}:</b> {{ inst_paso.paso }} (desde las {{ (inst_paso.desde or '')[11:16] }} del {{ (inst_paso.desde or '')[8:10] }}/{{ (inst_paso.desde or '')[5:7] }}).
+ Cada prueba tiene un tope de 20 minutos (la primera, 1 hora).</div>{% endif %}
+{% if inst_log %}<details style="margin:8px 0"><summary>Registro del instalador (últimas líneas)</summary><pre style="white-space:pre-wrap;font-size:12px;max-height:360px;overflow:auto">{{ inst_log }}</pre></details>{% endif %}
 {% if pend_inst %}<h2>Esperando para instalarse</h2>
 <div class="panel" style="padding:14px"><p>{% if pend_inst.estado == 'rechazada' %}⚠ <b>No se instala:</b> {{ pend_inst.texto }}.
  {% else %}⏳ <b>{{ pend_inst.nuevos|length }} versión(es) nueva(s).</b> Se instalaría{{ 'n' if pend_inst.nuevos|length > 1 }}

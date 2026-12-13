@@ -924,6 +924,12 @@ ok(cb.post("/alertas", data={"csrf": token(cb.get("/sugerencias").text), "cuit":
 ok(cl.get("/actividad").status_code == 403, "colaborador no ve actividad")
 cl2 = app.test_client()
 login(cl2, "gabriel", "claveadmin123")
+escribir(f"{R}/publico/actualizacion_paso.json", {"version": "abc1234", "paso": "probando pruebas/test_x.py", "desde": "2026-12-13T18:00:00"})
+with open(f"{R}/publico/actualizacion_log.txt", "w") as _f:
+    _f.write("sáb dic 13 18:00 probando abc1234: pruebas/test_x.py\n")
+_hs = cl2.get("/sistema").text
+ok("probando pruebas/test_x.py" in _hs and "Registro del instalador" in _hs, "Sistema: muestra qué está probando el instalador y su registro")
+os.remove(f"{R}/publico/actualizacion_paso.json"); os.remove(f"{R}/publico/actualizacion_log.txt")
 ok("pidió corrida agip" in cl2.get("/actividad").text, "el admin ve quién pidió corridas")
 escribir(f"{R}/publico/actualizaciones.json", [{"fecha": "2026-11-17T13:00:00", "estado": "rechazada: fallaron las pruebas",
                                                "commit": "abc1234", "mensaje": "cambio de prueba", "detalle": "✘ algo"}])
