@@ -74,7 +74,7 @@
     data-nombre="{{ nombre|upper }}" data-buscar="{{ (nombre ~ ' ' ~ c.cuit ~ ' ' ~ cuit_fmt(c.cuit))|lower }}"
     data-afavor="{{ c.a_favor or 0 }}" data-deuda="{{ c.deuda_vencida or 0 }}" data-ddjj="{{ c.ddjj or 0 }}" data-cuotas="{{ c.cuotas_impagas or 0 }}"
     data-dfe="{{ c.dfe_sin_abrir or 0 }}" data-clave="{{ 1 if c.clave_mal else 0 }}" data-enc="{{ c.encargado or '-' }}"
-    data-dias="{{ c.dias if c.dias is not none else 9999 }}" data-apoc="{{ c.apoc.n if c.apoc else 0 }}">
+    data-dias="{{ c.dias if c.dias is not none else 9999 }}" data-apoc="{{ c.apoc.n if c.apoc else 0 }}" data-apociva="{{ c.apoc.iva if c.apoc else 0 }}">
   <td><span class="punto {{ c.semaforo }}" title="{{ c.motivo }}"></span></td>
   <td class="t-cliente"><a href="{{ url_for('cliente', cuit=c.cuit) }}"><b>{{ nombre }}</b></a>
     <div class="sutil">{{ cuit_fmt(c.cuit) }}{% if c.semaforo == 'gris' %} · sin datos todavía{% endif %}</div>
@@ -99,6 +99,7 @@
 <script>
 (function () {
   const filas = [...document.querySelectorAll('#t-tabla tbody tr[data-estado]')];
+  const original = [...filas];
   const buscar = document.getElementById('t-buscar'), enc = document.getElementById('t-encargado');
   const estados = document.querySelectorAll('#t-estado button'), temas = document.querySelectorAll('#t-temas button');
   const st = {q: buscar.value || '', estado: '{{ f if f in ("rojo", "amarillo", "verde", "gris") else "" }}', temas: new Set(), enc: '', orden: '', desc: false};
@@ -124,7 +125,18 @@
     try { sessionStorage.setItem('tablero', JSON.stringify({...st, temas: [...st.temas]})); } catch (e) {}
   }
   function ordenar() {
-    if (!st.orden) return;
+    if (!st.orden && st.temas.has('apoc')) {      // 13/12/2026 (Gaby): con el filtro APOC, primero el mayor crédito fiscal en riesgo
+      const tb = document.querySelector('#t-tabla tbody'), vacio = document.getElementById('t-vacio');
+      filas.sort((a, b) => (+b.dataset.apociva - +a.dataset.apociva) || (+b.dataset.apoc - +a.dataset.apoc)
+                           || a.dataset.nombre.localeCompare(b.dataset.nombre));
+      filas.forEach(r => tb.insertBefore(r, vacio));
+      return;
+    }
+    if (!st.orden) {                              // sin orden elegido: el de siempre (semáforo y nombre)
+      const tb = document.querySelector('#t-tabla tbody'), vacio = document.getElementById('t-vacio');
+      filas.splice(0, filas.length, ...original); filas.forEach(r => tb.insertBefore(r, vacio));
+      return;
+    }
     const k = st.orden, tb = document.querySelector('#t-tabla tbody'), vacio = document.getElementById('t-vacio');
     const val = r => k === 'nombre' || k === 'enc' ? r.dataset[k] : +r.dataset[k];
     filas.sort((a, b) => { const x = val(a), y = val(b); const c = typeof x === 'string' ? x.localeCompare(y) : x - y;
@@ -134,9 +146,9 @@
   buscar.addEventListener('input', () => { st.q = buscar.value; aplicar(); });
   buscar.addEventListener('keydown', e => { if (e.key === 'Enter') { const v = filas.filter(r => !r.hidden); if (v.length === 1) v[0].click(); } });
   estados.forEach(b => b.addEventListener('click', () => { st.estado = st.estado === b.dataset.v ? '' : b.dataset.v; aplicar(); }));
-  temas.forEach(b => b.addEventListener('click', () => { st.temas.has(b.dataset.v) ? st.temas.delete(b.dataset.v) : st.temas.add(b.dataset.v); aplicar(); }));
+  temas.forEach(b => b.addEventListener('click', () => { st.temas.has(b.dataset.v) ? st.temas.delete(b.dataset.v) : st.temas.add(b.dataset.v); ordenar(); aplicar(); }));
   if (enc) enc.addEventListener('change', () => { st.enc = enc.value; aplicar(); });
-  document.getElementById('t-limpiar').addEventListener('click', () => { st.q = ''; buscar.value = ''; st.estado = ''; st.temas.clear(); st.enc = ''; aplicar(); });
+  document.getElementById('t-limpiar').addEventListener('click', () => { st.q = ''; buscar.value = ''; st.estado = ''; st.temas.clear(); st.enc = ''; ordenar(); aplicar(); });
   document.querySelectorAll('#t-tabla th.ordenable').forEach(th => th.addEventListener('click', () => {
     const k = th.dataset.orden; st.desc = st.orden === k ? !st.desc : ['deuda', 'ddjj', 'cuotas', 'dfe', 'dias'].includes(k); st.orden = k;
     ordenar(); aplicar(); }));
