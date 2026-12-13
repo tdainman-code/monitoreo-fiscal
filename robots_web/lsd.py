@@ -111,7 +111,7 @@ def leer(contenido: bytes) -> dict:
 def controlar(d: dict, f931_presentado: dict | None = None, socios: list[str] | None = None) -> dict:
     """Alertas por empleado y del envío. Cada alerta: (nivel, texto); nivel 'error' (el F.931 sale mal o rebota) o
     'revisar' (puede estar bien, hay que mirarlo)."""
-    env, al_env = d["envio"], []
+    env, al_env = d["envio"], list(d.get("alertas_previas") or [])
     emps = [e for e in d["empleados"] if e.get("cuil")]
     con04 = [e for e in emps if "bruta" in e]
     if env["cantidad_04"] and env["cantidad_04"] != len(con04):
@@ -309,3 +309,38 @@ def sin_cuils(contenido: bytes, cuils: list[str]) -> bytes:
     r1 = quedan[0]
     quedan[0] = r1[:29] + f"{n04:06d}" + r1[35:]
     return (fin.join(quedan) + (fin if texto.endswith(("\n", "\r")) else "")).encode("latin-1")
+
+
+# ------------------------------------------------------------------ varios envíos del mismo mes (13/12/2026)
+# Con dos liquidaciones en el mes (p. ej. diciembre y el 2do SAC) Onvio genera un envío por liquidación: los
+# conceptos van en cada envío, pero el registro 04 del ÚLTIMO envío es el ACUMULADO del mes (es el que arma el F.931).
+# Se controla todo junto: conceptos de todos los envíos contra el registro 04 del último.
+def combinar(envios: list[dict]) -> dict:
+    if not envios:
+        raise ErrorLSD("No hay envíos")
+    claves = {(d["envio"]["cuit"], d["envio"]["periodo"]) for d in envios}
+    if len(claves) > 1:
+        raise ErrorLSD("Los archivos son de distintos CUIT o períodos: subí juntos solo los envíos de un mismo mes")
+    envios = sorted(envios, key=lambda d: int(d["envio"]["numero"] or 0))
+    ult = envios[-1]
+    emp: dict[str, dict] = {}
+    for d in envios:
+        for e in d["empleados"]:
+            x = emp.setdefault(e["cuil"], {"cuil": e["cuil"], "conceptos": []})
+            x["conceptos"] += [{**c, "envio": d["envio"]["numero"]} for c in e["conceptos"]]
+            for k, v in e.items():
+                if k != "conceptos" and (d is ult or k not in x):
+                    x[k] = v
+    alertas = []
+    if len(envios) > 1:
+        for x in emp.values():
+            c_ult = sum(c["importe"] for c in x["conceptos"] if c["dc"] == "C" and c["envio"] == ult["envio"]["numero"])
+            c_tot = sum(c["importe"] for c in x["conceptos"] if c["dc"] == "C")
+            if x.get("bruta") and abs(x["bruta"] - c_ult) <= TOLERANCIA and abs(x["bruta"] - c_tot) > TOLERANCIA:
+                alertas.append(("error", f"el último envío ({ult['envio']['numero']}) no acumula el mes: el F.931 saldría "
+                                         f"solo con esa liquidación (legajo {x.get('legajo') or x['cuil']})"))
+                break
+    env = dict(ult["envio"])
+    env["envios"] = [d["envio"]["numero"] for d in envios]
+    return {"envio": env, "empleados": list(emp.values()), "alertas_previas": alertas,
+            "registro5": sum(d.get("registro5", 0) for d in envios)}

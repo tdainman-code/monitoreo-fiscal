@@ -168,5 +168,20 @@ _d3 = lsd.leer_txt(_tx)
 _d3["empleados"][0].update({"base4": 2_000_000.0, "base8": 2_000_000.0, "dif_os": 1_000_000.0})
 _r3 = lsd.controlar(_d3)
 chk(any("sumada dos veces" in t for _, t in _r3["empleados"][0]["alertas"]), "LSD: base de obra social con el diferencial sumado dos veces")
+# Varios envíos del mes: el registro 04 del último es el acumulado
+_e1 = lsd.leer_txt(_tx)
+_e2 = json.loads(json.dumps(_e1))
+_e2["envio"]["numero"] = "00002"
+for _e in _e2["empleados"]:
+    _e["conceptos"] = [{"codigo": "SAC", "cantidad": 0, "importe": _e["bruta"] / 2, "dc": "C"}]
+    _e["bruta"] = _e["bruta"] * 1.5
+_rc = lsd.controlar(lsd.combinar([_e2, _e1]))
+chk(_rc["envio"]["envios"] == ["00001", "00002"] and not any("a favor suman" in t for e in _rc["empleados"] for _, t in e["alertas"]),
+    "varios envíos: conceptos de todos contra el registro 04 acumulado del último")
+_e3 = json.loads(json.dumps(_e2))
+for _e in _e3["empleados"]:
+    _e["bruta"] = _e["bruta"] / 3
+_rc3 = lsd.controlar(lsd.combinar([_e1, _e3]))
+chk(any("no acumula el mes" in t for _, t in _rc3["alertas"]), "varios envíos: avisa si el último no acumula el mes")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

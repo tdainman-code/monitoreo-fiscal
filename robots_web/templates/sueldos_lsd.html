@@ -9,11 +9,11 @@
 {% block cuerpo %}
 <p><a href="{{ url_for('sueldos_lista') }}">← Sueldos</a></p>
 <h1>🔎 Revisar el Libro de Sueldos Digital antes de subirlo</h1>
-<p class="sutil">En Onvio: Sueldos y Jornales → Libro de Sueldos Digital → tildar <b>Generar reporte de control</b> → Emitir. Subí acá el <b>TXT</b> que baja (LibroDeSueldosDigital_….txt, el que va a ARCA), el reporte de control (ReporteEXP_LSD_….xls) o la configuración (Configurar → Exportar → A Excel). No cambia nada: dice qué está mal o hay que mirar antes de presentarlo en ARCA.</p>
+<p class="sutil">Si el mes tiene varias liquidaciones (por ejemplo, el mes y el aguinaldo), subí juntos los TXT de todas. En Onvio: Sueldos y Jornales → Libro de Sueldos Digital → tildar <b>Generar reporte de control</b> → Emitir. Subí acá el <b>TXT</b> que baja (LibroDeSueldosDigital_….txt, el que va a ARCA), el reporte de control (ReporteEXP_LSD_….xls) o la configuración (Configurar → Exportar → A Excel). No cambia nada: dice qué está mal o hay que mirar antes de presentarlo en ARCA.</p>
 <form method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
-<input type="file" name="archivo" accept=".txt,.xls,.xlsx"> <button>Revisar</button></form>
+<input type="file" name="archivo" multiple accept=".txt,.xls,.xlsx"> <button>Revisar</button></form>
 {% if r %}{% set e = r.envio %}
-<h2>{{ r.cliente or e.cuit }} · período {{ e.periodo[4:6] }}/{{ e.periodo[:4] }} · liquidación {{ e.numero }} ({{ e.tipo }})</h2>
+<h2>{{ r.cliente or e.cuit }} · período {{ e.periodo[4:6] }}/{{ e.periodo[:4] }} · {% if e.envios and e.envios|length > 1 %}envíos {{ e.envios|join(' + ') }} (el registro 04 del último es el acumulado del mes){% else %}liquidación {{ e.numero }} ({{ e.tipo }}){% endif %}</h2>
 <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
 <div class="kpi"><span class="sutil">Empleados</span><b>{{ r.totales.empleados }}</b></div>
 <div class="kpi"><span class="sutil">Remuneración bruta</span><b>{{ r.totales.bruta|pesos }}</b></div>

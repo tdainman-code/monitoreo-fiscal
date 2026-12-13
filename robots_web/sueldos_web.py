@@ -67,24 +67,33 @@ def registrar_lsd(app, A):
             return redirect(url_for("sueldos_lsd"))
         if request.method == "POST":
             A._controlar_csrf()
-            a = request.files.get("archivo")
+            archivos = [x for x in request.files.getlist("archivo") if x and x.filename][:10]
             try:
-                if not a or not a.filename:
-                    raise lsd.ErrorLSD("Elegí el reporte de control (ReporteEXP_LSD_….xls)")
-                crudo = a.read()[:20_000_000]
-                es_txt = lsd.es_txt(crudo)
-                try:
-                    d = lsd.leer_txt(crudo) if es_txt else lsd.leer(crudo)
-                except lsd.ErrorLSD:
-                    if es_txt:
-                        raise
-                    try:                                 # ¿es la configuración exportada de Onvio?
-                        cfg = lsd.controlar_config(lsd.leer_config(crudo))
+                if not archivos:
+                    raise lsd.ErrorLSD("Elegí el TXT, el reporte de control o la configuración del Libro de Sueldos Digital")
+                ds, txts = [], []
+                for a in archivos:
+                    crudo = a.read()[:20_000_000]
+                    es_txt = lsd.es_txt(crudo)
+                    try:
+                        ds.append(lsd.leer_txt(crudo) if es_txt else lsd.leer(crudo))
+                        if es_txt:
+                            txts.append(crudo)
                     except lsd.ErrorLSD:
-                        raise lsd.ErrorLSD("No es ni el reporte de control ni la configuración del Libro de Sueldos "
-                                           "Digital de Onvio")
-                    cfg["archivo"] = a.filename
-                    return render_template("sueldos_lsd.html", r=None, cfg=cfg)
+                        if es_txt:
+                            raise
+                        try:                             # ¿es la configuración exportada de Onvio?
+                            cfg = lsd.controlar_config(lsd.leer_config(crudo))
+                        except lsd.ErrorLSD:
+                            raise lsd.ErrorLSD(f"{a.filename}: no es ni el TXT, ni el reporte de control, ni la "
+                                               "configuración del Libro de Sueldos Digital de Onvio")
+                        if len(archivos) == 1:
+                            cfg["archivo"] = a.filename
+                            return render_template("sueldos_lsd.html", r=None, cfg=cfg)
+                if txts and len(txts) != len(ds):         # TXT y reportes juntos: se revisan los TXT (lo que va a ARCA)
+                    ds = [lsd.leer_txt(t) for t in txts]
+                d = lsd.combinar(ds) if len(ds) > 1 else ds[0]
+                es_txt = bool(txts)
                 cuit = d["envio"]["cuit"]
                 if cuit and not A._puede(cuit):
                     raise lsd.ErrorLSD("Ese CUIT no está en tu cartera")
@@ -93,15 +102,15 @@ def registrar_lsd(app, A):
                 r = lsd.controlar(d, f9, su.socios(cuit) if cuit else [])
                 r["es_txt"] = es_txt
                 socios_en = [e["cuil"] for e in r["empleados"] if e.get("socio")]
-                if es_txt and socios_en:                 # guardar el TXT para bajarlo sin los socios
+                if len(txts) == 1 and socios_en:          # guardar el TXT para bajarlo sin los socios
                     import os
                     import secrets
                     tok = secrets.token_hex(8)
                     os.makedirs(os.path.join(su.BASE, "lsd_tmp"), exist_ok=True)
                     with open(os.path.join(su.BASE, "lsd_tmp", f"{tok}.txt"), "wb") as fh:
-                        fh.write(crudo)
+                        fh.write(txts[0])
                     r["token"], r["socios_en"] = tok, socios_en
-                r["archivo"] = a.filename
+                r["archivo"] = ", ".join(a.filename for a in archivos)
                 r["cliente"] = (A._cliente_info(cuit) or {}).get("razon_social", "") if cuit else ""
                 A.usuarios.registrar(session["usuario"], "sueldos: revisar LSD", cuit, A._ip())
             except lsd.ErrorLSD as e:
