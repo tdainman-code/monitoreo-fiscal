@@ -75,6 +75,37 @@ def pv_otras(cuit: str) -> set[int]:
     return {int(x) for x in (puestero(cuit).get("pv_otras") or []) if str(x).isdigit()}
 
 
+def inscripcion_otras_actividades(cuit: str, meses: int = 12, hasta: dt.date | None = None) -> list[str]:
+    """Gaby 13/12/2026: si el puestero factura al 21 % (fletes…) o tiene puntos de venta de otras actividades, que la
+    actividad esté inscripta en ARCA (Sistema Registral / constancia) y en Convenio (SIFERE). Transporte = NAES 49xxxx."""
+    hasta = hasta or dt.date.today()
+    hay21, n21 = False, 0
+    otras = pv_otras(cuit)
+    for k in range(meses, 0, -1):
+        d = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{_per(hasta.year, hasta.month, -k)}.json"), None) or {}
+        for c in d.get("comprobantes_ventas") or []:
+            neto, iva = float(c.get("neto") or 0), float(c.get("iva") or 0)
+            if (neto and abs(iva / neto - 0.21) < 0.005) or int(c.get("punto_venta") or 0) in otras:
+                hay21, n21 = True, n21 + 1
+    if not hay21:
+        return []
+    al = []
+    sr = _leer(datos._ultimo(os.path.join(datos.DATOS, cuit, "sistema_registral", "*.json")) or "", None)
+    cods = [str(a.get("codigo") or "") for a in (sr or {}).get("actividades") or []]
+    if sr is None:
+        al.append(f"factura otra actividad ({n21} comprobante(s) al 21 % o de otro punto de venta en {meses} meses): falta "
+                  "leer el Sistema Registral para ver si la actividad está inscripta en ARCA")
+    elif not any(c.startswith("49") for c in cods):
+        al.append(f"factura otra actividad ({n21} comprobante(s) al 21 % o de otro punto de venta en {meses} meses) y en ARCA "
+                  f"no tiene inscripta ninguna actividad de transporte (49xxxx): actividades {', '.join(cods) or 'sin datos'}")
+    sif = _leer(datos._ultimo(os.path.join(datos.DATOS, cuit, "sifere", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")) or "", None)
+    if sif:
+        cs = [str(a.get("codigo") or "") for v in (sif.get("jurisdicciones") or {}).values() for a in (v or {}).get("actividades") or []]
+        if cs and not any(c.startswith("49") for c in cs):
+            al.append("en la DJ de Convenio (SIFERE) no declara actividad de transporte (49xxxx): " + ", ".join(sorted(set(cs))))
+    return al
+
+
 def ventas_puesto(cuit: str, d: dict | None) -> list[dict]:
     """Comprobantes de venta del Libro IVA sin los de los puntos de venta de otras actividades."""
     otras = pv_otras(cuit)
