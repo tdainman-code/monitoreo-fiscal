@@ -563,6 +563,81 @@ def _neto(c: dict) -> float:
     return n if n else float(c.get("total") or 0) / 1.105          # B o C sin desglose: frutas y verduras al 10,5 %
 
 
+DIAS_MINIMOS_PCT = 0.6        # un puesto que abre casi todos los días: alerta si factura en menos del 60 % de los días
+CONCENTRACION_DIA = 0.30      # alerta si más del 30 % del consumidor final del mes se facturó en un solo día
+
+
+def _mis_comprobantes(cuit: str, per: str) -> set | None:
+    """(tipo, punto de venta, número) de lo emitido según Mis Comprobantes (DATOS/<cuit>/<per>/emitidos.csv)."""
+    import csv
+    ruta = os.path.join(datos.DATOS, cuit, per, "emitidos.csv")
+    if not os.path.exists(ruta):
+        return None
+    out = set()
+    try:
+        with open(ruta, encoding="utf-8-sig", errors="replace") as fh:
+            for r in csv.DictReader(fh, delimiter=";"):
+                r = {(k or "").strip(): (v or "").strip() for k, v in r.items() if isinstance(v, str)}
+                m = re.match(r"\s*(\d+)", r.get("Tipo de Comprobante") or r.get("Tipo") or "")
+                pv = re.sub(r"\D", "", r.get("Punto de Venta") or "")
+                d_ = re.sub(r"\D", "", r.get("Número Desde") or r.get("Número") or "")
+                h_ = re.sub(r"\D", "", r.get("Número Hasta") or "") or d_
+                if not (m and pv and d_):
+                    continue
+                for n in range(int(d_), min(int(h_), int(d_) + 5000) + 1):
+                    out.add((int(m[1]), int(pv), n))
+    except OSError:
+        return None
+    return out
+
+
+def _controles_facturacion(cuit: str, per: str, d: dict, ventas: list, com: float, lp: float, previos: list) -> list[str]:
+    """Controles de cómo se factura (Gaby, 13/12/2026, a partir de un caso real): comprobantes que no están en los dos
+    lados, días con facturación, concentración del consumidor final, meses sin consumidor final, ventas al 21 % y
+    comisión que cambia."""
+    al = []
+    a_, m_ = int(per[:4]), int(per[5:])
+    ndias = calendar.monthrange(a_, m_)[1]
+    liva = {(int(c.get("tipo") or 0), int(c.get("punto_venta") or 0), int(c.get("numero") or 0)) for c in ventas}
+    mc = _mis_comprobantes(cuit, per)
+    if mc is not None:
+        falta_liva = sorted(k for k in mc - liva if k[0] not in TIPOS_LP)
+        if falta_liva:
+            al.append(f"{len(falta_liva)} comprobante(s) emitidos en ARCA que NO están en el Libro IVA "
+                      f"(p. ej. tipo {falta_liva[0][0]} {falta_liva[0][1]:05d}-{falta_liva[0][2]:08d}): débito sin declarar")
+        lp_sin_mc = sorted(k for k in liva - mc if k[0] in TIPOS_LP)
+        if lp_sin_mc:
+            al.append(f"{len(lp_sin_mc)} líquido(s) producto en el Libro IVA que no figuran emitidos en ARCA (¿tienen CAE?)")
+    no_lp = [c for c in ventas if int(c.get("tipo") or 0) not in TIPOS_LP]
+    dias = {_fecha(c.get("fecha")) for c in no_lp} - {None}
+    if no_lp and len(dias) < ndias * DIAS_MINIMOS_PCT:
+        al.append(f"se facturó solo {len(dias)} de {ndias} días")
+    cf = [c for c in no_lp if tipo_cliente(c) == "cf" and int(c.get("tipo") or 0) not in NOTAS_CREDITO]
+    if no_lp and not cf:
+        al.append("ninguna venta a consumidor final en el mes")
+    elif cf:
+        por_dia: dict = {}
+        for c in cf:
+            f = _fecha(c.get("fecha"))
+            por_dia[f] = por_dia.get(f, 0) + float(c.get("total") or 0)
+        tot = sum(por_dia.values())
+        f_max, v_max = max(por_dia.items(), key=lambda x: x[1])
+        if tot and v_max / tot > CONCENTRACION_DIA:
+            al.append(f"el {v_max / tot * 100:.0f} % del consumidor final se facturó en un solo día ({f_max:%d/%m}; "
+                      f"{sum(1 for c in cf if _fecha(c.get('fecha')) == f_max)} facturas)")
+    n21 = sum(float(c.get("neto") or 0) for c in no_lp
+              if float(c.get("neto") or 0) and abs(float(c.get("iva") or 0) / float(c["neto"]) - 0.21) < 0.01)
+    if n21:
+        al.append(f"ventas al 21 % por {n21:,.0f}".replace(",", ".") + " de neto: si es fruta o verdura va al 10,5 % "
+                  "(si es un servicio, ¿está dada de alta la actividad?)")
+    if lp:
+        pct = com / lp
+        ant = next((x.get("comision_pct") for x in reversed(previos) if x.get("comision_pct")), None)
+        if ant and abs(pct - ant) > 0.0025:
+            al.append(f"la comisión cambió: {pct * 100:.2f} % contra {ant * 100:.2f} % del mes anterior".replace(".", ","))
+    return al
+
+
 def controles(cuit: str, hasta: dt.date | None = None, meses: int = 6) -> list[dict]:
     """Por mes, con el criterio del estudio (LP entero en compras, comisión en ventas):
       · mercadería: ventas a los compradores (todo lo que no es LP) contra los LP en compras. Si se liquidó a los
@@ -571,13 +646,9 @@ def controles(cuit: str, hasta: dt.date | None = None, meses: int = 6) -> list[d
         comitentes), contra la base declarada en la DJ (Convenio / ARBA / AGIP, lo que haya bajado el robot).
         Si declara bastante más, puede estar pagando sobre la venta total; si declara bastante menos, a revisar."""
     hasta = hasta or dt.date.today()
-    a, m = hasta.year, hasta.month
     out = []
-    for _ in range(meses):
-        m -= 1
-        if m == 0:
-            a, m = a - 1, 12
-        per = f"{a}-{m:02d}"
+    for k in range(meses, 0, -1):                                  # del más viejo al más nuevo (la comisión compara)
+        per = _per(hasta.year, hasta.month, -k)
         d = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{per}.json"), None)
         if not d or d.get("comprobantes_ventas") is None:
             continue
@@ -609,7 +680,9 @@ def controles(cuit: str, hasta: dt.date | None = None, meses: int = 6) -> list[d
                 alertas.append("IIBB: la base declarada es bastante mayor que la del consignatario (¿se paga sobre la venta total?)")
             elif declarada < base_est * 0.85:
                 alertas.append("IIBB: la base declarada es menor que la estimada")
+        alertas += _controles_facturacion(cuit, per, d, ventas, com, lp, out)
         out.append({"periodo": per, "ventas_mercaderia": merc, "comision": com, "lp_compras": lp, "base_estimada": base_est,
+                    "comision_pct": round(com / lp, 4) if lp else None,
                     "base_declarada": round(declarada, 2) if fuentes else None, "fuentes": fuentes, "alertas": alertas})
     return out
 

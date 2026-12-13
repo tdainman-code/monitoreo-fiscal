@@ -173,7 +173,7 @@ with open(os.path.join(_dl, "2026-11.json"), "w") as fh:
 _da = os.path.join(pu.datos.DATOS, "20000000019", "arba"); os.makedirs(_da, exist_ok=True)
 with open(os.path.join(_da, "2026-11.json"), "w") as fh:
     json.dump({"actividades": [{"codigo": "462120", "base_imponible": 164_000, "alicuota": 1.5}]}, fh)
-_ct = pu.controles("20000000019", dt.date(2026, 12, 12))[0]
+_ct = next(x for x in pu.controles("20000000019", dt.date(2026, 12, 12)) if x["periodo"] == "2026-11")
 chk(_ct["lp_compras"] == 170_000 and round(_ct["ventas_mercaderia"]) == 150_000
     and any("más de lo que se vendió" in a for a in _ct["alertas"]), f"control: liquidó más de lo que vendió ({_ct})")
 _dv2 = [dict(x, fecha="2026-10-10") for x in _v] + [{"fecha": "2026-10-11", "tipo": 6, "punto_venta": 1, "numero": 10, "cuit": "",
@@ -182,7 +182,7 @@ with open(os.path.join(_dl, "2026-10.json"), "w") as fh:
     json.dump({"comprobantes_ventas": _dv2, "comprobantes_compras": list(_c)}, fh)
 with open(os.path.join(_da, "2026-10.json"), "w") as fh:
     json.dump({"actividades": [{"codigo": "462120", "base_imponible": 214_000, "alicuota": 1.5}]}, fh)
-_ct2 = pu.controles("20000000019", dt.date(2026, 12, 12))[1]
+_ct2 = next(x for x in pu.controles("20000000019", dt.date(2026, 12, 12)) if x["periodo"] == "2026-10")
 chk(_ct2["periodo"] == "2026-10" and round(_ct2["base_estimada"]) == 44_000 and not any("vendió" in a for a in _ct2["alertas"])
     and any("venta total" in a for a in _ct2["alertas"]), f"control: IIBB declarado sobre la venta total ({_ct2['base_estimada']})")
 # Acreditaciones: piso de lo vendido, ajuste hacia adelante (datos inventados)
@@ -244,5 +244,34 @@ _pc = pu.productos_comprados(_C5, dt.date(2026, 12, 13))
 _cs = pn.conceptos_de(_C5, dt.date(2026, 12, 13), 40)
 chk(_pc == {"Banana": 0.75, "Papa": 0.25} and set(_cs) <= {"Banana", "Papa"} and _cs.count("Banana") > _cs.count("Papa"),
     f"nocturna: factura solo lo que se compró, en proporción ({_pc})")
+# Controles de cómo se factura (caso real reproducido con datos inventados)
+_C6 = "20000000051"; _d6 = os.path.join(pu.datos.DATOS, _C6, "libro_iva"); os.makedirs(_d6, exist_ok=True)
+_vs = [{"fecha": "2026-11-29", "tipo": 6, "punto_venta": 7, "numero": 100 + i, "cuit": "", "neto": 1000.0, "iva": 105.0, "total": 1105.0}
+       for i in range(50)]
+_vs += [{"fecha": "2026-11-0%d" % (i % 9 + 1), "tipo": 1, "punto_venta": 7, "numero": 10 + i, "cuit": "30000000007",
+         "neto": 1000.0, "iva": 210.0 if i == 0 else 105.0, "total": 1210.0 if i == 0 else 1105.0} for i in range(5)]
+_vs += [{"fecha": "2026-11-10", "tipo": 60, "punto_venta": 6, "numero": 1, "cuit": "30000000007", "neto": 60.0, "iva": 6.3, "total": 66.3}]
+_cs6 = [{"fecha": "2026-11-10", "tipo": 60, "punto_venta": 6, "numero": 1, "neto": 1000.0, "iva": 105.0, "total": 1105.0}]
+with open(os.path.join(_d6, "2026-11.json"), "w") as fh:
+    json.dump({"comprobantes_ventas": _vs, "comprobantes_compras": _cs6}, fh)
+_vo = [{"fecha": "2026-10-0%d" % (i % 9 + 1), "tipo": 1, "punto_venta": 7, "numero": 1 + i, "cuit": "30000000007",
+        "neto": 1000.0, "iva": 105.0, "total": 1105.0} for i in range(3)]
+_vo += [{"fecha": "2026-10-10", "tipo": 60, "punto_venta": 6, "numero": 9, "cuit": "30000000007", "neto": 50.0, "iva": 5.25, "total": 55.25}]
+with open(os.path.join(_d6, "2026-10.json"), "w") as fh:
+    json.dump({"comprobantes_ventas": _vo, "comprobantes_compras": [dict(_cs6[0], numero=9, fecha="2026-10-10")]}, fh)
+os.makedirs(os.path.join(pu.datos.DATOS, _C6, "2026-11"), exist_ok=True)
+with open(os.path.join(pu.datos.DATOS, _C6, "2026-11", "emitidos.csv"), "w", encoding="utf-8") as fh:
+    fh.write("Fecha de Emisión;Tipo de Comprobante;Punto de Venta;Número Desde;Número Hasta\n")
+    fh.write("29/11/2026;6;7;100;149\n")
+    for i in range(5):
+        fh.write(f"01/11/2026;1;7;{10 + i};{10 + i}\n")
+    fh.write("29/11/2026;1;4;4234;4237\n")
+_k = {x["periodo"]: x for x in pu.controles(_C6, dt.date(2026, 12, 13))}
+_a11, _a10 = " | ".join(_k["2026-11"]["alertas"]), " | ".join(_k["2026-10"]["alertas"])
+chk("4 comprobante(s) emitidos en ARCA que NO están en el Libro IVA" in _a11, f"control: emitido en ARCA y no en el Libro IVA ({_a11})")
+chk("1 líquido(s) producto en el Libro IVA que no figuran emitidos" in _a11, "control: LP sin CAE")
+chk("se facturó solo" in _a11 and "100 % del consumidor final se facturó en un solo día" in _a11, "control: pocos días y concentración")
+chk("ventas al 21 %" in _a11 and "la comisión cambió: 6,00 % contra 5,00 %" in _a11, "control: 21 % y comisión que cambia")
+chk("ninguna venta a consumidor final" in _a10, "control: mes sin consumidor final")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
