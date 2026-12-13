@@ -67,7 +67,7 @@ meta = [i for i in lo["items"] if i["receptor"].startswith("PACIENTE CINCO")]
 chk(len(meta) == 1 and not meta[0]["incluir"] and "Sin día" in meta[0]["motivo"], "ficha sin días: queda para revisar, no se emite sola")
 chk(not any(i["receptor"].startswith("EMPRESA EJEMPLO") for i in lo["items"]), "A demanda no entra en la semana")
 ara = next(i for i in lo["items"] if i["receptor"].startswith("ALUMNO CUATRO"))
-chk(ara["desc"] == "Capacitación según planes de estudio oficiales vigentes. F sesion: 11-12-26", f"descripción como hoy ({ara['desc']})")
+chk(ara["desc"] == "Capacitación según planes de estudio oficiales vigentes. F clase: 11-12-26", f"cursos: «F clase», no «F sesion» (Gaby 13/12) ({ara['desc']})")
 tres = next(i for i in lo["items"] if i["receptor"].startswith("PACIENTE TRES"))
 chk(tres["desc"] == "Para ser presentado en Obra Social de Prueba 0001 F sesion: 8-12-26",
     f"el concepto propio del paciente (columna Concepto) reemplaza al de la actividad ({tres['desc']})")
@@ -653,5 +653,40 @@ _lt["items"][0]["importe"] = 500000.0
 chk(fz.control_tope(_lt) == [], "tope: si no se pasa de la categoría, no avisa")
 chk(fz.control_tope({"cuit": EST, "tipo": "suelta", "items": [{"incluir": True, "moneda": "PES", "importe": 9e9}]}) == [],
     "tope: a un responsable inscripto no se le controla")
+# ---------- 13/12/2026 (Gaby, agenda de la psicóloga): persona jurídica, quincenales, mayúsculas, valores raros, ya facturado
+P2 = "27900000036"
+fz.alta_contribuyente(P2, "OTRA PSICOLOGA DE PRUEBA", "RI", 5)
+_wb = Workbook(); _ws = _wb.active; _ws.title = "Agenda"
+_ws.append(["Receptor", "Tipo doc.", "Nro. doc.", "Condición IVA", "Letra", "Actividad", "Moneda", "Valor por sesión",
+            "Sesiones por semana", "Días", "Estado", "Facturas", "Última factura"])
+_ws.append(["EMPRESA DE PRUEBA SA", "CUIT", "30000000007", "Consumidor Final", "B", "Cursos", "Pesos", 2000000, 1, "mar", "Regular", 1, None])
+_ws.append(["PACIENTE QUINCENAL", "CUIT", "20111111112", "consumidor final", "B", "psicologia", "pesos", 80000, None,
+            "miercoles quincenal", "Regular", 3, dt.datetime(2026, 11, 25)])
+for _k, _v in enumerate((85000, 90000, 75000, 850000)):
+    _ws.append([f"PACIENTE {_k}", "CUIT", ["20222222223", "20333333334", "20444444445", "27555555550"][_k], "Consumidor Final", "B",
+                "Psicología", "Pesos", _v, 1, "jue", "Regular", 4, None])
+_b = BytesIO(); _wb.save(_b)
+_r = fz.importar_agenda(P2, _b.getvalue())
+chk(any("persona jurídica" in e for e in _r["errores"]), f"persona jurídica cargada como consumidor final: error ({_r['errores']})")
+chk(any("PACIENTE 3" in a and "cero" in a for a in _r.get("avisos", [])), f"valor con un cero de más: aviso ({_r.get('avisos')})")
+_c = fz.config(P2)
+_q = next(f for f in _c["fichas"] if f["receptor"] == "PACIENTE QUINCENAL")
+chk(_q["frecuencia"] == "quincenal" and _q["referencia"] == "2026-11-25" and _q["actividad"] == "Psicología"
+    and _q["cond_iva"] == "Consumidor Final", "agenda: quincenal con la última sesión, actividad y condición sin importar mayúsculas")
+_l1 = fz.armar_semana(P2, dt.date(2026, 12, 4))          # semana del miércoles 2/12: una semana después de la última
+_l2 = fz.armar_semana(P2, dt.date(2026, 12, 11))         # miércoles 9/12: dos semanas después: sí
+_q1 = [i for i in _l1["items"] if i.get("receptor") == "PACIENTE QUINCENAL"]
+_q2 = [i for i in _l2["items"] if i.get("receptor") == "PACIENTE QUINCENAL"]
+chk(not _q1 and len(_q2) == 1 and _q2[0].get("auto"), "quincenal: se factura cada dos semanas, no todas")
+# ya facturado por fuera del facturador esa semana
+from robots_web import datos as _datos  # noqa: E402
+os.makedirs(os.path.join(_datos.DATOS, P2, "2026-12"), exist_ok=True)
+with open(os.path.join(_datos.DATOS, P2, "2026-12", "emitidos.csv"), "w", encoding="utf-8") as _fh:
+    _fh.write("Fecha de Emisión;Tipo de Comprobante;Punto de Venta;Número Desde;Nro. Doc. Receptor;Denominación Receptor;Imp. Total;Moneda\n")
+    _fh.write("15/12/2026;6 - Factura B;5;100;20222222223;PACIENTE 0;85000;PES\n")
+_l3 = fz.armar_semana(P2, dt.date(2026, 12, 18))
+_p0 = [i for i in _l3["items"] if i.get("receptor") == "PACIENTE 0"]
+_cu = [i for i in _l3["items"] if i.get("receptor") == "PACIENTE QUINCENAL"]
+chk(_p0 and not _p0[0].get("auto") and "por fuera" in (_p0[0].get("motivo") or ""), "ya facturado por fuera esa semana: queda para confirmar")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

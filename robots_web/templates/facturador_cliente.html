@@ -128,7 +128,7 @@ Importar agenda (Excel, hoja «Agenda»): <input type="file" name="archivo" acce
 <td><input type="hidden" name="f-{{ i }}-id" value="{{ f.id or '' }}">
 <input type="hidden" name="f-{{ i }}-sesiones_semana" value="{{ f.sesiones_semana or 1 }}"><input type="hidden" name="f-{{ i }}-dia_factura" value="{{ f.dia_factura or 1 }}">
 <input type="hidden" name="f-{{ i }}-rescindido" value="{{ f.rescindido or '' }}">
-<select name="f-{{ i }}-tipo" class="c-tipo" style="min-width:105px">{% for t in ('recurrente', 'alquiler', 'sesiones') %}<option {{ 'selected' if (f.tipo or 'recurrente') == t }}>{{ t }}</option>{% endfor %}</select></td>
+<select name="f-{{ i }}-tipo" class="c-tipo" style="min-width:105px">{% for t, txt in (('recurrente', 'recurrente'), ('alquiler', 'alquiler'), ('sesiones', 'por sesión o clase')) %}<option value="{{ t }}" {{ 'selected' if (f.tipo or 'recurrente') == t }}>{{ txt }}</option>{% endfor %}</select></td>
 <td><input name="f-{{ i }}-receptor" value="{{ f.receptor or '' }}" list="conocidos" class="c-rec" style="min-width:230px" placeholder="{{ 'nuevo…' if nueva }}"></td>
 <td><input name="f-{{ i }}-doc_nro" value="{{ f.doc_nro or '' }}" class="c-doc" style="min-width:115px"></td>
 <td><select name="f-{{ i }}-cond_iva" class="c-cond" style="min-width:165px">{% for k in cond_receptor %}<option {{ 'selected' if (f.cond_iva or 'Responsable Inscripto') == k }}>{{ k }}</option>{% endfor %}</select></td>

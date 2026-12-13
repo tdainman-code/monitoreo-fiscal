@@ -104,6 +104,22 @@ def _num(t) -> float:
         return 0.0
 
 
+FRECUENCIAS = ("semanal", "quincenal", "mensual")
+
+
+def leer_frecuencia(t) -> str:
+    """13/12/2026 (Gaby, Schwalb): la agenda dice «miércoles quincenal»: antes se tomaba el día y se facturaba
+    todas las semanas (el doble de sesiones)."""
+    t = str(t or "").lower()
+    return "quincenal" if "quinc" in t or "cada 15" in t or "cada dos" in t or "cada 2 sem" in t else \
+        "mensual" if "mensual" in t or "por mes" in t else "semanal"
+
+
+def _sin_acentos(t) -> str:
+    import unicodedata
+    return "".join(ch for ch in unicodedata.normalize("NFD", str(t or "").strip().lower()) if unicodedata.category(ch) != "Mn")
+
+
 def leer_dias(t) -> list[int]:
     out = []
     for p in re.split(r"[,;/ y]+", str(t or "").lower()):
@@ -221,7 +237,8 @@ def _ficha_nueva(tipo: str, **k) -> dict:
          "actividad": "Psicología", "moneda": "PES", "valor": 0.0, "estado": "Regular", "dias": [],
          "sesiones_semana": 1, "desde": "", "hasta": "", "rescindido": "", "dia_factura": 1, "proximo_ajuste": "",
          "ajuste_nota": "", "concepto": "", "obs": "", "valor_fecha": "", "mes_ref": "actual", "telefono": "", "email": "",
-         "pais": "", "domicilio_ext": "", "id_fiscal_ext": "", "tipo_persona_ext": ""}
+         "pais": "", "domicilio_ext": "", "id_fiscal_ext": "", "tipo_persona_ext": "", "frecuencia": "semanal",
+         "referencia": ""}
     f.update({x: y for x, y in k.items() if x in f})
     return f
 
@@ -242,18 +259,32 @@ def guardar_ficha(cuit: str, datos: dict) -> str:
     valor = _num(datos.get("valor"))
     if valor <= 0:
         return "Falta el valor"
-    exterior = datos.get("cond_iva") == "Cliente del Exterior"
-    if (datos.get("cond_iva") or "Consumidor Final") != "Consumidor Final" and len(doc) != 11 and not exterior:
+    cond_txt = _sin_acentos(datos.get("cond_iva") or "consumidor final")
+    cond = next((k for k in COND_RECEPTOR if _sin_acentos(k) == cond_txt), None) or \
+        ("IVA Exento" if "exento" in cond_txt else "Responsable Inscripto" if "inscripto" in cond_txt else
+         "Monotributo" if "monotrib" in cond_txt else "Cliente del Exterior" if "exterior" in cond_txt else "Consumidor Final")
+    datos = dict(datos, cond_iva=cond)
+    exterior = cond == "Cliente del Exterior"
+    # 13/12/2026 (Gaby, Schwalb: una cámara empresaria cargada como consumidor final): una persona jurídica (CUIT
+    # 30, 33 o 34) no puede ser consumidor final; tiene que ir su condición real (responsable inscripto -factura A-,
+    # exento o monotributo), la que figura en su constancia de inscripción.
+    if cond == "Consumidor Final" and len(doc) == 11 and doc[:2] in ("30", "33", "34"):
+        return (f"El CUIT {doc} es de una persona jurídica: no puede ser consumidor final. Poné su condición frente al IVA "
+                "(Responsable Inscripto, IVA Exento o Monotributo) según su constancia de inscripción")
+    if cond != "Consumidor Final" and len(doc) != 11 and not exterior:
         return "Para un receptor que no es consumidor final hace falta su CUIT"
     if exterior and not str(datos.get("pais") or "").strip():
         return "Para un cliente del exterior hace falta el país (factura E)"
     campos = dict(receptor=str(datos.get("receptor") or "").strip().upper()[:80], doc_nro=doc,
-                  cond_iva=datos.get("cond_iva") if datos.get("cond_iva") in COND_RECEPTOR else "Consumidor Final",
-                  actividad=datos.get("actividad") if datos.get("actividad") in c["actividades"] else next(iter(c["actividades"])),
+                  cond_iva=cond,
+                  actividad=next((k for k in c["actividades"] if _sin_acentos(k) == _sin_acentos(datos.get("actividad"))),
+                                 next(iter(c["actividades"]))),
                   moneda="DOL" if str(datos.get("moneda")).upper() in ("USD", "DOL", "U$S") else "PES", valor=valor,
                   estado=datos.get("estado") if datos.get("estado") in ESTADOS_FICHA else "Regular",
                   dias=leer_dias(datos.get("dias")) if not isinstance(datos.get("dias"), list) else datos["dias"],
                   sesiones_semana=max(1, int(_num(datos.get("sesiones_semana")) or 1)),
+                  frecuencia=datos.get("frecuencia") if datos.get("frecuencia") in FRECUENCIAS else leer_frecuencia(datos.get("dias")),
+                  referencia=str(datos.get("referencia") or "")[:10],
                   desde=str(datos.get("desde") or "")[:10], hasta=str(datos.get("hasta") or "")[:10],
                   rescindido=str(datos.get("rescindido") or "")[:10], dia_factura=min(28, max(1, int(_num(datos.get("dia_factura")) or 1))),
                   proximo_ajuste=str(datos.get("proximo_ajuste") or "")[:10], ajuste_nota=str(datos.get("ajuste_nota") or "")[:200],
@@ -290,6 +321,13 @@ def baja_ficha(cuit: str, fid: str) -> None:
     guardar_config(c)
 
 
+def _fecha_iso(v) -> str:
+    if isinstance(v, (dt.date, dt.datetime)):
+        return v.strftime("%Y-%m-%d")
+    m = re.fullmatch(r"\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*", str(v or ""))
+    return f"{m[3]}-{int(m[2]):02d}-{int(m[1]):02d}" if m else (str(v)[:10] if re.match(r"\d{4}-\d{2}-\d{2}", str(v or "")) else "")
+
+
 def importar_agenda(cuit: str, contenido: bytes) -> dict:
     """Importa la planilla 'Agenda' (la que se armó desde Mis Comprobantes). Actualiza por número de documento:
     no duplica. Columnas por título: Receptor, Nro. doc., Condición IVA, Actividad, Moneda, Valor por sesión,
@@ -304,7 +342,8 @@ def importar_agenda(cuit: str, contenido: bytes) -> dict:
     ix = {"receptor": col("receptor"), "doc": col("nro. doc", "documento", "cuit"), "cond": col("condición iva", "condicion iva"),
           "act": col("actividad"), "mon": col("moneda"), "valor": col("valor"), "ses": col("sesiones"), "dias": col("días", "dias"),
           "estado": col("estado"), "obs": col("observ"), "concepto": col("concepto"),
-          "pais": col("país", "pais"), "dom": col("domicilio")}
+          "pais": col("país", "pais"), "dom": col("domicilio"), "ult": col("última factura", "ultima factura", "última sesión", "ultima sesion"),
+          "frec": col("frecuencia")}
     if ix["receptor"] is None or ix["valor"] is None:
         raise ErrorFacturador("La planilla no tiene las columnas Receptor y Valor por sesión")
     c = config(cuit)
@@ -315,6 +354,7 @@ def importar_agenda(cuit: str, contenido: bytes) -> dict:
         c = config(cuit)
     por_doc = {f["doc_nro"]: f for f in c["fichas"] if f["tipo"] == "sesiones" and f["doc_nro"]}
     res = {"nuevas": 0, "actualizadas": 0, "sin_dias": 0, "errores": []}
+    vals = []
     g = lambda r, k: r[ix[k]] if ix[k] is not None and ix[k] < len(r) else None
     for n, r in enumerate(filas[1:], start=2):
         if not g(r, "receptor"):
@@ -323,7 +363,8 @@ def importar_agenda(cuit: str, contenido: bytes) -> dict:
              "actividad": g(r, "act") or "Psicología", "moneda": g(r, "mon") or "Pesos", "valor": g(r, "valor"),
              "sesiones_semana": g(r, "ses") or 1, "dias": str(g(r, "dias") or ""), "estado": g(r, "estado") or "Regular",
              "obs": g(r, "obs") or "", "concepto": _concepto_sesion(g(r, "concepto")),
-             "pais": g(r, "pais") or "", "domicilio_ext": g(r, "dom") or ""}
+             "pais": g(r, "pais") or "", "domicilio_ext": g(r, "dom") or "",
+             "frecuencia": leer_frecuencia(g(r, "frec") or g(r, "dias")), "referencia": _fecha_iso(g(r, "ult"))}
         if str(d["estado"]).startswith("A demanda"):
             d["estado"] = "A demanda"
         doc = _cuit(d["doc_nro"])
@@ -336,6 +377,20 @@ def importar_agenda(cuit: str, contenido: bytes) -> dict:
         res["actualizadas" if doc in por_doc else "nuevas"] += 1
         if not leer_dias(d["dias"]):
             res["sin_dias"] += 1
+        if d["frecuencia"] == "quincenal":
+            res["quincenales"] = res.get("quincenales", 0) + 1
+        vals.append((n, d))
+    # 13/12/2026: valores fuera de lo habitual (p. ej. un cero de más): más de 4 veces la mediana de su moneda
+    import statistics
+    for mon in {str(d["moneda"]).upper()[:3] for _, d in vals}:
+        xs = [(n, d) for n, d in vals if str(d["moneda"]).upper()[:3] == mon and _num(d["valor"]) > 0]
+        if len(xs) >= 4:
+            med = statistics.median(_num(d["valor"]) for _, d in xs)
+            for n, d in xs:
+                v = _num(d["valor"])
+                if v > 4 * med or v < med / 4:
+                    res.setdefault("avisos", []).append(f"Fila {n} ({d['receptor']}): valor {v:,.0f} muy distinto del "
+                                                        f"habitual ({med:,.0f}): ¿un cero de más o de menos?".replace(",", "."))
     return res
 
 
@@ -591,11 +646,16 @@ def _concepto_sesion(t) -> str:
     """09/12/2026 (planilla de la psicóloga): el texto propio de cada paciente (obra social, N.º de afiliado,
     diagnóstico, matrícula). Se le saca el "F sesion:" del final: lo agrega el facturador con la fecha."""
     t = re.sub(r"\s+", " ", str(t or "")).strip()
-    return re.sub(r"\s*F\.?\s*sesi[oó]n:?\s*$", "", t, flags=re.I).strip()
+    return re.sub(r"\s*F\.?\s*(sesi[oó]n|clase):?\s*$", "", t, flags=re.I).strip()
 
 
 def _desc_sesion(f: dict, act: dict) -> str:
     return _concepto_sesion(f.get("concepto")) or act["desc"]
+
+
+def _etiqueta_fecha(f: dict) -> str:
+    """13/12/2026 (Gaby): en los cursos no va «sesión»: «F clase:»."""
+    return "F clase" if re.search(r"curso|capacit|clase|taller", _sin_acentos(f.get("actividad")) or "") else "F sesion"
 
 
 def _f_sesion(d: dt.date) -> str:
@@ -610,6 +670,15 @@ def armar_semana(cuit: str, viernes: dt.date, por: str = "sistema") -> dict:
     if os.path.exists(_ruta_lote(lid)):
         raise ErrorFacturador("La semana ya está armada")
     items, n = [], 0
+    # 13/12/2026 (Gaby: «este mes ya le facturó el que hace las facturas»): si en Mis Comprobantes ya hay una factura
+    # a ese receptor con fecha de esta semana (hecha por fuera del facturador), no sale sola: queda para confirmar.
+    try:
+        ya = {}
+        for e in emitidas(cuit, meses=2):
+            if e["doc"] and desde.isoformat() <= e["fecha"] <= (viernes + dt.timedelta(days=3)).isoformat():
+                ya.setdefault(e["doc"], []).append(e["fecha"])
+    except Exception:
+        ya = {}
     for f in c["fichas"]:
         if f["tipo"] != "sesiones" or f["estado"] in ("A demanda", "Baja", "Ocasional / ¿de baja?", FUERA):
             continue
@@ -622,18 +691,39 @@ def armar_semana(cuit: str, viernes: dt.date, por: str = "sistema") -> dict:
             items.append(_item(c, n, lid, f, **base, desc=_desc_sesion(f, act), fecha_serv="", auto=False,
                                motivo="Sin día de sesión en la ficha: poner la fecha a mano o completar la ficha"))
             continue
+        frec = f.get("frecuencia") or "semanal"
+        ref = None
+        try:
+            ref = dt.date.fromisoformat(f.get("referencia") or "")
+        except ValueError:
+            pass
         for k in range(7):
             d = desde + dt.timedelta(days=k)
             if d.weekday() in f["dias"]:
+                motivo = "" if f["estado"] == "Regular" else f"Ficha «{f['estado']}»: confirmar a mano"
+                if frec == "quincenal":      # cada dos semanas, contando desde la última sesión facturada
+                    if ref and ((d - ref).days // 7) % 2 == 1:
+                        continue
+                    if not ref:
+                        motivo = "Quincenal sin fecha de la última sesión: confirmar si esta semana tiene sesión"
+                elif frec == "mensual":
+                    if ref and (d - ref).days < 25:
+                        continue
+                    motivo = motivo or "Mensual: confirmar la fecha de la sesión"
+                if f["doc_nro"] in ya:
+                    motivo = (f"Ya hay factura a este receptor del {', '.join(sorted(set(ya[f['doc_nro']])))} hecha por fuera "
+                              "del facturador: confirmar para no facturar dos veces")
                 n += 1
-                auto = f["estado"] == "Regular"
-                items.append(_item(c, n, lid, f, **base, desc=f"{_desc_sesion(f, act)} F sesion: {_f_sesion(d)}",
-                                   fecha_serv=d.isoformat(), auto=auto,
-                                   motivo="" if auto else f"Ficha «{f['estado']}»: confirmar a mano"))
+                auto = not motivo
+                items.append(_item(c, n, lid, f, **base, desc=f"{_desc_sesion(f, act)} {_etiqueta_fecha(f)}: {_f_sesion(d)}",
+                                   fecha_serv=d.isoformat(), auto=auto, motivo=motivo))
+                if auto and frec != "semanal":
+                    f["referencia"] = d.isoformat()
     lo = {"id": lid, "cuit": cuit, "razon_social": c["razon_social"], "tipo": "semanal",
           "periodo": f"{desde:%d/%m} al {viernes:%d/%m/%Y}", "creado": dt.datetime.now().isoformat(timespec="seconds"),
           "creado_por": por, "estado": "borrador", "avisos": [], "items": items, "confirmado_por": ""}
     guardar_lote(lo)
+    guardar_config(c)                    # referencia de las quincenales / mensuales
     return lo
 
 
@@ -849,9 +939,11 @@ def aplicar_cambios(lo: dict, form: dict) -> None:
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fs) and fs != it["fecha_serv"]:
             it["fecha_serv"] = fs
             d = dt.date.fromisoformat(fs)
-            if lo.get("tipo") == "semanal" or "F sesion:" in it["desc"]:
-                it["desc"] = re.sub(r"F sesion: [\d-]+$", f"F sesion: {_f_sesion(d)}", it["desc"]) \
-                    if "F sesion:" in it["desc"] else it["desc"] + f" F sesion: {_f_sesion(d)}"
+            if lo.get("tipo") == "semanal" or re.search(r"F (sesion|clase):", it["desc"]):
+                if re.search(r"F (sesion|clase): [\d-]+$", it["desc"]):
+                    it["desc"] = re.sub(r"(F (?:sesion|clase)): [\d-]+$", lambda m: f"{m[1]}: {_f_sesion(d)}", it["desc"])
+                else:
+                    it["desc"] = it["desc"] + f" F sesion: {_f_sesion(d)}"
         if f"cv_enviada_{k}" in form:            # 08/12/2026: condición de venta elegida al facturar (una o varias)
             from .factura import COND_VENTA
             elegidas = form.getlist(f"cv_{k}") if hasattr(form, "getlist") else (form.get(f"cv_{k}") or [])
