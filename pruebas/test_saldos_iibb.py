@@ -1,0 +1,48 @@
+"""Pruebas del ranking de saldos a favor de IIBB (datos inventados)."""
+import json
+import os
+import sys
+import tempfile
+
+T = tempfile.mkdtemp()
+os.environ["ROBOTS_DATOS"] = os.path.join(T, "datos")
+os.environ["ROBOTS_WEB_DATOS"] = os.path.join(T, "web")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from robots_web import datos, saldos_iibb as si  # noqa: E402
+
+datos.DATOS = os.environ["ROBOTS_DATOS"]
+ok = True
+
+
+def chk(c, n):
+    global ok
+    ok = ok and bool(c)
+    print(("✔ " if c else "✘ ") + n)
+
+
+def mes(cuit, per, jurs):
+    d = os.path.join(datos.DATOS, cuit, "sifere")
+    os.makedirs(d, exist_ok=True)
+    json.dump({"jurisdicciones": {j: {"liquidacion": v} for j, v in jurs.items()}}, open(os.path.join(d, f"{per}.json"), "w"))
+
+
+A, B = "30000000007", "30000000015"
+for i in range(14):
+    per = f"{2025 + (i + 10) // 12}-{(i + 10) % 12 + 1:02d}"          # 2025-11 .. 2026-12
+    # A en Buenos Aires: SIRCREB siempre mayor que el impuesto, el saldo crece
+    mes(A, per, {"902": {"determinado": 100.0, "retenciones": 10.0, "recaudaciones_bancarias": 150.0, "percepciones": 0.0,
+                         "favor_contribuyente": 1000.0 + 60 * i},
+                 "901": {"determinado": 500.0, "retenciones": 0.0, "recaudaciones_bancarias": 0.0, "percepciones": 0.0,
+                         "favor_contribuyente": 0.0, "monto_a_ingresar": 500.0}})
+    # B en CABA: tiene saldo pero se va consumiendo
+    mes(B, per, {"901": {"determinado": 300.0, "retenciones": 0.0, "recaudaciones_bancarias": 50.0, "percepciones": 0.0,
+                         "favor_contribuyente": 3000.0 - 150 * i}})
+r = si.ranking([{"cuit": A, "razon_social": "A SA"}, {"cuit": B, "razon_social": "B SA"}])
+chk([(f["nombre"], f["jurisdiccion"]) for f in r] == [("A SA", "Buenos Aires"), ("B SA", "CABA")], f"ranking por saldo ({[(f['nombre'], f['saldo']) for f in r]})")
+a, b = r
+chk(a["saldo"] == 1780 and a["desde"] == "2025-11" and a["variacion"] == 720 and a["estructural"] and a["causa_clave"] == "sircreb"
+    and "SIRCREB" in a["sugerencia"], "A: estructural por SIRCREB, creció en 12 meses, qué pedir")
+chk(not b["estructural"] and b["variacion"] < 0 and "consumiendo" in b["sugerencia"], "B: saldo que se va consumiendo")
+chk(all(f["jurisdiccion"] != "CABA" or f["nombre"] != "A SA" for f in r), "sin saldo a favor no entra al ranking")
+print("fin", "OK" if ok else "CON FALLAS")
+sys.exit(0 if ok else 1)

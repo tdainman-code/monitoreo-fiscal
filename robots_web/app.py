@@ -1742,6 +1742,23 @@ def iibb_alicuotas():
                            ahorro_ind=round(sum((f["industria"] or {}).get("ahorro_mes", 0) for f in filas), 2))
 
 
+@app.route("/iibb_saldos")
+@requiere_login
+def iibb_saldos():
+    """13/12/2026: ranking de saldos a favor de Ingresos Brutos (Convenio y ARBA local)."""
+    from . import saldos_iibb
+    filas = saldos_iibb.ranking(datos.lista_clientes(_solo()))
+    jur = request.args.get("jur", "")
+    jurs = sorted({f["jurisdiccion"] for f in filas})
+    if jur:
+        filas = [f for f in filas if f["jurisdiccion"] == jur]
+    if request.args.get("estructural") == "1":
+        filas = [f for f in filas if f["estructural"]]
+    usuarios.registrar(session["usuario"], "ranking saldos a favor IIBB", jur, _ip())
+    return render_template("iibb_saldos.html", filas=filas, jurs=jurs, jur=jur, estructural=request.args.get("estructural") == "1",
+                           total=round(sum(f["saldo"] for f in filas), 2), n_clientes=len({f["cuit"] for f in filas}))
+
+
 @app.route("/proyeccion_iva/leer_ddjj", methods=["POST"])
 @requiere_login
 def proyeccion_iva_leer_ddjj():

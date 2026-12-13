@@ -215,6 +215,7 @@ _ra = cl.post(f"/puesto/{C2}/acreditaciones", data={"csrf": token(cl.get(f"/pues
 ok(_ra.status_code == 302 and "Mercado Pago" in cl.get(f"/puesto/{C2}/acreditaciones").text, "puesto: carga de acreditaciones")
 ok(cl.get("/sueldos").status_code == 200 and cl.get(f"/sueldos/{C2}").status_code == 200, "sueldos: lista y control por cliente")
 ok(cl.get("/sueldos/lsd").status_code == 200, "sueldos: pantalla para revisar el Libro de Sueldos Digital")
+ok(cl.get("/iibb_saldos").status_code == 200 and cl.get("/iibb_saldos?estructural=1").status_code == 200, "IIBB: ranking de saldos a favor")
 from openpyxl import Workbook as _WB  # noqa: E402
 _wb = _WB(); _ws = _wb.active; _ws.title = "Registro 1"
 _ws.append(["Identificador de registro", "CUIT", "Identificación del envío", "Período", "Tipo liquidación", "Número de liquidación", "Días base", "Cantidad Registros 04"])

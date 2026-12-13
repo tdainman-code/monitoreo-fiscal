@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block titulo %}IIBB: saldos a favor{% endblock %}
+{% block cuerpo %}
+<h1>💰 Ingresos Brutos: ranking de saldos a favor</h1>
+<p class="sutil">Del último mes bajado de cada cliente: Convenio Multilateral (SIFERE, con la corrida de 3 años) y ARBA local. «Estructural» = hace {{ 6 }} meses o más que las retenciones, SIRCREB y percepciones superan al impuesto: el saldo no se va a consumir solo y conviene pedir algo.</p>
+<form method="get" class="caja" style="padding:8px 10px">
+<label>Jurisdicción <select name="jur" onchange="this.form.submit()"><option value="">Todas</option>{% for j in jurs %}<option {{ 'selected' if j == jur }}>{{ j }}</option>{% endfor %}</select></label>
+<label><input type="checkbox" name="estructural" value="1" {{ 'checked' if estructural }} onchange="this.form.submit()"> Solo estructurales</label></form>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
+<div class="kpi"><span class="sutil">Saldo a favor total</span><b>{{ total|pesos }}</b><small>{{ n_clientes }} clientes · {{ filas|length }} jurisdicciones</small></div></div>
+{% if filas %}<table class="tabla"><tr><th>#</th><th>Cliente</th><th>Jurisdicción</th><th class="num">Saldo a favor</th><th>Último mes</th><th>Desde</th><th class="num">Cambio en 12 meses</th>
+<th class="num">Impuesto prom. (6 m)</th><th class="num">Deducciones prom.</th><th class="num">Cubre</th><th>Qué lo genera</th><th>Qué pedir</th></tr>
+{% for f in filas %}<tr><td>{{ loop.index }}</td><td><a href="{{ url_for('cliente', cuit=f.cuit) }}">{{ f.nombre }}</a><br><small class="sutil">{{ f.encargado }}</small></td>
+<td>{{ f.jurisdiccion }}</td><td class="num"><b>{{ f.saldo|pesos }}</b></td><td>{{ f.periodo }}</td><td>{{ f.desde }} <small class="sutil">({{ f.meses }} m)</small></td>
+<td class="num" style="color:{{ '#b91c1c' if f.variacion and f.variacion > 0 else '#15803d' }}">{{ ('+' if f.variacion > 0 else '') ~ (f.variacion|pesos) if f.variacion is not none else '—' }}</td>
+<td class="num">{{ f.determinado_prom|pesos }}</td><td class="num">{{ f.deducciones_prom|pesos }}</td>
+<td class="num">{{ ('%.1f meses'|format(f.cubre_meses)) if f.cubre_meses is not none else 'sin impuesto' }}</td>
+<td>{{ f.causa }}{% if f.estructural %}<br><span style="color:#b91c1c">estructural ({{ f.meses_exceso }} m)</span>{% endif %}</td><td><small>{{ f.sugerencia }}</small></td></tr>{% endfor %}</table>
+{% else %}<p>No hay saldos a favor en los datos bajados (o todavía no corrió la corrida de 3 años de Convenio).</p>{% endif %}
+{% endblock %}
