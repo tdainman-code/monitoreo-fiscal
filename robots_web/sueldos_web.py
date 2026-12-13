@@ -54,6 +54,17 @@ def registrar_lsd(app, A):
     def sueldos_lsd():
         """Revisar el Libro de Sueldos Digital antes de subirlo: el reporte de control que baja Onvio al emitir."""
         r = None
+        if request.method == "POST" and request.form.get("accion") == "socio":
+            A._controlar_csrf()
+            cuit = request.form.get("cuit", "")
+            if not A._puede(cuit):
+                abort(404)
+            try:
+                su.marcar_socio(cuit, request.form.get("cuil", ""), request.form.get("es") == "1", session["usuario"])
+                flash("Marcado. Volvé a subir el reporte para revisarlo con este dato.", "ok")
+            except ValueError as e:
+                flash(str(e), "error")
+            return redirect(url_for("sueldos_lsd"))
         if request.method == "POST":
             A._controlar_csrf()
             a = request.files.get("archivo")
@@ -66,7 +77,7 @@ def registrar_lsd(app, A):
                     raise lsd.ErrorLSD("Ese CUIT no está en tu cartera")
                 per = d["envio"]["periodo"]
                 f9 = su.f931(cuit).get(f"{per[:4]}-{per[4:6]}") if cuit and len(per) == 6 else None
-                r = lsd.controlar(d, f9)
+                r = lsd.controlar(d, f9, su.socios(cuit) if cuit else [])
                 r["archivo"] = a.filename
                 r["cliente"] = (A._cliente_info(cuit) or {}).get("razon_social", "") if cuit else ""
                 A.usuarios.registrar(session["usuario"], "sueldos: revisar LSD", cuit, A._ip())

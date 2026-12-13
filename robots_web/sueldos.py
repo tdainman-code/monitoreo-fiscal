@@ -27,6 +27,26 @@ PAGO_MINIMO = 0.90            # alerta si los pagos de seguridad social cubren m
 IMPUESTOS_SS = re.compile(r"^\s*0*(301|302|351|352|312|028|28|360|270)\b")
 
 
+BASE = os.path.join(os.environ.get("ROBOTS_WEB_DATOS", "/var/lib/robots-web"), "sueldos")
+
+
+def socios(cuit: str) -> list[str]:
+    """CUIL de los socios del cliente (Gaby, 13/12/2026: "los socios no tributan cargas sociales")."""
+    return list((_leer(os.path.join(BASE, f"{cuit}.json")) or {}).get("socios") or [])
+
+
+def marcar_socio(cuit: str, cuil: str, es: bool, por: str) -> None:
+    if not re.fullmatch(r"\d{11}", cuit or "") or not re.fullmatch(r"\d{11}", cuil or ""):
+        raise ValueError("CUIT o CUIL inválido")
+    d = _leer(os.path.join(BASE, f"{cuit}.json")) or {}
+    ls = [x for x in d.get("socios") or [] if x != cuil] + ([cuil] if es else [])
+    d.update({"socios": sorted(ls), "modificado": dt.datetime.now().isoformat(timespec="seconds"), "por": por})
+    os.makedirs(BASE, exist_ok=True)
+    with open(os.path.join(BASE, f"{cuit}.json.tmp"), "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1)
+    os.replace(os.path.join(BASE, f"{cuit}.json.tmp"), os.path.join(BASE, f"{cuit}.json"))
+
+
 def _leer(ruta):
     try:
         with open(ruta, encoding="utf-8") as f:

@@ -17,6 +17,9 @@
 <table class="tabla"><tr><th>Legajo</th><th>CUIL</th><th>Dependencia</th><th class="num">Días</th><th class="num">Remuneración bruta</th><th class="num">Descuentos</th><th class="num">Neto</th><th>Obra social</th><th>Alertas</th></tr>
 {% for x in r.empleados|sort(attribute='alertas', reverse=True) %}<tr><td>{{ x.legajo }}</td><td>{{ x.cuil }}</td><td>{{ x.dependencia }}</td><td class="num">{{ x.dias }}</td>
 <td class="num">{{ x.bruta|pesos if x.bruta is defined }}</td><td class="num">{{ x.debitos|pesos }}</td><td class="num">{{ x.neto|pesos }}</td><td>{{ x.obra_social }}</td>
-<td>{% for nivel, t in x.alertas %}<div style="color:{{ '#b91c1c' if nivel == 'error' else '#b45309' }}">{{ '⛔' if nivel == 'error' else '⚠' }} {{ t }}</div>{% endfor %}</td></tr>{% endfor %}</table>
+<td>{% if x.socio %}<b>Socio</b> {% endif %}{% for nivel, t in x.alertas %}<div style="color:{{ '#b91c1c' if nivel == 'error' else '#b45309' }}">{{ '⛔' if nivel == 'error' else '⚠' }} {{ t }}</div>{% endfor %}
+{% if (x.posible_socio or x.socio) and e.cuit %}<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="socio">
+<input type="hidden" name="cuit" value="{{ e.cuit }}"><input type="hidden" name="cuil" value="{{ x.cuil }}"><input type="hidden" name="es" value="{{ '0' if x.socio else '1' }}">
+<button class="gris">{{ 'No es socio' if x.socio else 'Es socio' }}</button></form>{% endif %}</td></tr>{% endfor %}</table>
 {% endif %}
 {% endblock %}

@@ -112,5 +112,13 @@ chk("a favor suman" in _al["3"] and "situación de revista no cambia" in _al["3"
     "LSD: descuento de días cargado como débito, días parciales sin cambio de revista, acreditación sin CBU")
 chk(any("4 empleados" in t for _, t in _r["alertas"]) and any("rúbrica" in t for _, t in _r["alertas"]),
     "LSD: contra el F.931 presentado y fecha de rúbrica vacía")
+_r2 = lsd.controlar(lsd.leer(_reporte()), None, ["20000000027"])
+_a2 = {e["legajo"]: " | ".join(t for _, t in e["alertas"]) for e in _r2["empleados"]}
+chk("es SOCIO y va al F.931" in _a2["2"] and "obra social" not in _a2["2"], f"LSD: socio marcado en el F.931 con base: sacarlo ({_a2['2']})")
+su.BASE = os.path.join(TMP, "web", "sueldos")
+su.marcar_socio(C, "20000000027", True, "prueba")
+chk(su.socios(C) == ["20000000027"], "socios: se marcan por cliente")
+su.marcar_socio(C, "20000000027", False, "prueba")
+chk(su.socios(C) == [], "socios: se desmarcan")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

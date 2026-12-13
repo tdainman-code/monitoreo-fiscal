@@ -106,7 +106,7 @@ def leer(contenido: bytes) -> dict:
     return {"envio": envio, "empleados": list(emp.values()), "registro5": len(h.get("5", []))}
 
 
-def controlar(d: dict, f931_presentado: dict | None = None) -> dict:
+def controlar(d: dict, f931_presentado: dict | None = None, socios: list[str] | None = None) -> dict:
     """Alertas por empleado y del envío. Cada alerta: (nivel, texto); nivel 'error' (el F.931 sale mal o rebota) o
     'revisar' (puede estar bien, hay que mirarlo)."""
     env, al_env = d["envio"], []
@@ -122,7 +122,13 @@ def controlar(d: dict, f931_presentado: dict | None = None) -> dict:
         cred = sum(c["importe"] for c in e["conceptos"] if c["dc"] == "C")
         deb = sum(c["importe"] for c in e["conceptos"] if c["dc"] == "D")
         e.update({"creditos": round(cred, 2), "debitos": round(deb, 2), "neto": round(cred - deb, 2)})
-        if "bruta" not in e:
+        e["socio"] = e["cuil"] in (socios or [])
+        if e["socio"]:
+            # 13/12/2026 (Gaby): los socios no tributan cargas sociales: no van al F.931 (registro 04) con bases
+            if e.get("base1") or e.get("base9"):
+                al.append(("error", f"es SOCIO y va al F.931 con base imponible {_p(e.get('base1') or e.get('base9'))}: "
+                                    "los socios no tributan cargas sociales, sacarlo del envío del F.931"))
+        elif "bruta" not in e:
             al.append(("error", "tiene conceptos pero no está en el registro 04 (no va al F.931)"))
         else:
             if abs(cred - e["bruta"]) > TOLERANCIA:
@@ -133,7 +139,8 @@ def controlar(d: dict, f931_presentado: dict | None = None) -> dict:
                 al.append(("error", "sin obra social (código 000000) y con remuneración"))
             if e["bruta"] > 0 and deb == 0:
                 al.append(("error", "no tiene ningún descuento (ni jubilación ni obra social) y sí bases imponibles: el F.931 "
-                                    "calcula aportes que no se retuvieron. ¿Es empleado o es socio/director?"))
+                                    "calcula aportes que no se retuvieron. ¿Es un socio? Si lo es, marcalo como socio"))
+                e["posible_socio"] = True
             elif e.get("base1") and deb / e["base1"] < 0.15:
                 al.append(("revisar", f"los descuentos son solo el {deb / e['base1']:.0%} de la base".replace("%", " %")))
             if e.get("dias") and e["dias"] < env["dias_base"]:
