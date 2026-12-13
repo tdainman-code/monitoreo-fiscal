@@ -233,6 +233,17 @@ _r = cl.post(f"/f399/{C2}", data=_d)
 ok(_r.status_code == 200 and _r.mimetype == "application/zip", "F.399: baja el ZIP con el formulario y el Excel")
 _d["d0_importe"] = "300"
 ok("tienen que ser iguales" in cl.post(f"/f399/{C2}", data=_d).text, "F.399: avisa si los destinos no suman la BAJA")
+# 13/12/2026: Compras y APOC muestra el detalle de las compras a proveedores de la base APOC (lo que dice el cuadro)
+import datetime as _dtm  # noqa: E402
+_hoy = _dtm.date.today(); _perA = f"{_hoy.year}-{_hoy.month:02d}"
+escribir(f"{D}/apoc/apoc.json", {"30999999996": {"desde": "2020-01-01", "fechas": ["2020-01-01"], "detalle": "prueba"}})
+escribir(f"{D}/{C2}/libro_iva/{_perA}.json", {"periodo": _perA, "comprobantes_compras": [
+    {"cuit": "30999999996", "nombre": "PROVEEDOR APOC DE PRUEBA", "fecha": f"01/{_hoy.month:02d}/{_hoy.year}", "tipo": 1,
+     "punto_venta": 3, "numero": 77, "neto": 1000.0, "iva": 210.0, "total": 1210.0}], "comprobantes_ventas": []})
+_hc = cl.get(f"/cliente/{C2}/compras").text
+ok("Compras a proveedores de la base APOC" in _hc and "PROVEEDOR APOC DE PRUEBA" in _hc and "ALTO" in _hc,
+   "Compras y APOC: detalle de las compras a proveedores de la base APOC")
+os.remove(f"{D}/{C2}/libro_iva/{_perA}.json"); os.remove(f"{D}/apoc/apoc.json")
 from openpyxl import Workbook as _WB  # noqa: E402
 _wb = _WB(); _ws = _wb.active; _ws.title = "Registro 1"
 _ws.append(["Identificador de registro", "CUIT", "Identificación del envío", "Período", "Tipo liquidación", "Número de liquidación", "Días base", "Cantidad Registros 04"])

@@ -1173,7 +1173,9 @@ def apoc_12_meses(cuit: str, hoy: date | None = None) -> dict:
                 m = re.search(r"(\d{2})/(\d{2})/(\d{4})", str(c.get("fecha") or ""))
                 f = f"{m[3]}-{m[2]}-{m[1]}" if m else str(c.get("fecha") or "")[:10] or f"{per}-01"
                 filas.append({"periodo": per, "proveedor": c.get("nombre", ""), "cuit": c.get("cuit"), "iva": float(c.get("iva") or 0),
-                              "alto": not b.get("desde") or f >= b["desde"]})
+                              "alto": not b.get("desde") or f >= b["desde"], "fecha": f, "tipo": c.get("tipo"),
+                              "punto_venta": c.get("punto_venta"), "numero": c.get("numero"),
+                              "total": float(c.get("total") or 0), "apoc_desde": b.get("desde") or ""})
     obs = [o for o in ((_leer(os.path.join(DATOS, cuit, "conciliacion", "observados_cruce.json")) or {}).get("filas") or [])
            if str(o.get("Riesgo", "")).upper().startswith("ALTO")]
     alto = [x for x in filas if x["alto"]]

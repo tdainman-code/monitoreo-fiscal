@@ -74,6 +74,26 @@ def base_apoc() -> set[str] | None:
         return {m for linea in f for m in re.findall(r"(?<!\d)(\d{11})(?!\d)", linea.replace("-", ""))}
 
 
+def compras_base_apoc(cuit: str) -> list[dict] | None:
+    """Compras del Libro IVA a proveedores de la base APOC (con fecha de inclusión), sin entrar a ARCA. None = no hay base."""
+    try:
+        base = _leer_json(os.path.join(DATOS, "apoc", "apoc.json"))
+    except (OSError, ValueError):
+        base = None
+    if not base:
+        return None
+    from . import cruce_apoc
+    out = []
+    for x in cruce_apoc.cruzar(cuit, base)["compras_apoc"]:
+        f = x["fecha"]
+        out.append({"Período": x["periodo"], "Fecha": f"{f[8:10]}/{f[5:7]}/{f[:4]}" if len(f) >= 10 else f,
+                    "Comprobante": x.get("tipo"), "Pto. venta": x.get("punto_venta"), "Número": x.get("numero"),
+                    "CUIT emisor": x.get("cuit_proveedor"), "Emisor": x.get("proveedor"), "Neto gravado": x["neto"],
+                    "IVA": x["iva"], "Total": x["total"], "En base APOC desde": x.get("apoc_desde") or "sin fecha",
+                    "Riesgo": x["riesgo"], "Motivo": x["motivo"]})
+    return sorted(out, key=lambda f: (f["Riesgo"] != "ALTO", f["Período"]), reverse=False)
+
+
 def _clave(cuit, tipo, pv, num):
     return (str(cuit).strip().lstrip("0"), int(tipo), int(pv), int(num))
 
@@ -747,6 +767,16 @@ def generar(cuit: str, nombre: str, ruta: str) -> dict | None:
          ["Fecha", "Comprobante", "Pto. venta", "Número", "CUIT emisor", "Emisor", "IVA", "Total", "Anulación",
           "En Libro IVA", "Riesgo", "Historia en las DDJJ"],
          lambda f: ROJO_FUERTE if f["Riesgo"].startswith("ALTO") else AMARILLO if f["Riesgo"].startswith(("Revisar", "Neutro")) else None)
+    # 13/12/2026 (Gaby: "decís que tiene APOC y no aparece en el Excel"): compras del Libro IVA a proveedores que están
+    # en la BASE APOC de ARCA (no solo los observados de Nuestra Parte), con el riesgo según la fecha de inclusión.
+    ap = compras_base_apoc(cuit)
+    hoja("Proveedores en base APOC",
+         "Compras del Libro IVA (últimos 5 años bajados) a proveedores que figuran en la base APOC de ARCA. ALTO = factura "
+         "de la fecha de inclusión del proveedor o posterior; MEDIO = anterior a la inclusión (defendible). "
+         + ("" if ap is not None else "Sin verificar: todavía no se bajó la base APOC."), ap or [],
+         ["Período", "Fecha", "Comprobante", "Pto. venta", "Número", "CUIT emisor", "Emisor", "Neto gravado", "IVA",
+          "Total", "En base APOC desde", "Riesgo", "Motivo"],
+         lambda f: ROJO_FUERTE if f["Riesgo"] == "ALTO" else AMARILLO)
     os.makedirs(os.path.join(DATOS, cuit, "conciliacion"), exist_ok=True)
     with open(os.path.join(DATOS, cuit, "conciliacion", "compras_bc_fuera_libro.json"), "w", encoding="utf-8") as f:
         json.dump({"fecha": date.today().isoformat(), "por_mes": r["bc_fuera_libro"]}, f, ensure_ascii=False, indent=1)

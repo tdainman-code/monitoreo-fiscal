@@ -546,6 +546,11 @@ def cliente_seccion(cuit, seccion):
             s["resultado"] = analisis.analizar_resultado(analisis.resultado_mensual(cuit, desde=r_desde, hasta=r_hasta))
         elif ej.isdigit():
             s["resultado"] = analisis.analizar_resultado(analisis.resultado_mensual(cuit, int(ej)))
+    if seccion == "compras":                       # 13/12/2026: el detalle de lo que dice el cuadro («Base APOC»)
+        try:
+            s = {**s, "apoc12": datos.apoc_12_meses(cuit)}
+        except Exception:
+            pass
     if seccion == "ventas_bancos":
         _vb, _vl = _ventas_bancos(cuit)
         s = {**s, "vb": _vb, "vb_periodos": sorted(_vl)}

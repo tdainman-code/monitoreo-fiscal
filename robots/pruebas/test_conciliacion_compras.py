@@ -150,5 +150,20 @@ chk("cartel de Nuestra Parte: 'tenés 9 al 11/11/2026'", _ro.cantidad_cartel("Co
 from robots import robot_libro_iva as _rl  # noqa: E402
 chk("versiones a bajar: la original de un período rectificado", _rl.versiones_a_bajar(lv, "2026-04") == [] and
     (os.remove(os.path.join(lv, "versiones", "2026-04_s0.json")) or _rl.versiones_a_bajar(lv, "2026-04") == [0]))
+# 13/12/2026: hoja «Proveedores en base APOC» (compras del Libro IVA a proveedores de la base de ARCA)
+from robots import conciliacion as _cc  # noqa: E402
+_cb = "30888888885"
+os.makedirs(os.path.join(TMP, "apoc"), exist_ok=True)
+os.makedirs(os.path.join(TMP, _cb, "libro_iva"), exist_ok=True)
+import datetime as _dt  # noqa: E402
+_p = f"{_dt.date.today().year}-{_dt.date.today().month:02d}"
+json.dump({"30999999996": {"desde": "2026-01-10", "fechas": [], "detalle": ""}}, open(os.path.join(TMP, "apoc", "apoc.json"), "w"))
+json.dump({"comprobantes_compras": [{"cuit": "30999999996", "nombre": "PROV", "fecha": f"15/{_p[5:]}/{_p[:4]}", "tipo": 1,
+                                     "punto_venta": 1, "numero": 5, "neto": 100.0, "iva": 21.0, "total": 121.0}]},
+          open(os.path.join(TMP, _cb, "libro_iva", f"{_p}.json"), "w"))
+_ap = _cc.compras_base_apoc(_cb)
+chk("base APOC: compra a proveedor de la base, riesgo ALTO", _ap and _ap[0]["Riesgo"] == "ALTO" and _ap[0]["IVA"] == 21.0)
+os.remove(os.path.join(TMP, "apoc", "apoc.json"))
+chk("base APOC: sin base bajada = sin verificar", _cc.compras_base_apoc(_cb) is None)
 print("OK" if ok else "FALLÓ")
 sys.exit(0 if ok else 1)
