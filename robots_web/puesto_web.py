@@ -144,7 +144,7 @@ def registrar(app, A):
                 flash(str(e), "error")
             return redirect(url_for("puesto_estadistica", cuit=cuit))
         return render_template("puesto_estadistica.html", c=info, e=pu.estadistica(cuit), est=pu.estacionalidad(cuit),
-                               dias=pu.DIAS, meses=pu.MESES)
+                               dias=pu.DIAS, meses=pu.MESES, ap=pu.apertura(cuit), rk=pu.ranking(cuit))
 
     @app.route("/puesto/<cuit>/plan")
     @A.requiere_login

@@ -548,3 +548,125 @@ def ajuste_acreditaciones(cuit: str, fecha: dt.date, pesos_dow: list[float] | No
     dias = [fecha.replace(day=d) for d in range(fecha.day, fin + 1)]
     tot = sum(pesos_dow[d.weekday()] for d in dias) or 1
     return {**base, "ajuste": round(falta * pesos_dow[fecha.weekday()] / tot, 2)}
+
+
+# ------------------------------------------------------------------ apertura por tipo de cliente y rankings — 13/12/2026
+LETRA_A = {1, 2, 3, 4, 5, 39, 51, 52, 53, 201, 202, 203}
+NOTAS_CREDITO = {3, 8, 13, 53, 113, 203, 208, 213}
+TIPOS_CLIENTE = [("ri", "Responsables inscriptos (A)"), ("lp", "Líquidos producto"),
+                 ("mono", "Monotributistas / exentos (B con CUIT)"), ("cf", "Consumidor final")]
+
+
+def tipo_cliente(c: dict) -> str:
+    t = int(c.get("tipo") or 0)
+    if t in TIPOS_LP:
+        return "lp"
+    if t in LETRA_A:
+        return "ri"
+    doc = re.sub(r"\D", "", str(c.get("cuit") or "")).lstrip("0")
+    return "mono" if len(doc) == 11 and doc[:2] in ("20", "23", "24", "27", "30", "33", "34") else "cf"
+
+
+def apertura(cuit: str, hasta: dt.date | None = None, meses: int = 12) -> dict:
+    """Por mes y en total: cantidad de comprobantes (sin notas de crédito), importe (las notas de crédito restan),
+    % sobre el total y promedio por día con facturación, para RI, LP, monotributistas/exentos y consumidor final."""
+    hasta = hasta or dt.date.today()
+    a, m = hasta.year, hasta.month
+    pers = []
+    for _ in range(meses):
+        m -= 1
+        if m == 0:
+            a, m = a - 1, 12
+        pers.append(f"{a}-{m:02d}")
+    out: dict = {}
+    for per in sorted(pers):
+        d = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{per}.json"), None)
+        if not d or d.get("comprobantes_ventas") is None:
+            continue
+        fila = {k: {"n": 0, "importe": 0.0} for k, _ in TIPOS_CLIENTE}
+        dias = set()
+        for c in d["comprobantes_ventas"]:
+            k = tipo_cliente(c)
+            t = int(c.get("tipo") or 0)
+            imp = float(c.get("total") or 0)
+            if t in NOTAS_CREDITO:
+                fila[k]["importe"] -= abs(imp)
+            else:
+                fila[k]["importe"] += imp
+                fila[k]["n"] += 1
+            f = _fecha(c.get("fecha"))
+            if f:
+                dias.add(f)
+        tot = sum(v["importe"] for v in fila.values())
+        for v in fila.values():
+            v["importe"] = round(v["importe"], 2)
+            v["pct"] = round(v["importe"] / tot, 4) if tot else 0.0
+            v["diario"] = round(v["importe"] / len(dias), 2) if dias else 0.0
+            v["n_diario"] = round(v["n"] / len(dias), 1) if dias else 0.0
+        out[per] = {"tipos": fila, "total": round(tot, 2), "n": sum(v["n"] for v in fila.values()), "dias": len(dias)}
+    dias_t = sum(x["dias"] for x in out.values())
+    tot_t = sum(x["total"] for x in out.values())
+    total = {}
+    for k, _ in TIPOS_CLIENTE:
+        n = sum(x["tipos"][k]["n"] for x in out.values())
+        imp = round(sum(x["tipos"][k]["importe"] for x in out.values()), 2)
+        total[k] = {"n": n, "importe": imp, "pct": round(imp / tot_t, 4) if tot_t else 0.0,
+                    "diario": round(imp / dias_t, 2) if dias_t else 0.0, "n_diario": round(n / dias_t, 1) if dias_t else 0.0,
+                    "mensual": round(imp / len(out), 2) if out else 0.0, "n_mensual": round(n / len(out), 1) if out else 0.0}
+    return {"meses": out, "total": total, "total_importe": round(tot_t, 2), "dias": dias_t, "tipos": TIPOS_CLIENTE}
+
+
+def _producto_nombre(descripcion: str, prods: list[dict]) -> str:
+    from . import puesto_avisos as pav
+    b = pav.producto_base(descripcion, prods)
+    if b:
+        return b["producto"]
+    w = re.sub(r"[^A-Za-zÁÉÍÓÚÑáéíóúñ ]", " ", (descripcion or "").split("(")[0]).split()
+    return w[0].capitalize() if w else "?"
+
+
+def ranking(cuit: str, dias: int = 90, hoy: dt.date | None = None, n: int = 10) -> dict:
+    """Qué compra (DTV: kilos; avisos de los proveedores para el LP: bultos e importe sugerido) y qué vende (renglones de
+    las facturas hechas con el facturador del sistema: cantidad e importe). Agrupado por producto de la tabla."""
+    from . import facturador as fz
+    from . import puesto_avisos as pav
+    hoy = hoy or dt.date.today()
+    desde = (hoy - dt.timedelta(days=dias)).isoformat()
+    prods = productos(cuit)
+    dtv: dict = {}
+    for d in dtv_lista(cuit):
+        if (d.get("carga") or d.get("emision") or "")[:10] < desde or (d.get("estado") or "").lower() in ("anulado", "no admitido", "rechazado"):
+            continue
+        for c in d.get("carga_detalle") or []:
+            k = _producto_nombre(c.get("producto") or "", prods)
+            x = dtv.setdefault(k, {"kilos": 0.0, "dtv": 0})
+            x["kilos"] += (c.get("arribo") or {}).get("total") or (c.get("envio") or {}).get("total") or 0
+            x["dtv"] += 1
+    lp: dict = {}
+    for r in pav.lista(cuit):
+        if (r.get("fecha") or "") < desde:
+            continue
+        k = _producto_nombre(r["producto"], prods)
+        x = lp.setdefault(k, {"bultos": 0.0, "importe": 0.0})
+        x["bultos"] += r.get("bultos") or 0
+        x["importe"] += r.get("importe") or 0
+    ven: dict = {}
+    sin_detalle = 0.0
+    for lo in fz.lotes(cuit):
+        if lo.get("estado") == "anulado":
+            continue
+        for it in lo.get("items") or []:
+            if not it.get("incluir", True) or (it.get("fecha_serv") or lo.get("creado", "")[:10]) < desde:
+                continue
+            con = it.get("concepto") or ""
+            b = pav.producto_base(con, prods)
+            if not b:
+                sin_detalle += float(it.get("importe") or 0)
+                continue
+            x = ven.setdefault(b["producto"], {"renglones": 0, "importe": 0.0})
+            x["renglones"] += 1
+            x["importe"] += float(it.get("importe") or 0)
+    top = lambda dic, campo: [(k, {kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()})  # noqa: E731
+                              for k, v in sorted(dic.items(), key=lambda x: -x[1][campo])[:n]]
+    return {"dias": dias, "dtv": top(dtv, "kilos"), "lp": top(lp, "importe"), "ventas": top(ven, "importe"),
+            "ventas_sin_detalle": round(sin_detalle, 2)}

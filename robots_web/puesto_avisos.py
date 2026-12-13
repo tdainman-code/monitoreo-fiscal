@@ -57,7 +57,7 @@ def _txt(v) -> str:
 
 
 def _sin_acentos(t: str) -> str:
-    return unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode()
+    return unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode()
 
 
 def fecha(v) -> str:

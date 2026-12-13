@@ -35,4 +35,32 @@ Faltan {{ e.faltan|length }} mes(es) de Libro IVA: {{ e.faltan|join(', ') }}. <b
 <table class="tabla"><tr><th>Mes</th>{% for m in meses %}<th>{{ m[:3] }}</th>{% endfor %}</tr>
 <tr><td>Propio</td>{% for v in est.mes %}<td class="num">{{ v|dec if v is not none else '—' }}</td>{% endfor %}</tr>
 <tr><td>Mercado</td>{% for v in est.mercado %}<td class="num">{{ v|dec if v is not none else '—' }}</td>{% endfor %}</tr></table>
+
+<h2 id="apertura">A quién se factura</h2>
+{% if ap.meses %}
+{% macro pct(v) %}{{ '%.1f'|format(v * 100) }} %{% endmacro %}
+<table class="tabla"><tr><th></th>{% for k, nom in ap.tipos %}<th colspan="3" style="text-align:center">{{ nom }}</th>{% endfor %}<th>Total</th></tr>
+<tr><th>Mes</th>{% for k, nom in ap.tipos %}<th class="num">Cant.</th><th class="num">Importe</th><th class="num">%</th>{% endfor %}<th class="num">Importe</th></tr>
+{% for per, x in ap.meses.items() %}<tr><td>{{ per }}</td>{% for k, nom in ap.tipos %}{% set v = x.tipos[k] %}
+<td class="num">{{ v.n }}</td><td class="num">{{ v.importe|pesos }}</td><td class="num">{{ pct(v.pct) }}</td>{% endfor %}<td class="num"><b>{{ x.total|pesos }}</b></td></tr>{% endfor %}
+<tr style="font-weight:bold"><td>Promedio mensual</td>{% for k, nom in ap.tipos %}{% set v = ap.total[k] %}
+<td class="num">{{ v.n_mensual|dec }}</td><td class="num">{{ v.mensual|pesos }}</td><td class="num">{{ pct(v.pct) }}</td>{% endfor %}<td class="num">{{ (ap.total_importe / (ap.meses|length))|pesos }}</td></tr>
+<tr style="font-weight:bold"><td>Promedio diario <span class="sutil">({{ ap.dias }} días con facturas)</span></td>{% for k, nom in ap.tipos %}{% set v = ap.total[k] %}
+<td class="num">{{ v.n_diario|dec }}</td><td class="num">{{ v.diario|pesos }}</td><td class="num"></td>{% endfor %}<td class="num">{{ (ap.total_importe / ap.dias)|pesos if ap.dias }}</td></tr>
+</table>
+<p class="sutil">RI = facturas A. Monotributistas / exentos = B a un CUIT. Consumidor final = B sin CUIT (con o sin DNI). Las notas de crédito restan del importe y no cuentan en la cantidad.</p>
+{% else %}<p class="sutil">Sin Libros IVA bajados.</p>{% endif %}
+
+<h2 id="ranking">Qué compra y qué vende (últimos {{ rk.dias }} días)</h2>
+<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
+<div class="caja" style="padding:10px;min-width:260px"><b>Compra · DTV (kilos)</b>
+{% if rk.dtv %}<table class="tabla">{% for k, v in rk.dtv %}<tr><td>{{ loop.index }}. {{ k }}</td><td class="num">{{ '{:,.0f}'.format(v.kilos).replace(',', '.') }} kg</td><td class="num sutil">{{ v.dtv }} DTV</td></tr>{% endfor %}</table>
+{% else %}<p class="sutil">Sin DTV bajados (ficha → Bajar DTV).</p>{% endif %}</div>
+<div class="caja" style="padding:10px;min-width:260px"><b>Compra · líquido producto (avisos de proveedores)</b>
+{% if rk.lp %}<table class="tabla">{% for k, v in rk.lp %}<tr><td>{{ loop.index }}. {{ k }}</td><td class="num">{{ '%g'|format(v.bultos) }} bultos</td><td class="num">{{ v.importe|pesos }}</td></tr>{% endfor %}</table>
+{% else %}<p class="sutil">Sin avisos cargados.</p>{% endif %}</div>
+<div class="caja" style="padding:10px;min-width:260px"><b>Vende · facturación</b>
+{% if rk.ventas %}<table class="tabla">{% for k, v in rk.ventas %}<tr><td>{{ loop.index }}. {{ k }}</td><td class="num">{{ v.renglones }} renglones</td><td class="num">{{ v.importe|pesos }}</td></tr>{% endfor %}</table>{% endif %}
+<p class="sutil">Sale de las facturas hechas con el facturador del sistema (ARCA no informa el detalle de lo vendido).{% if rk.ventas_sin_detalle %} {{ rk.ventas_sin_detalle|pesos }} facturados con un concepto genérico, sin producto.{% endif %}</p></div>
+</div>
 {% endblock %}

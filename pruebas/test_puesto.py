@@ -198,5 +198,22 @@ chk(_aj["acreditado"] == 470500.5 and _aj["facturado"] == 0 and _aj["ajuste"] ==
 chk(pu.ajuste_acreditaciones(_C3, dt.date(2026, 12, 11), _pesos)["acreditado"] == 350000,
     "acreditaciones: solo cuenta las de días anteriores")
 chk(pu.ajuste_acreditaciones(_C3, dt.date(2027, 1, 5), _pesos)["ajuste"] == 0, "acreditaciones: mes sin acreditaciones, sin ajuste")
+# Apertura por tipo de cliente (RI, LP, monotributistas, CF) y ranking (datos inventados)
+_C4 = "20000000035"; _d4 = os.path.join(pu.datos.DATOS, _C4, "libro_iva"); os.makedirs(_d4, exist_ok=True)
+_vv = [{"fecha": "2026-11-02", "tipo": 1, "cuit": "30000000007", "total": 1210.0},
+       {"fecha": "2026-11-02", "tipo": 6, "cuit": "20111111112", "total": 500.0},
+       {"fecha": "2026-11-03", "tipo": 6, "cuit": "", "total": 300.0},
+       {"fecha": "2026-11-03", "tipo": 6, "cuit": "12345678", "total": 200.0},
+       {"fecha": "2026-11-03", "tipo": 8, "cuit": "", "total": 100.0},
+       {"fecha": "2026-11-03", "tipo": 60, "cuit": "30000000007", "total": 890.0}]
+with open(os.path.join(_d4, "2026-11.json"), "w") as fh:
+    json.dump({"comprobantes_ventas": _vv, "comprobantes_compras": []}, fh)
+_ap = pu.apertura(_C4, dt.date(2026, 12, 13))
+_t = _ap["meses"]["2026-11"]["tipos"]
+chk(_t["ri"]["n"] == 1 and _t["mono"]["n"] == 1 and _t["cf"]["n"] == 2 and _t["cf"]["importe"] == 400 and _t["lp"]["importe"] == 890
+    and _ap["meses"]["2026-11"]["total"] == 3000 and _t["ri"]["pct"] == round(1210 / 3000, 4) and _t["cf"]["diario"] == 200,
+    f"apertura: RI, LP, monotributistas y CF con cantidad, importe, % y promedio diario ({_t})")
+_rk = pu.ranking(C, 3650, dt.date(2026, 12, 13))
+chk(_rk["dtv"] and _rk["dtv"][0][0] == "Papa" and isinstance(_rk["ventas"], list), f"ranking: qué compra por DTV ({_rk['dtv'][:1]})")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
