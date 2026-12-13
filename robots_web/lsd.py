@@ -188,8 +188,6 @@ def controlar(d: dict, f931_presentado: dict | None = None, socios: list[str] | 
 CAMPOS_CLAVE = {
     "Cantidad de días no trabajados": ("revisar", "sin concepto de días no trabajados: quien trabaja parte del mes (alta, "
                                                   "baja, licencia) va con los días mal en el F.931"),
-    "Detracción Contribución SAC": ("revisar", "sin concepto de detracción sobre el aguinaldo: revisar el F.931 de junio "
-                                               "y de diciembre (SAC)"),
     "Remuneración bruta": ("error", "sin concepto para la remuneración bruta"),
     "Base imponible 1": ("error", "sin concepto para la base imponible 1"),
     "Cantidad de días Trabajados": ("error", "sin concepto para los días trabajados"),
@@ -222,6 +220,8 @@ def leer_config(contenido: bytes) -> dict:
 
 
 def controlar_config(campos: dict[str, list[str]]) -> dict:
+    # 13/12/2026: "Detracción Contribución SAC" vacío NO es problema: con esa configuración Onvio igual detrae la mitad
+    # sobre el aguinaldo (visto en el 2do SAC 2026 de un cliente: 3.501,84 del mes + 1.750,92 del SAC).
     al, vacios = [], []
     for k, vals in campos.items():
         if not vals or all(re.fullmatch(r"(?i)ninguno|nan|false", v) for v in vals):
@@ -229,6 +229,10 @@ def controlar_config(campos: dict[str, list[str]]) -> dict:
     for clave, (nivel, texto) in CAMPOS_CLAVE.items():
         if any(k.startswith(clave) for k in vacios):
             al.append((nivel, f"{clave}: {texto}"))
+    for b, dif in (("Base imponible 4", "L291"), ("Base imponible 8", "L282")):
+        if any(v.startswith(dif) for v in campos.get(b) or []):
+            al.append(("revisar", f"{b} suma la base diferencial de obra social ({dif}) además de la base común: a los de "
+                                  "tiempo parcial con diferencial la base de obra social les sale casi al doble"))
     tipo = next((v[0] for k, v in campos.items() if k.startswith("Tipo de Empleador") and v), "")
     red = next((v[0] for k, v in campos.items() if k.startswith("Corresponde Reducciones") and v), "")
     dias_sin = next((v for k, v in campos.items() if re.search(r"(?i)d[ií]as que no generan cargas", k)), [])

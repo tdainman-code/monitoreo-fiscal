@@ -129,8 +129,8 @@ _s2.append(["B976 - Detracción", "Ninguno"])
 _bc = _io.BytesIO(); _wc.save(_bc)
 _cf = lsd.controlar_config(lsd.leer_config(_bc.getvalue()))
 _tc = " | ".join(t for _, t in _cf["alertas"])
-chk("días no trabajados" in _tc and "aguinaldo" in _tc and "Base imponible 1" not in _tc and "Base imponible 6" in _cf["vacios"],
-    f"configuración del LSD: avisa días no trabajados y detracción del SAC sin concepto ({_tc})")
+chk("días no trabajados" in _tc and "aguinaldo" not in _tc and "Base imponible 1" not in _tc and "Base imponible 6" in _cf["vacios"],
+    f"configuración del LSD: avisa días no trabajados sin concepto; la detracción del SAC vacía no es problema ({_tc})")
 
 
 # ------------------------------------------------------------------ TXT del Libro de Sueldos Digital (largo fijo)
