@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block titulo %}Revisar el Libro de Sueldos Digital{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('sueldos_lista') }}">← Sueldos</a></p>
+<h1>🔎 Revisar el Libro de Sueldos Digital antes de subirlo</h1>
+<p class="sutil">En Onvio: Sueldos y Jornales → Libro de Sueldos Digital → tildar <b>Generar reporte de control</b> → Emitir. Subí acá la planilla que baja (<b>ReporteEXP_LSD_….xls</b>). No cambia nada: dice qué está mal o hay que mirar antes de presentarlo en ARCA.</p>
+<form method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<input type="file" name="archivo" accept=".xls,.xlsx"> <button>Revisar</button></form>
+{% if r %}{% set e = r.envio %}
+<h2>{{ r.cliente or e.cuit }} · período {{ e.periodo[4:6] }}/{{ e.periodo[:4] }} · liquidación {{ e.numero }} ({{ e.tipo }})</h2>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
+<div class="kpi"><span class="sutil">Empleados</span><b>{{ r.totales.empleados }}</b></div>
+<div class="kpi"><span class="sutil">Remuneración bruta</span><b>{{ r.totales.bruta|pesos }}</b></div>
+<div class="kpi"><span class="sutil">Neto a cobrar</span><b>{{ r.totales.neto|pesos }}</b></div>
+<div class="kpi {{ 'rojo' if r.errores }}"><span class="sutil">Errores</span><b>{{ r.errores }}</b></div>
+<div class="kpi amarillo"><span class="sutil">Para revisar</span><b>{{ r.revisar }}</b></div></div>
+{% for nivel, t in r.alertas %}<p style="color:{{ '#b91c1c' if nivel == 'error' else '#b45309' }}">{{ '⛔' if nivel == 'error' else '⚠' }} {{ t }}</p>{% endfor %}
+<table class="tabla"><tr><th>Legajo</th><th>CUIL</th><th>Dependencia</th><th class="num">Días</th><th class="num">Remuneración bruta</th><th class="num">Descuentos</th><th class="num">Neto</th><th>Obra social</th><th>Alertas</th></tr>
+{% for x in r.empleados|sort(attribute='alertas', reverse=True) %}<tr><td>{{ x.legajo }}</td><td>{{ x.cuil }}</td><td>{{ x.dependencia }}</td><td class="num">{{ x.dias }}</td>
+<td class="num">{{ x.bruta|pesos if x.bruta is defined }}</td><td class="num">{{ x.debitos|pesos }}</td><td class="num">{{ x.neto|pesos }}</td><td>{{ x.obra_social }}</td>
+<td>{% for nivel, t in x.alertas %}<div style="color:{{ '#b91c1c' if nivel == 'error' else '#b45309' }}">{{ '⛔' if nivel == 'error' else '⚠' }} {{ t }}</div>{% endfor %}</td></tr>{% endfor %}</table>
+{% endif %}
+{% endblock %}

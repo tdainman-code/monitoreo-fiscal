@@ -60,5 +60,57 @@ chk("2 rectificativas" in t("2026-08") and "no remunerativo alto" in t("2026-08"
 chk("no cierra" in t("2026-09") and "pagado" not in t("2026-09"), "F.931 que no cierra; pagado completo sin alerta")
 chk("pagado 1.000.000 contra" in t("2026-10"), "pagos de seguridad social que no alcanzan (el IVA no cuenta)")
 chk(C in su.clientes_con_sueldos(), "lista de clientes con F.931")
+
+
+# ------------------------------------------------------------------ Libro de Sueldos Digital (reporte de control de Onvio)
+import io as _io  # noqa: E402
+from openpyxl import Workbook  # noqa: E402
+from robots_web import lsd  # noqa: E402
+
+
+def _reporte():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Registro 1"
+    ws.append(["Identificador de registro", "CUIT", "Identificación del envío", "Período", "Tipo liquidación",
+               "Número de liquidación", "Días base", "Cantidad Registros 04"])
+    ws.append(["01", C, "SJ", "202611", "M", "00001", "30", "000003"])
+    ws = wb.create_sheet("Registro 2")
+    ws.append(["Identificador de registro", "CUIL", "Legajo", "Dependencia de Revista", "CBU",
+               "Cant. de días para proporcionar el tope", "Fecha de pago", "Fecha de rúbrica", "Forma de pago"])
+    for cuil, leg, fp, cbu in (("20000000019", "1", "3", "0000000000000000000001"), ("20000000027", "2", "1", ""),
+                               ("20000000035", "3", "3", "")):
+        ws.append(["02", cuil, leg, "ADMINISTRACION", cbu, "030", "20261204", "", fp])
+    ws = wb.create_sheet("Registro 3")
+    ws.append(["Identificador de registro", "CUIL", "Código Concepto", "Cantidad", "Unidades", "Importe", "Débito/Crédito", "Período ajuste"])
+    ws.append(["03", "20000000019", "100", "0", "", "1000000,00", "C", ""])
+    ws.append(["03", "20000000019", "400", "0", "", "170000,00", "D", ""])
+    ws.append(["03", "20000000027", "100", "0", "", "500000,00", "C", ""])
+    ws.append(["03", "20000000035", "100", "0", "", "1000000,00", "C", ""])
+    ws.append(["03", "20000000035", "108", "0", "", "700000,00", "D", ""])
+    ws.append(["03", "20000000035", "400", "0", "", "51000,00", "D", ""])
+    ws = wb.create_sheet("Registro 4")
+    cab = ["Identificador de registro", "CUIL", "Marca CCT", "Marca SCVO", "Código Obra social", "Situación de Revista 1",
+           "Día inicio Situación de Revista 1", "Situación de Revista 2", "Día inicio Situación de Revista 2",
+           "Cant. días trabajados", "Remuneración bruta", "Base imponible 1", "Base imponible 9", "Importe a detraer"]
+    ws.append(cab)
+    ws.append(["04", "20000000019", "1", "1", "119302", "1", "01", "", "00", "30", "1000000", "1000000", "1000000", "7003.68"])
+    ws.append(["04", "20000000027", "0", "0", "000000", "1", "01", "", "00", "30", "500000", "500000", "500000", "7003.68"])
+    ws.append(["04", "20000000035", "1", "1", "119302", "1", "01", "", "00", "09", "300000", "300000", "300000", "2101.10"])
+    wb.create_sheet("Registro 5").append(["Identificador de registro", "CUIL del trabajador"])
+    b = _io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
+_r = lsd.controlar(lsd.leer(_reporte()), {"Empleados": 4, "Remuneración total (con no remunerativos)": 1_800_000})
+_al = {e["legajo"]: " | ".join(t for _, t in e["alertas"]) for e in _r["empleados"]}
+chk(_r["totales"]["empleados"] == 3 and _r["totales"]["bruta"] == 1_800_000, "LSD: lee envío, empleados, conceptos y registro 04")
+chk(not _al["1"], f"LSD: un empleado bien no tiene alertas ({_al['1']})")
+chk("sin obra social" in _al["2"] and "ningún descuento" in _al["2"], "LSD: sin obra social y sin descuentos (¿empleado o socio?)")
+chk("a favor suman" in _al["3"] and "situación de revista no cambia" in _al["3"] and "sin CBU" in _al["3"],
+    "LSD: descuento de días cargado como débito, días parciales sin cambio de revista, acreditación sin CBU")
+chk(any("4 empleados" in t for _, t in _r["alertas"]) and any("rúbrica" in t for _, t in _r["alertas"]),
+    "LSD: contra el F.931 presentado y fecha de rúbrica vacía")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

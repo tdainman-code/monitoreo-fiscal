@@ -2,6 +2,7 @@
 {% block cuerpo %}
 <h1>👥 Sueldos · control de cargas sociales</h1>
 <p class="sutil">Primero controla, no liquida. Por cliente con empleados, mes por mes: F.931 presentado, rectificativas, empleados que cambian, sueldo promedio que cae, no remunerativo alto y pagos de seguridad social contra lo declarado. Sale del F.931 y de los pagos de Cuentas Tributarias que ya baja el robot. Próximamente: el Libro de Sueldos Digital y Onvio.</p>
+<p><a class="boton" href="{{ url_for('sueldos_lsd') }}">🔎 Revisar un Libro de Sueldos Digital antes de subirlo</a></p>
 {% if filas %}<table class="tabla"><tr><th>Cliente</th><th>Encargado</th><th>Último F.931</th><th class="num">Empleados</th><th class="num">Remuneración</th><th class="num">Alertas</th><th>La más nueva</th></tr>
 {% for f in filas %}<tr><td><a href="{{ url_for('sueldos_cliente', cuit=f.cuit) }}">{{ f.nombre }}</a></td><td>{{ f.encargado }}</td><td>{{ f.ultimo }}</td>
 <td class="num">{{ f.empleados if f.empleados is not none }}</td><td class="num">{{ f.remuneracion|pesos if f.remuneracion is not none }}</td>

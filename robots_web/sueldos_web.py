@@ -44,3 +44,32 @@ def registrar(app, A):
             flash("Pedidos el F.931 de 12 meses y los pagos de Cuentas Tributarias", "ok")
             return redirect(url_for("sueldos_cliente", cuit=cuit))
         return render_template("sueldos_cliente.html", c=A._cliente_info(cuit), s=su.control(cuit))
+
+
+def registrar_lsd(app, A):
+    from . import lsd
+
+    @app.route("/sueldos/lsd", methods=["GET", "POST"])
+    @A.requiere_login
+    def sueldos_lsd():
+        """Revisar el Libro de Sueldos Digital antes de subirlo: el reporte de control que baja Onvio al emitir."""
+        r = None
+        if request.method == "POST":
+            A._controlar_csrf()
+            a = request.files.get("archivo")
+            try:
+                if not a or not a.filename:
+                    raise lsd.ErrorLSD("Elegí el reporte de control (ReporteEXP_LSD_….xls)")
+                d = lsd.leer(a.read()[:20_000_000])
+                cuit = d["envio"]["cuit"]
+                if cuit and not A._puede(cuit):
+                    raise lsd.ErrorLSD("Ese CUIT no está en tu cartera")
+                per = d["envio"]["periodo"]
+                f9 = su.f931(cuit).get(f"{per[:4]}-{per[4:6]}") if cuit and len(per) == 6 else None
+                r = lsd.controlar(d, f9)
+                r["archivo"] = a.filename
+                r["cliente"] = (A._cliente_info(cuit) or {}).get("razon_social", "") if cuit else ""
+                A.usuarios.registrar(session["usuario"], "sueldos: revisar LSD", cuit, A._ip())
+            except lsd.ErrorLSD as e:
+                flash(str(e), "error")
+        return render_template("sueldos_lsd.html", r=r)

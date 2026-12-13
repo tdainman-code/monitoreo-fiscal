@@ -1,0 +1,165 @@
+"""Sueldos · revisión del Libro de Sueldos Digital ANTES de subirlo a ARCA (13/12/2026).
+
+Onvio (Sueldos y Jornales -> Aplicativos externos -> Libro de Sueldos Digital -> Emitir, con "Generar reporte de
+control") baja una planilla con el contenido del envío, una hoja por registro:
+  Registro 1  envío: CUIT, identificación (SJ), período, tipo de liquidación, número, días base, cantidad de reg. 04
+  Registro 2  empleados: CUIL, legajo, dependencia, CBU, días para el tope, fecha de pago, fecha de rúbrica, forma de pago
+  Registro 3  conceptos: CUIL, código, cantidad, unidades, importe, Débito/Crédito, período de ajuste
+  Registro 4  datos para el F.931: situación de revista, días, obra social, remuneración bruta, bases imponibles 1 a 10,
+              importe a detraer (art. 23 Ley 27.541)
+  Registro 5  datos complementarios
+Este módulo lo lee y controla lo que hace que el F.931 salga mal o que ARCA rebote el envío. No modifica nada: dice
+qué revisar (y, más adelante, armará el archivo corregido).
+"""
+from __future__ import annotations
+
+import io
+import re
+
+TOLERANCIA = 1.0
+
+
+class ErrorLSD(Exception):
+    pass
+
+
+def _p(v: float) -> str:
+    return f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _num(v) -> float:
+    t = str(v if v is not None else "").strip()
+    if not t or t.lower() == "nan":
+        return 0.0
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    try:
+        return float(t)
+    except ValueError:
+        return 0.0
+
+
+def _txt(v) -> str:
+    t = "" if v is None else str(v)
+    return "" if t.lower() == "nan" else t.strip()
+
+
+def _hojas(contenido: bytes) -> dict[str, list[dict]]:
+    """Planilla del reporte de control de Onvio -> {"1": [filas], "2": [...], ...} con los títulos como claves."""
+    try:
+        from python_calamine import CalamineWorkbook
+        wb = CalamineWorkbook.from_filelike(io.BytesIO(contenido))
+        hojas = {n: wb.get_sheet_by_name(n).to_python(skip_empty_area=False) for n in wb.sheet_names}
+    except ImportError:
+        try:
+            import pandas as pd
+            hojas = {n: [list(df.columns)] + df.astype(str).values.tolist()
+                     for n, df in pd.read_excel(io.BytesIO(contenido), sheet_name=None, header=None, dtype=str).items()}
+        except Exception as e:
+            raise ErrorLSD(f"No pude abrir la planilla: {e}")
+    out: dict[str, list[dict]] = {}
+    for nombre, filas in hojas.items():
+        m = re.match(r"(?i)\s*registro\s*(\d)", str(nombre))
+        if not m or not filas:
+            continue
+        cab = [_txt(c) for c in filas[0]]
+        out[m[1]] = [{cab[i]: (f[i] if i < len(f) else "") for i in range(len(cab)) if cab[i]}
+                     for f in filas[1:] if any(_txt(x) for x in f)]
+    if "1" not in out or "4" not in out:
+        raise ErrorLSD("No es el reporte de control del Libro de Sueldos Digital (faltan las hojas Registro 1 y Registro 4)")
+    return out
+
+
+def _col(fila: dict, patron: str) -> str:
+    for k, v in fila.items():
+        if re.search(patron, k, re.I):
+            return _txt(v)
+    return ""
+
+
+def leer(contenido: bytes) -> dict:
+    h = _hojas(contenido)
+    r1 = h["1"][0] if h["1"] else {}
+    envio = {"cuit": _col(r1, r"^CUIT"), "identificacion": _col(r1, r"Identificaci"), "periodo": _col(r1, r"Per[ií]odo"),
+             "tipo": _col(r1, r"Tipo"), "numero": _col(r1, r"N[uú]mero"), "dias_base": int(_num(_col(r1, r"D[ií]as base")) or 30),
+             "cantidad_04": int(_num(_col(r1, r"Cantidad")))}
+    emp: dict[str, dict] = {}
+    for f in h.get("2", []):
+        c = _col(f, r"^CUIL")
+        emp[c] = {"cuil": c, "legajo": _col(f, r"Legajo").lstrip("0"), "dependencia": _col(f, r"Dependencia"),
+                  "cbu": re.sub(r"\D", "", _col(f, r"CBU")), "fecha_pago": _col(f, r"Fecha de pago"),
+                  "fecha_rubrica": _col(f, r"r[uú]brica"), "forma_pago": _col(f, r"Forma de pago"), "conceptos": []}
+    for f in h.get("3", []):
+        c = _col(f, r"^CUIL")
+        e = emp.setdefault(c, {"cuil": c, "legajo": "", "dependencia": "", "conceptos": []})
+        e["conceptos"].append({"codigo": _col(f, r"C[oó]digo"), "cantidad": _num(_col(f, r"Cantidad")),
+                               "importe": _num(_col(f, r"Importe")), "dc": _col(f, r"D[eé]bito").upper()[:1]})
+    for f in h["4"]:
+        c = _col(f, r"^CUIL")
+        e = emp.setdefault(c, {"cuil": c, "legajo": "", "dependencia": "", "conceptos": []})
+        e.update({"obra_social": _col(f, r"C[oó]digo Obra social"), "dias": int(_num(_col(f, r"d[ií]as trabajados"))),
+                  "revista": [(_col(f, rf"^Situaci[oó]n de Revista {i}$"), _col(f, rf"D[ií]a inicio Situaci[oó]n de Revista {i}"))
+                              for i in (1, 2, 3)],
+                  "bruta": _num(_col(f, r"Remuneraci[oó]n bruta")), "base1": _num(_col(f, r"^Base imponible 1$")),
+                  "base9": _num(_col(f, r"^Base imponible 9$")), "detraer": _num(_col(f, r"detraer")),
+                  "cct": _col(f, r"Marca CCT"), "scvo": _col(f, r"Marca SCVO"), "modalidad": _col(f, r"modalidad")})
+    return {"envio": envio, "empleados": list(emp.values()), "registro5": len(h.get("5", []))}
+
+
+def controlar(d: dict, f931_presentado: dict | None = None) -> dict:
+    """Alertas por empleado y del envío. Cada alerta: (nivel, texto); nivel 'error' (el F.931 sale mal o rebota) o
+    'revisar' (puede estar bien, hay que mirarlo)."""
+    env, al_env = d["envio"], []
+    emps = [e for e in d["empleados"] if e.get("cuil")]
+    con04 = [e for e in emps if "bruta" in e]
+    if env["cantidad_04"] and env["cantidad_04"] != len(con04):
+        al_env.append(("error", f"el registro 01 dice {env['cantidad_04']} empleados y hay {len(con04)} en el registro 04"))
+    if any(not e.get("fecha_rubrica") for e in emps if "fecha_pago" in e):
+        al_env.append(("revisar", "fecha de rúbrica vacía"))
+    detr_mes = max((e.get("detraer") or 0 for e in con04 if e.get("dias") == env["dias_base"]), default=0)
+    for e in emps:
+        al = []
+        cred = sum(c["importe"] for c in e["conceptos"] if c["dc"] == "C")
+        deb = sum(c["importe"] for c in e["conceptos"] if c["dc"] == "D")
+        e.update({"creditos": round(cred, 2), "debitos": round(deb, 2), "neto": round(cred - deb, 2)})
+        if "bruta" not in e:
+            al.append(("error", "tiene conceptos pero no está en el registro 04 (no va al F.931)"))
+        else:
+            if abs(cred - e["bruta"]) > TOLERANCIA:
+                al.append(("error", f"los conceptos a favor suman {_p(cred)} y la remuneración bruta es {_p(e['bruta'])}: "
+                                    "algún descuento (días no trabajados, ausencias) está cargado como débito en vez de "
+                                    "restar del haber; revisar cómo está asociado el concepto"))
+            if e["bruta"] > 0 and re.fullmatch(r"0*", e.get("obra_social") or ""):
+                al.append(("error", "sin obra social (código 000000) y con remuneración"))
+            if e["bruta"] > 0 and deb == 0:
+                al.append(("error", "no tiene ningún descuento (ni jubilación ni obra social) y sí bases imponibles: el F.931 "
+                                    "calcula aportes que no se retuvieron. ¿Es empleado o es socio/director?"))
+            elif e.get("base1") and deb / e["base1"] < 0.15:
+                al.append(("revisar", f"los descuentos son solo el {deb / e['base1']:.0%} de la base".replace("%", " %")))
+            if e.get("dias") and e["dias"] < env["dias_base"]:
+                rev = [r for r in e.get("revista") or [] if r[0]]
+                if len(rev) <= 1:
+                    al.append(("revisar", f"trabajó {e['dias']} días y la situación de revista no cambia en el mes "
+                                          "(¿alta, baja o licencia sin la situación que corresponde?)"))
+                if detr_mes and abs((e.get("detraer") or 0) - detr_mes * e["dias"] / env["dias_base"]) > 1:
+                    al.append(("revisar", "el importe a detraer no es proporcional a los días"))
+            if e.get("cct") != e.get("scvo") and e.get("cct") in ("0", "1"):
+                al.append(("revisar", "marca de convenio y de seguro de vida distintas"))
+        fp = e.get("forma_pago")
+        if fp == "3" and not e.get("cbu"):
+            al.append(("error", "forma de pago por acreditación en cuenta sin CBU"))
+        if any(c["cantidad"] >= 999 for c in e["conceptos"]):
+            al.append(("revisar", "concepto con cantidad 999"))
+        e["alertas"] = al
+    tot = {"empleados": len(con04), "bruta": round(sum(e["bruta"] for e in con04), 2),
+           "base1": round(sum(e.get("base1") or 0 for e in con04), 2), "neto": round(sum(e["neto"] for e in emps), 2)}
+    if f931_presentado:
+        rem = float(f931_presentado.get("Remuneración total (con no remunerativos)") or 0)
+        n = int(f931_presentado.get("Empleados") or 0)
+        if n and n != tot["empleados"]:
+            al_env.append(("revisar", f"el F.931 presentado tiene {n} empleados y el envío {tot['empleados']}"))
+        if rem and abs(rem - tot["bruta"]) > 100:
+            al_env.append(("revisar", f"el F.931 presentado declara {_p(rem)} y el envío suma {_p(tot['bruta'])}"))
+    return {"envio": env, "alertas": al_env, "empleados": emps, "totales": tot,
+            "errores": sum(1 for a in al_env if a[0] == "error") + sum(1 for e in emps for a in e["alertas"] if a[0] == "error"),
+            "revisar": sum(1 for a in al_env if a[0] == "revisar") + sum(1 for e in emps for a in e["alertas"] if a[0] == "revisar")}

@@ -214,6 +214,16 @@ _ra = cl.post(f"/puesto/{C2}/acreditaciones", data={"csrf": token(cl.get(f"/pues
               "texto": "01/12/2026  Mercado Pago  1.000,00", "cuenta": ""})
 ok(_ra.status_code == 302 and "Mercado Pago" in cl.get(f"/puesto/{C2}/acreditaciones").text, "puesto: carga de acreditaciones")
 ok(cl.get("/sueldos").status_code == 200 and cl.get(f"/sueldos/{C2}").status_code == 200, "sueldos: lista y control por cliente")
+ok(cl.get("/sueldos/lsd").status_code == 200, "sueldos: pantalla para revisar el Libro de Sueldos Digital")
+from openpyxl import Workbook as _WB  # noqa: E402
+_wb = _WB(); _ws = _wb.active; _ws.title = "Registro 1"
+_ws.append(["Identificador de registro", "CUIT", "Identificación del envío", "Período", "Tipo liquidación", "Número de liquidación", "Días base", "Cantidad Registros 04"])
+_ws.append(["01", C2, "SJ", "202611", "M", "00001", "30", "000001"])
+_ws = _wb.create_sheet("Registro 4"); _ws.append(["Identificador de registro", "CUIL", "Código Obra social", "Cant. días trabajados", "Remuneración bruta", "Base imponible 1"])
+_ws.append(["04", "20000000019", "000000", "30", "500000", "500000"])
+_b = _io.BytesIO(); _wb.save(_b); _b.seek(0)
+_rl = cl.post("/sueldos/lsd", data={"csrf": token(cl.get("/sueldos/lsd").text), "archivo": (_b, "ReporteEXP_LSD.xlsx")}, content_type="multipart/form-data")
+ok(_rl.status_code == 200 and "sin obra social" in _rl.text, "sueldos: sube el reporte de Onvio y muestra las alertas")
 ok("Neto al proveedor" in _lp and "18.000,00" in _lp, "puesto: borrador del LP con la depreciación (banana −1 %/h × 10 h)")
 _ped = [json.load(open(os.path.join(BANDEJA, "pedidos", _n))) for _n in os.listdir(os.path.join(BANDEJA, "pedidos")) if _n.endswith(".json")]
 _ped = {(x["robot"], x.get("meses")) for x in _ped if x.get("cuit") == C2}

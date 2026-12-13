@@ -3405,3 +3405,4 @@ from . import puesto_web as _puesto_web  # noqa: E402  (12/12/2026: Puesto, fact
 _puesto_web.registrar(app, _sys.modules[__name__])
 from . import sueldos_web as _sueldos_web  # noqa: E402  (13/12/2026: Sueldos, control de cargas sociales)
 _sueldos_web.registrar(app, _sys.modules[__name__])
+_sueldos_web.registrar_lsd(app, _sys.modules[__name__])
