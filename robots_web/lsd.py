@@ -226,3 +226,77 @@ def controlar_config(campos: dict[str, list[str]]) -> dict:
     dias_sin = next((v for k, v in campos.items() if re.search(r"(?i)d[ií]as que no generan cargas", k)), [])
     return {"alertas": al, "vacios": sorted(vacios), "tipo_empleador": tipo, "reducciones": red,
             "dias_sin_cargas": dias_sin, "campos": campos}
+
+
+# ------------------------------------------------------------------ el TXT que se sube a ARCA (13/12/2026)
+# Largo fijo (relevado con el archivo que genera Onvio, montos con 2 decimales sin coma):
+#   01 (35): 01 CUIT(11) identificación(2) período(6) tipo(1) número(5) días base(2) cantidad de registros 04(6)
+#   02 (115): 02 CUIL(11) legajo(10) dependencia(50) CBU(22) días tope(3) fecha pago(8) fecha rúbrica(8) forma pago(1)
+#   03 (51): 03 CUIL(11) concepto(10) cantidad(5) unidades(1) importe(15) D/C(1) período ajuste(6)
+#   04 (370): 04 CUIL(11) y los datos para el F.931 (ver R04)
+R04 = [("cuil", 11), ("conyuge", 1), ("hijos", 2), ("cct", 1), ("scvo", 1), ("reduccion", 1), ("tipo_empresa", 1),
+       ("tipo_operacion", 1), ("situacion", 2), ("condicion", 2), ("actividad", 3), ("modalidad", 3), ("siniestrado", 2),
+       ("localidad", 2), ("rev1", 2), ("dia1", 2), ("rev2", 2), ("dia2", 2), ("rev3", 2), ("dia3", 2), ("dias", 2),
+       ("horas", 3), ("pct_aporte_adic", 5), ("contrib_tarea_dif", 5), ("obra_social", 6), ("adherentes", 2)]
+R04_MONTOS = (["aporte_adic_os", "contrib_adic_os", "dif_aporte_os", "dif_contrib_os", "dif_lrt", "maternidad", "bruta"]
+              + [f"base{i}" for i in range(1, 10)] + ["dif_aporte_ss", "dif_contrib_ss", "base10", "detraer"])
+
+
+def _cortar(l: str, campos: list[tuple[str, int]], desde: int = 2) -> tuple[dict, int]:
+    d, p = {}, desde
+    for k, n in campos:
+        d[k] = l[p:p + n]
+        p += n
+    return d, p
+
+
+def es_txt(contenido: bytes) -> bool:
+    t = contenido[:200].decode("latin-1", "replace")
+    return t.startswith("01") and bool(re.match(r"01\d{11}[A-Z]{2}\d{6}", t))
+
+
+def leer_txt(contenido: bytes) -> dict:
+    lineas = contenido.decode("latin-1").splitlines()
+    if not lineas or not es_txt(contenido):
+        raise ErrorLSD("No es un archivo del Libro de Sueldos Digital (tiene que empezar con el registro 01)")
+    r1, _ = _cortar(lineas[0], [("cuit", 11), ("identificacion", 2), ("periodo", 6), ("tipo", 1), ("numero", 5),
+                                ("dias_base", 2), ("cantidad_04", 6)])
+    envio = {**r1, "dias_base": int(r1["dias_base"] or 30), "cantidad_04": int(r1["cantidad_04"] or 0)}
+    emp: dict[str, dict] = {}
+    for l in lineas[1:]:
+        tipo = l[:2]
+        if tipo == "02":
+            d, _ = _cortar(l, [("cuil", 11), ("legajo", 10), ("dependencia", 50), ("cbu", 22), ("tope", 3),
+                               ("fecha_pago", 8), ("fecha_rubrica", 8), ("forma_pago", 1)])
+            e = emp.setdefault(d["cuil"], {"cuil": d["cuil"], "conceptos": []})
+            e.update({"legajo": d["legajo"].lstrip("0"), "dependencia": d["dependencia"].strip(), "cbu": d["cbu"].strip(),
+                      "fecha_pago": d["fecha_pago"].strip(), "fecha_rubrica": d["fecha_rubrica"].strip(),
+                      "forma_pago": d["forma_pago"].strip()})
+        elif tipo == "03":
+            d, _ = _cortar(l, [("cuil", 11), ("codigo", 10), ("cantidad", 5), ("unidades", 1), ("importe", 15), ("dc", 1)])
+            e = emp.setdefault(d["cuil"], {"cuil": d["cuil"], "legajo": "", "dependencia": "", "conceptos": []})
+            e["conceptos"].append({"codigo": d["codigo"].strip(), "cantidad": int(d["cantidad"] or 0) / 100,
+                                   "importe": int(d["importe"] or 0) / 100, "dc": d["dc"]})
+        elif tipo == "04":
+            d, p = _cortar(l, R04)
+            for k in R04_MONTOS:
+                d[k] = int(l[p:p + 15] or 0) / 100
+                p += 15
+            e = emp.setdefault(d["cuil"], {"cuil": d["cuil"], "legajo": "", "dependencia": "", "conceptos": []})
+            e.update({"obra_social": d["obra_social"], "dias": int(d["dias"] or 0), "cct": d["cct"], "scvo": d["scvo"],
+                      "modalidad": d["modalidad"], "revista": [(d[f"rev{i}"].strip(), d[f"dia{i}"]) for i in (1, 2, 3)],
+                      "bruta": d["bruta"], "base1": d["base1"], "base9": d["base9"], "detraer": d["detraer"]})
+    return {"envio": envio, "empleados": list(emp.values()), "registro5": sum(1 for l in lineas if l[:2] == "05")}
+
+
+def sin_cuils(contenido: bytes, cuils: list[str]) -> bytes:
+    """El mismo TXT sin los registros 02, 03 y 04 (y 05) de esos CUIL, con la cantidad del registro 01 corregida.
+    No toca nada más: el resto de las líneas sale igual, byte por byte."""
+    texto = contenido.decode("latin-1")
+    fin = "\r\n" if "\r\n" in texto else "\n"
+    lineas = texto.splitlines()
+    quedan = [l for l in lineas if not (l[:2] in ("02", "03", "04", "05") and l[2:13] in set(cuils))]
+    n04 = sum(1 for l in quedan if l[:2] == "04")
+    r1 = quedan[0]
+    quedan[0] = r1[:29] + f"{n04:06d}" + r1[35:]
+    return (fin.join(quedan) + (fin if texto.endswith(("\n", "\r")) else "")).encode("latin-1")

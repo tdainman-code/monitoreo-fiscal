@@ -72,9 +72,12 @@ def registrar_lsd(app, A):
                 if not a or not a.filename:
                     raise lsd.ErrorLSD("Elegí el reporte de control (ReporteEXP_LSD_….xls)")
                 crudo = a.read()[:20_000_000]
+                es_txt = lsd.es_txt(crudo)
                 try:
-                    d = lsd.leer(crudo)
+                    d = lsd.leer_txt(crudo) if es_txt else lsd.leer(crudo)
                 except lsd.ErrorLSD:
+                    if es_txt:
+                        raise
                     try:                                 # ¿es la configuración exportada de Onvio?
                         cfg = lsd.controlar_config(lsd.leer_config(crudo))
                     except lsd.ErrorLSD:
@@ -88,9 +91,46 @@ def registrar_lsd(app, A):
                 per = d["envio"]["periodo"]
                 f9 = su.f931(cuit).get(f"{per[:4]}-{per[4:6]}") if cuit and len(per) == 6 else None
                 r = lsd.controlar(d, f9, su.socios(cuit) if cuit else [])
+                r["es_txt"] = es_txt
+                socios_en = [e["cuil"] for e in r["empleados"] if e.get("socio")]
+                if es_txt and socios_en:                 # guardar el TXT para bajarlo sin los socios
+                    import os
+                    import secrets
+                    tok = secrets.token_hex(8)
+                    os.makedirs(os.path.join(su.BASE, "lsd_tmp"), exist_ok=True)
+                    with open(os.path.join(su.BASE, "lsd_tmp", f"{tok}.txt"), "wb") as fh:
+                        fh.write(crudo)
+                    r["token"], r["socios_en"] = tok, socios_en
                 r["archivo"] = a.filename
                 r["cliente"] = (A._cliente_info(cuit) or {}).get("razon_social", "") if cuit else ""
                 A.usuarios.registrar(session["usuario"], "sueldos: revisar LSD", cuit, A._ip())
             except lsd.ErrorLSD as e:
                 flash(str(e), "error")
         return render_template("sueldos_lsd.html", r=r, cfg=None)
+
+
+def registrar_lsd_descarga(app, A):
+    from . import lsd
+    import os
+
+    @app.route("/sueldos/lsd/<tok>/sin_socios.txt")
+    @A.requiere_login
+    def sueldos_lsd_sin_socios(tok):
+        import re
+        from flask import Response
+        if not re.fullmatch(r"[0-9a-f]{16}", tok or ""):
+            abort(404)
+        ruta = os.path.join(su.BASE, "lsd_tmp", f"{tok}.txt")
+        try:
+            crudo = open(ruta, "rb").read()
+        except OSError:
+            abort(404)
+        d = lsd.leer_txt(crudo)
+        cuit = d["envio"]["cuit"]
+        if not A._puede(cuit):
+            abort(404)
+        nuevo = lsd.sin_cuils(crudo, su.socios(cuit))
+        A.usuarios.registrar(session["usuario"], "sueldos: LSD sin socios", cuit, A._ip())
+        nombre = f"LibroDeSueldosDigital_{cuit}_{d['envio']['periodo']}_{d['envio']['numero']}_sin_socios.txt"
+        return Response(nuevo, mimetype="text/plain",
+                        headers={"Content-Disposition": f'attachment; filename="{nombre}"'})

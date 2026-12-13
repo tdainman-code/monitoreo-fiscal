@@ -131,5 +131,38 @@ _cf = lsd.controlar_config(lsd.leer_config(_bc.getvalue()))
 _tc = " | ".join(t for _, t in _cf["alertas"])
 chk("días no trabajados" in _tc and "aguinaldo" in _tc and "Base imponible 1" not in _tc and "Base imponible 6" in _cf["vacios"],
     f"configuración del LSD: avisa días no trabajados y detracción del SAC sin concepto ({_tc})")
+
+
+# ------------------------------------------------------------------ TXT del Libro de Sueldos Digital (largo fijo)
+def _r04(cuil, os_, dias, bruta, base, detraer):
+    l = "04" + cuil + "0" + "00" + "1" + "1" + "0" + "1" + "0" + "1 " + "1 " + "049" + "008" + "0 " + "01" + "1 " + "01" + "  00  00"
+    l += f"{dias:02d}" + "000" + "00000" + "00000" + os_ + "00"
+    montos = [0] * 6 + [bruta] + [base] * 5 + [0, 0] + [base, bruta] + [0, 0] + [base - detraer, detraer]
+    return l + "".join(f"{round(m * 100):015d}" for m in montos)
+
+
+def _txt():
+    ls = ["01" + C + "SJ202611M00001" + "30" + "000002"]
+    for cuil, leg, os_, bruta, desc in (("20000000019", 1, "119302", 1_000_000, 170_000), ("20000000027", 2, "000000", 500_000, 0)):
+        ls.append("02" + cuil + f"{leg:010d}" + "ADMINISTRACION".ljust(50) + "".ljust(22) + "030" + "20261204" + " " * 8 + "1")
+        ls.append("03" + cuil + "100".ljust(10) + "00000" + " " + f"{bruta * 100:015d}" + "C" + " " * 6)
+        if desc:
+            ls.append("03" + cuil + "400".ljust(10) + "00000" + " " + f"{desc * 100:015d}" + "D" + " " * 6)
+        ls.append(_r04(cuil, os_, 30, bruta, bruta, 7003.68))
+    return ("\r\n".join(ls) + "\r\n").encode("latin-1")
+
+
+_tx = _txt()
+chk(lsd.es_txt(_tx) and len(_tx.splitlines()[-1]) == 370, "TXT: registro 04 de 370 caracteres")
+_dt = lsd.leer_txt(_tx)
+chk(_dt["envio"]["cantidad_04"] == 2 and {e["legajo"]: e["bruta"] for e in _dt["empleados"]} == {"1": 1_000_000, "2": 500_000}
+    and _dt["empleados"][0]["obra_social"] == "119302" and _dt["empleados"][0]["detraer"] == 7003.68, "TXT: lee 01, 02, 03 y 04")
+_rt = lsd.controlar(_dt, None, ["20000000027"])
+chk(any("es SOCIO" in t for e in _rt["empleados"] for _, t in e["alertas"]), "TXT: socio en el F.931")
+_sin = lsd.sin_cuils(_tx, ["20000000027"])
+_d2 = lsd.leer_txt(_sin)
+chk(_d2["envio"]["cantidad_04"] == 1 and [e["legajo"] for e in _d2["empleados"]] == ["1"] and _sin.startswith(_tx[:29])
+    and _sin.endswith(b"\r\n") and set(_sin.splitlines()[1:]) <= set(_tx.splitlines()[1:]),
+    "TXT sin los socios: saca sus renglones, corrige la cantidad y deja todo lo demás igual")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

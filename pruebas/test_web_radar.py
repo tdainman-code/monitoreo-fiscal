@@ -224,6 +224,21 @@ _ws.append(["04", "20000000019", "000000", "30", "500000", "500000"])
 _b = _io.BytesIO(); _wb.save(_b); _b.seek(0)
 _rl = cl.post("/sueldos/lsd", data={"csrf": token(cl.get("/sueldos/lsd").text), "archivo": (_b, "ReporteEXP_LSD.xlsx")}, content_type="multipart/form-data")
 ok(_rl.status_code == 200 and "sin obra social" in _rl.text, "sueldos: sube el reporte de Onvio y muestra las alertas")
+_cl_txt = ("01" + C2 + "SJ202611M00001" + "30" + "000001\n"
+           + "02" + "20000000019" + "0000000001" + "GERENCIA".ljust(50) + " " * 22 + "030" + "20261204" + " " * 8 + "1\n"
+           + "03" + "20000000019" + "100".ljust(10) + "00000 " + "000000050000000" + "C" + " " * 6 + "\n"
+           + "04" + "20000000019" + "0001101" + "01 1 " + "049008" + "0 011 01  00  00" + "30000" + "00000" * 2 + "000000" + "00"
+           + "".join(f"{x:015d}" for x in [0] * 6 + [50000000] * 6 + [0, 0] + [50000000] * 2 + [0, 0, 49299632, 700368]) + "\n")
+from robots_web import sueldos as _su  # noqa: E402
+_su.marcar_socio(C2, "20000000019", True, "prueba")
+_rt = cl.post("/sueldos/lsd", data={"csrf": token(cl.get("/sueldos/lsd").text), "archivo": (_io.BytesIO(_cl_txt.encode()), "LSD.txt")},
+              content_type="multipart/form-data")
+_mt = re.search(r"/sueldos/lsd/([0-9a-f]{16})/sin_socios\.txt", _rt.text)
+_dl = cl.get(_mt[0]) if _mt else None
+ok(_rt.status_code == 200 and "es SOCIO" in _rt.text and _dl is not None and _dl.status_code == 200
+   and _dl.data.decode().startswith("01" + C2) and "000000" in _dl.data.decode()[29:35] and "\n04" not in _dl.data.decode(),
+   "sueldos: TXT del Libro de Sueldos Digital y descarga sin los socios")
+_su.marcar_socio(C2, "20000000019", False, "prueba")
 ok("Neto al proveedor" in _lp and "18.000,00" in _lp, "puesto: borrador del LP con la depreciación (banana −1 %/h × 10 h)")
 _ped = [json.load(open(os.path.join(BANDEJA, "pedidos", _n))) for _n in os.listdir(os.path.join(BANDEJA, "pedidos")) if _n.endswith(".json")]
 _ped = {(x["robot"], x.get("meses")) for x in _ped if x.get("cuit") == C2}
