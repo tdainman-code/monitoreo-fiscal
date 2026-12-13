@@ -64,5 +64,9 @@ v = f.leer_vep(V)
 chk(v and v["vep"] == "1111111111" and v["transaccion"] == "2222222222" and v["fecha"] == "05/01/2026"
     and v["impuesto"] == "312" and v["periodo"] == "2025-11" and v["banco"] == "BANCO DE PRUEBA S.A." and v["importe"] == "1.000,00",
     "comprobante del VEP: el N° de transacción va como tique")
+from robots_web import f399_web as fw  # noqa: E402
+chk(all(fw._va_por_f399(x) for x in ("301", "302", "312", "028", "28", "351", "352"))
+    and not any(fw._va_por_f399(x) for x in ("10", "11", "180", "30", "767")),
+    "F.399 solo cargas sociales; Ganancias, Bienes Personales, IVA y SICORE van a compensación")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

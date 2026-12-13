@@ -24,6 +24,15 @@ def _per(p: str) -> str:
     return f"{p[:4]}/{p[4:6]}" if len(p) >= 6 else ""
 
 
+# Gaby 13/12/2026: el F.399 es para cargas sociales; Ganancias, Bienes Personales, IVA y los demás se imputan
+# directamente en ARCA (Cuentas Tributarias → Transacciones → Compensación): se muestran aparte, debajo.
+IMPUESTOS_F399 = {"301", "302", "312", "28", "351", "352"}
+
+
+def _va_por_f399(impuesto) -> bool:
+    return str(impuesto or "").lstrip("0") in IMPUESTOS_F399
+
+
 def registrar(app, A):
     @app.route("/f399")
     @A.requiere_login
@@ -34,8 +43,10 @@ def registrar(app, A):
                 filas.append({"cuit": c["cuit"], "nombre": c.get("razon_social") or c["cuit"], "impuesto": s.get("impuesto"),
                               "detalle": s.get("nombre"), "periodo": _per(s.get("periodo")), "sld": s.get("sld") or 0})
         filas.sort(key=lambda f: -f["sld"])
-        return render_template("f399_lista.html", filas=filas, total=round(sum(f["sld"] for f in filas), 2),
-                               n_clientes=len({f["cuit"] for f in filas}))
+        f399s = [f for f in filas if _va_por_f399(f["impuesto"])]
+        comp = [f for f in filas if not _va_por_f399(f["impuesto"])]
+        return render_template("f399_lista.html", filas=f399s, comp=comp, total=round(sum(f["sld"] for f in f399s), 2),
+                               total_comp=round(sum(f["sld"] for f in comp), 2), n_clientes=len({f["cuit"] for f in f399s}))
 
     @app.route("/f399/<cuit>", methods=["GET", "POST"])
     @A.requiere_login
