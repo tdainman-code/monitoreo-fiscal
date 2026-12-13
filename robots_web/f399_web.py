@@ -91,7 +91,12 @@ def registrar(app, A):
                     for k in ("impuesto", "concepto", "subconcepto", "periodo", "anticipo"):
                         if j.get(k):
                             f[f"o_{k}"] = j[k]
-                    flash("F.800 leído con IA: revisá los datos antes de armar el formulario.", "ok")
+                    if j.get("vep"):
+                        f["p_obligacion"] = f.get("p_obligacion") or ""
+                        flash(f"Comprobante del VEP {j['vep']} leído. Falta el N° de tique y la sucursal del F.800 (el "
+                              f"N° de transacción del VEP, {j['transaccion_vep']}, es otro número).", "error")
+                    else:
+                        flash("F.800 leído con IA: revisá los datos antes de armar el formulario.", "ok")
                 except f399.ErrorF399 as e:
                     flash(str(e), "error")
             else:

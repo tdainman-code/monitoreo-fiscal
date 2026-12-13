@@ -259,13 +259,39 @@ def excel(d: dict) -> bytes:
     return out.getvalue()
 
 
+def leer_vep(texto: str) -> dict | None:
+    """Comprobante de pago del VEP (DDJJ y Pagos → Consulta de VEP → ⋮ → PDF), que sí trae texto. Ojo: su «Nro. de
+    Transacción» NO es el del F.800 (el que va como N° de tique en el F.399) y no trae la sucursal."""
+    t = (texto or "").replace("\xa0", " ")
+    if "Nro. VEP" not in t or "Comprobante de Pago" not in t:
+        return None
+    g = lambda pat: (re.search(pat, t) or [None, ""])[1].strip()
+    fecha = g(r"Fecha de Pago:\s*(\d{4}-\d{2}-\d{2})")
+    imp = re.search(r"\((\d{2,4})\)\s*\$?\s*([\d.,]+)", t)
+    return {"cuit": g(r"CUIT:\s*([\d-]+)"), "nombre": "", "vep": g(r"Nro\. VEP:\s*(\d+)"),
+            "transaccion_vep": g(r"Nro\. de Transacci[oó]n:\s*(\d+)"), "transaccion": "",
+            "fecha": f"{fecha[8:10]}/{fecha[5:7]}/{fecha[:4]}" if fecha else "",
+            "banco": g(r"Debito en cuenta del Banco:\s*([^\n]+)") or g(r"Entidad de Pago:\s*([^\n]+)"), "sucursal": "",
+            "impuesto": imp[1] if imp else "", "concepto": g(r"Concepto:\s*(\d+)"), "subconcepto": g(r"Subconcepto:\s*(\d+)"),
+            "periodo": g(r"Per[ií]odo:\s*(\d{4}-\d{2})"), "anticipo": "",
+            "importe": g(r"IMPORTE PAGADO\s*\$?\s*([\d.,]+)")}
+
+
 def leer_f800(contenido: bytes, clave_archivo: str) -> dict:
     """El comprobante F.800 que da ARCA es un PDF-imagen: lo lee el lector con IA. Devuelve los datos para revisar."""
+    es_pdf = contenido[:4] == b"%PDF"
+    if es_pdf:                                       # el comprobante del VEP trae texto: se lee sin IA
+        try:
+            import pypdf
+            v = leer_vep("\n".join(p.extract_text() or "" for p in pypdf.PdfReader(io.BytesIO(contenido)).pages))
+            if v:
+                return v
+        except Exception:
+            pass
     try:
         clave = open(clave_archivo, encoding="utf-8").read().strip()
     except OSError:
         raise ErrorF399("El lector con IA no está habilitado en el servidor: cargá los datos del F.800 a mano")
-    es_pdf = contenido[:4] == b"%PDF"
     fuente = ({"type": "document", "source": {"type": "base64", "media_type": "application/pdf",
                                                "data": base64.b64encode(contenido).decode()}} if es_pdf else
               {"type": "image", "source": {"type": "base64", "media_type": "image/png" if contenido[:4] == b"\x89PNG" else "image/jpeg",

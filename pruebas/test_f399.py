@@ -63,5 +63,13 @@ sc = {"movimientos": [{"impuesto": "351", "periodo": "20260900", "concepto": "19
 s = fw.sugerir_destinos(sc, "312", 400000)
 chk([(x["impuesto"], x["periodo"], x["importe"]) for x in s] == [("351", "2026/09", 250000), ("301", "2026/10", 150000)],
     f"destinos sugeridos: cargas sociales, la más vieja primero ({s})")
+V = """VEP\nComprobante de Pago\nDatos del VEP:\nNro. VEP: 1111111111\nCUIT: 20-11111111-2\nConcepto: 19 OBLIGACION MENSUAL/ANUAL
+Subconcepto: 19 OBLIGACION MENSUAL/ANUAL\nPeríodo: 2025-11\nASEG.RIESGO DE TRABAJO L 24557\n(312)\n$1.000,00
+Entidad de Pago: BILLETERA\nDebito en cuenta del Banco: BANCO DE PRUEBA S.A.\nNro. de Transacción: 2222222222
+Fecha de Pago: 2026-01-05 Hora: 18:14:26\nIMPORTE PAGADO $1.000,00"""
+v = f.leer_vep(V)
+chk(v and v["vep"] == "1111111111" and v["transaccion_vep"] == "2222222222" and v["transaccion"] == "" and v["fecha"] == "05/01/2026"
+    and v["impuesto"] == "312" and v["periodo"] == "2025-11" and v["banco"] == "BANCO DE PRUEBA S.A." and v["importe"] == "1.000,00",
+    "comprobante del VEP: lee todo menos el tique del F.800")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
