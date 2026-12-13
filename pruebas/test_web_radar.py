@@ -214,8 +214,12 @@ _ra = cl.post(f"/puesto/{C2}/acreditaciones", data={"csrf": token(cl.get(f"/pues
               "texto": "01/12/2026  Mercado Pago  1.000,00", "cuenta": ""})
 ok(_ra.status_code == 302 and "Mercado Pago" in cl.get(f"/puesto/{C2}/acreditaciones").text, "puesto: carga de acreditaciones")
 ok("Neto al proveedor" in _lp and "18.000,00" in _lp, "puesto: borrador del LP con la depreciación (banana −1 %/h × 10 h)")
+_ped = [json.load(open(os.path.join(BANDEJA, "pedidos", _n))) for _n in os.listdir(os.path.join(BANDEJA, "pedidos")) if _n.endswith(".json")]
+_ped = {(x["robot"], x.get("meses")) for x in _ped if x.get("cuit") == C2}
+ok({("libro_iva", 12), ("mis_comprobantes", 13), ("dtv", 13)} <= _ped, f"puesto: al dar de alta se pide el año de Libro IVA, Mis Comprobantes y DTV ({_ped})")
 for _n in os.listdir(os.path.join(BANDEJA, "pedidos")):     # el pedido de DTV no cuenta para las pruebas de la bandeja
-    if _n.endswith(".json") and '"dtv"' in open(os.path.join(BANDEJA, "pedidos", _n)).read():
+    _t = open(os.path.join(BANDEJA, "pedidos", _n)).read() if _n.endswith(".json") else ""
+    if '"dtv"' in _t or ('"meses"' in _t and ('"libro_iva"' in _t or '"mis_comprobantes"' in _t)):   # los del alta de puestero
         os.remove(os.path.join(BANDEJA, "pedidos", _n))
 # 12/12/2026: actas (pantallas)
 _ra = cl.get(f"/cliente/{C2}/actas?tipo=balance")

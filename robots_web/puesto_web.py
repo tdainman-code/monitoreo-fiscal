@@ -49,6 +49,7 @@ def registrar(app, A):
                                                          session["usuario"])
                     if cuit not in pu.puesteros():
                         pu.alta(cuit, session["usuario"], razon)
+                        _pedir_anio(cuit)
                     flash("Puestero agregado." + (f" Claves enviadas al robot ({', '.join(env)}): las comprueba en unos minutos "
                                                   "y la clave ya no se muestra." if env else ""), "ok")
                     return redirect(url_for("puesto_ficha", cuit=cuit))
@@ -73,6 +74,22 @@ def registrar(app, A):
             return redirect(url_for("puesto_claves", cuit=cuit))
         return _form_claves(cuit, info.get("razon_social", ""), False, url_for("puesto_ficha", cuit=cuit))
 
+
+    def _pedir_anio(cuit: str) -> list[str]:
+        """13/12/2026 (Gaby): de cada puestero, siempre el año completo de las dos fuentes de ventas y compras (Libro
+        IVA del Portal IVA y Mis Comprobantes) y de DTV, así los controles cruzan una contra otra."""
+        hoy = dt.date.today()
+        cerrado = (hoy.replace(day=1) - dt.timedelta(days=1)).strftime("%Y-%m")
+        ok, mal = [], []
+        for robot, periodo, meses in (("libro_iva", cerrado, 12), ("mis_comprobantes", hoy.strftime("%Y-%m"), 13),
+                                      ("dtv", hoy.strftime("%Y-%m"), 13)):
+            try:
+                A.pedidos.encolar(cuit, robot, session["usuario"], periodo=periodo, meses=meses)
+                ok.append(robot)
+            except A.pedidos.ErrorPedido as e:
+                mal.append(f"{robot}: {e}")
+        return mal
+
     @app.route("/puesto", methods=["GET", "POST"])
     @A.requiere_login
     def puesto_inicio():
@@ -85,7 +102,20 @@ def registrar(app, A):
                 if request.form.get("accion") == "alta":
                     pu.alta(c, session["usuario"])
                     A.usuarios.registrar(session["usuario"], "puesto: alta de puestero", c, A._ip())
+                    mal = _pedir_anio(c)
+                    flash("Pedido el año de Libro IVA, Mis Comprobantes y DTV" + (f" (no se pudo: {'; '.join(mal)})" if mal else ""),
+                          "error" if mal else "ok")
                     return redirect(url_for("puesto_ficha", cuit=c))
+                if request.form.get("accion") == "anio_todos":
+                    n, mal = 0, []
+                    for x in pu.puesteros():
+                        if A._puede(x):
+                            m = _pedir_anio(x)
+                            n += 1
+                            mal += m
+                    flash(f"Pedido el año (Libro IVA, Mis Comprobantes y DTV) de {n} puesteros"
+                          + (f" · {len(mal)} pedidos no entraron (p. ej. {mal[0]})" if mal else ""), "error" if mal else "ok")
+                    return redirect(url_for("puesto_inicio"))
                 if request.form.get("accion") == "baja" and session.get("rol") == "admin":
                     pu.baja(c)
                     flash("Puestero sacado de la lista (los datos del Monitoreo no se tocan)", "ok")
@@ -105,6 +135,11 @@ def registrar(app, A):
         info = _info(cuit)
         if request.method == "POST":
             A._controlar_csrf()
+            if request.form.get("accion") == "bajar_anio":
+                mal = _pedir_anio(cuit)
+                flash("Pedido el año de Libro IVA, Mis Comprobantes y DTV" + (f" (no se pudo: {'; '.join(mal)})" if mal else ""),
+                      "error" if mal else "ok")
+                return redirect(url_for("puesto_ficha", cuit=cuit))
             if request.form.get("accion") == "bajar_dtv":          # 12/12/2026: SIGDTV (SENASA) con la clave fiscal
                 try:
                     A.pedidos.encolar(cuit, "dtv", session["usuario"])
@@ -138,8 +173,8 @@ def registrar(app, A):
         if request.method == "POST":
             A._controlar_csrf()
             try:
-                A.pedidos.encolar(cuit, "libro_iva", session["usuario"], meses=12)
-                flash("Pedido el Libro IVA de los últimos 12 meses: lo baja el robot en la próxima tanda de pedidos", "ok")
+                _pedir_anio(cuit)
+                flash("Pedido el año de Libro IVA, Mis Comprobantes y DTV: lo baja el robot en la próxima tanda de pedidos", "ok")
             except A.pedidos.ErrorPedido as e:
                 flash(str(e), "error")
             return redirect(url_for("puesto_estadistica", cuit=cuit))

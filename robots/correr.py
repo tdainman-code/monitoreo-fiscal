@@ -445,6 +445,8 @@ def _correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None,
         extra = {"partes": partes} if partes else {}
         if robot == "planes_todos" and fecha_cierre:
             extra["fecha_cierre"] = fecha_cierre
+        if robot == "dtv" and meses:                     # 13/12/2026: el año de DTV al dar de alta un puestero
+            extra["meses"] = meses
         if robot == "mis_comprobantes" and meses:
             res = robot_mis_comprobantes.correr_periodos(cuit, arca.periodos_ultimos(meses, periodo), usuario,
                                                          clave, metodo, visible, forzar)

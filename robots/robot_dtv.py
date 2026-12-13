@@ -166,17 +166,39 @@ def guardados(cuit: str) -> list[dict]:
     return out
 
 
-def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150):
+JS_FECHAS = """(f) => { const ins = [...document.querySelectorAll('input')].filter(i => /^\\d{2}\\/\\d{2}\\/\\d{4}$/.test(i.value));
+  if (ins.length < 2) return false;
+  [[ins[0], f[0]], [ins[1], f[1]]].forEach(([el, v]) => { el.removeAttribute('readonly'); el.value = v;
+    ['input', 'change', 'blur'].forEach(t => el.dispatchEvent(new Event(t, {bubbles: true}))); });
+  return true; }"""
+
+
+def rangos_meses(meses: int, hasta_periodo: str | None, hoy: dt.date) -> list[tuple[dt.date, dt.date]]:
+    """Un tramo por mes (de más viejo a más nuevo) hasta el período indicado; el mes en curso, hasta hoy."""
+    if hasta_periodo:
+        a, m = int(hasta_periodo[:4]), int(hasta_periodo[5:7])
+    else:
+        a, m = hoy.year, hoy.month
+    out = []
+    for k in range(meses - 1, -1, -1):
+        t = a * 12 + (m - 1) - k
+        ini = dt.date(t // 12, t % 12 + 1, 1)
+        fin = (dt.date(ini.year + (ini.month == 12), ini.month % 12 + 1, 1) - dt.timedelta(days=1))
+        out.append((ini, min(fin, hoy)))
+    return [r for r in out if r[0] <= hoy]
+
+
+def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
+         rangos: list[tuple[dt.date, dt.date]] | None = None):
     hoy = hoy or dt.date.today()
 
-    def fn(ctx, portal):
-        page = arca.abrir_servicio(ctx, portal, "sigdtv")
-        page.wait_for_load_state("domcontentloaded")
-        arca.pausa(2.0, 3.0)
-        base = re.match(r"(https?://[^#]+)", page.url)
-        base = base[1] if base else "https://aps2.senasa.gov.ar/sigdtv/home.jsp"
+    def buscar(page, base, rango):
         page.goto(base + "#/movimientos", wait_until="domcontentloaded")
         page.get_by_role("button", name=re.compile(r"Buscar", re.I)).first.wait_for(timeout=30_000)
+        if rango:
+            arca.pausa(0.8, 1.2)
+            if not page.evaluate(JS_FECHAS, [rango[0].strftime("%d/%m/%Y"), rango[1].strftime("%d/%m/%Y")]):
+                raise arca.ErrorRobot("SIGDTV: no encontré los campos de fecha de la búsqueda")
         page.get_by_role("button", name=re.compile(r"Buscar", re.I)).first.click()
         arca.pausa(2.0, 3.0)
         try:                                                  # de a 100 por página
@@ -185,7 +207,7 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150)
         except Exception:
             pass
         lista, links = [], {}
-        for _ in range(20):                                   # páginas
+        for _ in range(30):                                   # páginas
             lista += leer_lista(page.evaluate(JS_FILAS))
             for t, h in page.evaluate(JS_LINKS):
                 if h:
@@ -203,13 +225,31 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150)
                     break
             except Exception:
                 break
+        return lista, links
+
+    def fn(ctx, portal):
+        page = arca.abrir_servicio(ctx, portal, "sigdtv")
+        page.wait_for_load_state("domcontentloaded")
+        arca.pausa(2.0, 3.0)
+        base = re.match(r"(https?://[^#]+)", page.url)
+        base = base[1] if base else "https://aps2.senasa.gov.ar/sigdtv/home.jsp"
+        lista, links, err_rangos = [], {}, []
+        for r in (rangos or [None]):
+            try:
+                l_, k_ = buscar(page, base, r)
+                lista += l_
+                links.update(k_)
+            except Exception as e:                            # un mes que falla no frena a los demás
+                if not rangos:
+                    raise
+                err_rangos.append(f"{r[0]:%m/%Y}: {type(e).__name__}: {str(e)[:100]}")
         vistos = {}
         for x in lista:
             vistos[x["numero"]] = x
         lista = list(vistos.values())
         carpeta = os.path.join(DATOS, cuit, "dtv")
         os.makedirs(carpeta, exist_ok=True)
-        leidos, errores = 0, []
+        leidos, errores = 0, list(err_rangos)
         for x in lista:
             if leidos >= maximo or _ya_leido(cuit, x["numero"], hoy):
                 continue
@@ -218,9 +258,8 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150)
                 if h.startswith("#"):
                     page.goto(base + h, wait_until="domcontentloaded")
                 else:
-                    page.goto(base + "#/movimientos", wait_until="domcontentloaded")
-                    page.get_by_role("button", name=re.compile(r"Buscar", re.I)).first.click()
-                    arca.pausa(1.5, 2.5)
+                    rr = next((r for r in (rangos or []) if r[0].isoformat() <= x["carga"][:10] <= r[1].isoformat()), None)
+                    buscar(page, base, rr)
                     page.get_by_text(x["numero"], exact=True).first.click(timeout=15_000)
                 page.get_by_text(re.compile(r"DETALLES DE CARGA", re.I)).first.wait_for(timeout=30_000)
                 arca.pausa(0.8, 1.5)
@@ -235,19 +274,25 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150)
                 leidos += 1
             except Exception as e:                                  # un DTV que no abre no frena a los demás
                 errores.append(f"{x['numero']}: {type(e).__name__}: {str(e)[:120]}")
-        res = {"fecha": hoy.isoformat(), "en_lista": len(lista), "leidos": leidos, "errores": errores, "lista": lista}
+        res = {"fecha": hoy.isoformat(), "en_lista": len(lista), "leidos": leidos, "errores": errores, "lista": lista,
+               "rangos": [f"{a:%Y-%m-%d}/{b:%Y-%m-%d}" for a, b in (rangos or [])]}
         with open(os.path.join(carpeta, "_ultima.json"), "w", encoding="utf-8") as fh:
             json.dump(res, fh, ensure_ascii=False, indent=1)
-        if lista and errores and not leidos:
+        if lista and errores and not leidos and len(errores) >= len(lista):
             raise arca.ErrorRobot(f"SIGDTV: no se pudo abrir ningún DTV ({errores[0]})")
-        estado["resultado"] = (f"OK DTV: {len(lista)} en el último mes, {leidos} leídos ahora"
-                               + (f", {len(errores)} con error" if errores else ""))
+        estado["resultado"] = (f"OK DTV: {len(lista)} en {'los ' + str(len(rangos)) + ' meses' if rangos else 'el último mes'}, "
+                               f"{leidos} leídos ahora" + (f", {len(errores)} con error" if errores else ""))
         page.close()
         return dict(estado)
     return fn
 
 
-def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, **_):
+def correr(cuit, periodo, usuario, clave, metodo="Directo", visible=False, meses=None, **_):
+    """Sin `meses`: el último mes (la búsqueda por defecto del SIGDTV). Con `meses` (pedido de rango, p. ej. el año al
+    dar de alta un puestero): mes por mes hasta `periodo`, y lee el detalle de todos."""
     estado: dict = {}
-    arca.ejecutar(usuario, clave, [("sigdtv", paso(cuit, estado))], os.path.join(DATOS, cuit, "capturas"), visible)
+    hoy = dt.date.today()
+    rangos = rangos_meses(int(meses), periodo, hoy) if meses else None
+    arca.ejecutar(usuario, clave, [("sigdtv", paso(cuit, estado, hoy, maximo=3000 if meses else 150, rangos=rangos))],
+                  os.path.join(DATOS, cuit, "capturas"), visible)
     return {"cuit": cuit, "dtv": estado.get("resultado")}

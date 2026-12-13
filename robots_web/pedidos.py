@@ -51,7 +51,7 @@ ROBOTS = {
 }
 MAX_PENDIENTES = 30
 # 05/12/2026 (Gaby): rango especial (papeles de trabajo de inspecciones), igual que en robots/pedidos.py
-RANGO_ROBOTS = {"libro_iva", "mis_comprobantes", "f931", "sifere"}
+RANGO_ROBOTS = {"libro_iva", "mis_comprobantes", "f931", "sifere", "dtv"}
 MAX_MESES_RANGO = 36
 
 
