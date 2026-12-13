@@ -57,6 +57,8 @@ def _per(p) -> str:
     if m:
         return f"{m[2]}/{int(m[1]):02d}"
     d = re.sub(r"\D", "", s)
+    if len(d) == 4 and d.startswith("20"):              # anual (anticipos de Ganancias, Bienes Personales): AAAA/00
+        return f"{d}/00"
     if len(d) >= 6:
         return f"{d[:4]}/{d[4:6]}"
     raise ErrorF399(f"Período inválido: {p!r} (AAAA/MM)")
@@ -93,7 +95,15 @@ def normalizar(d: dict) -> dict:
         o["importe"] = round(pago["importe"] - o["determinado"], 2)
     if o["importe"] <= 0:
         raise ErrorF399("El importe a reimputar (BAJA) tiene que ser mayor que cero")
-    if pago["importe"] and o["importe"] - (pago["importe"] - o["determinado"]) > TOLERANCIA:
+    # 13/12/2026 (Gaby, DINAFER): manda el saldo de libre disponibilidad de Cuentas Tributarias. Puede haber saldo
+    # aunque lo pagado sea igual a la DDJJ (pago duplicado, DDJJ rectificada en menos, pago a otro período), así que
+    # «pagado − determinado» solo se controla cuando no hay saldo del robot.
+    o["saldo"] = round(_n(o.get("saldo")), 2)
+    if o["saldo"] > 0:
+        if o["importe"] - o["saldo"] > TOLERANCIA:
+            raise ErrorF399(f"La BAJA ({_pesos(o['importe'])}) es mayor que el saldo de libre disponibilidad de Cuentas "
+                            f"Tributarias ({_pesos(o['saldo'])})")
+    elif pago["importe"] and o["determinado"] and o["importe"] - (pago["importe"] - o["determinado"]) > TOLERANCIA:
         raise ErrorF399(f"La BAJA ({_pesos(o['importe'])}) es mayor que lo pagado de más "
                         f"({_pesos(pago['importe'])} pagado − {_pesos(o['determinado'])} de la DDJJ)")
     ds = []
@@ -226,7 +236,9 @@ def excel(d: dict) -> bytes:
     r += 1
     fila(["2. Imputación original y saldo"], b, gris)
     r_det = fila(["Impuesto determinado según DDJJ (lo que correspondía pagar)", o["determinado"] or None], fmt=True)
-    r_exc = fila(["Pagado de más", f"=B{r_pag}-B{r_det}" if p["importe"] else None], fmt=True)
+    r_exc = fila(["Pagado de más", f"=B{r_pag}-B{r_det}" if p["importe"] and o["determinado"] else None], fmt=True)
+    if o.get("saldo"):
+        r_exc = fila(["Saldo de libre disponibilidad según Cuentas Tributarias", o["saldo"]], fmt=True)
     r_baja = fila(["Saldo a reasignar (BAJA, RUBRO I)", o["importe"]], b, fmt=True)
     r += 1
     fila(["3. Destinos (ALTA, RUBRO II)"], b, gris)
@@ -237,8 +249,8 @@ def excel(d: dict) -> bytes:
               NOMBRES_IMP.get(y["impuesto"], "")], fmt=True)
     r_tot = fila(["Total destinos", "", "", "", "", f"=SUM(F{r0}:F{r - 1})"], b, fmt=True)
     fila(["Control: BAJA − destinos (tiene que dar 0)", "", "", "", "", f"=B{r_baja}-F{r_tot}"], fmt=True)
-    if p["importe"]:
-        fila(["Control: pagado de más − BAJA (no puede ser negativo)", "", "", "", "", f"=B{r_exc}-B{r_baja}"], fmt=True)
+    if p["importe"] and (o["determinado"] or o.get("saldo")):
+        fila(["Control: saldo disponible − BAJA (no puede ser negativo)", "", "", "", "", f"=B{r_exc}-B{r_baja}"], fmt=True)
     r += 1
     fila(["4. Texto del descargo (Presentaciones Digitales)"], b, gris)
     c = ws.cell(r, 1, descargo(d))

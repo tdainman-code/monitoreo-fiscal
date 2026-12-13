@@ -42,6 +42,20 @@ def _va_por_f399(impuesto) -> bool:
     return str(impuesto or "").lstrip("0") in IMPUESTOS_F399
 
 
+def _deudas(scth: dict) -> list[dict]:
+    """Deudas del CUIT para elegir el destino: las del estado de cumplimiento («deudas», con cuota/anticipo) y, si no
+    hay, las de los movimientos. 13/12/2026 (Gaby, DINAFER: ARCA mostraba 29 deudas y la pantalla «no hay deudas»)."""
+    filas = [d for d in (scth.get("deudas") or []) if (d.get("deuda") or 0) > 0] or \
+        [m for m in scth.get("movimientos") or [] if (m.get("deuda") or 0) > 0]
+    vistos, out = set(), []
+    for d in sorted(filas, key=lambda m: (m.get("periodo") or "", m.get("impuesto") or "", m.get("cuota") or "")):
+        k = (d.get("impuesto"), d.get("periodo"), d.get("cuota"), round(d.get("deuda") or 0, 2))
+        if k not in vistos:
+            vistos.add(k)
+            out.append(d)
+    return out[:80]
+
+
 def registrar(app, A):
     @app.route("/f399")
     @A.requiere_login
@@ -75,7 +89,7 @@ def registrar(app, A):
             s = next((x for x in scth.get("saldos_recuperar") or [] if x.get("impuesto") == imp and _per(x.get("periodo")) == per), None)
             f = {"nombre": info.get("razon_social") or "", "o_impuesto": imp, "o_periodo": per,
                  "o_concepto": _cod((s or {}).get("concepto")), "o_subconcepto": _cod((s or {}).get("concepto")),
-                 "o_importe": (s or {}).get("sld") or ""}
+                 "o_importe": (s or {}).get("sld") or "", "o_saldo": (s or {}).get("sld") or ""}
             # los destinos los elige el encargado según el cliente (Gaby 13/12/2026): no se proponen
         if request.method == "POST":
             A._controlar_csrf()
@@ -104,7 +118,7 @@ def registrar(app, A):
                 d = {"cuit": cuit, "nombre": f.get("nombre"), "firmante": f.get("firmante"), "caracter": f.get("caracter"),
                      "pago": {k: f.get(f"p_{k}", "") for k in ("fecha", "transaccion", "obligacion", "banco", "sucursal", "importe")},
                      "origen": {k: f.get(f"o_{k}", "") for k in ("impuesto", "concepto", "subconcepto", "periodo", "anticipo",
-                                                                 "establecimiento", "determinado", "importe")},
+                                                                 "establecimiento", "determinado", "importe", "saldo")},
                      "destinos": [{k: f.get(f"d{i}_{k}", "") for k in ("impuesto", "concepto", "subconcepto", "periodo",
                                                                         "anticipo", "establecimiento", "importe")}
                                   for i in range(f399.MAX_DESTINOS)]}
@@ -118,5 +132,4 @@ def registrar(app, A):
                     flash(str(e), "error")
         return render_template("f399_armar.html", c=info, cuit=cuit, f=f, n=f399.MAX_DESTINOS, caracteres=f399.CARACTERES,
                                saldos=scth.get("saldos_recuperar") or [], per=_per,
-                               deudas=sorted([m for m in scth.get("movimientos") or [] if (m.get("deuda") or 0) > 0],
-                                             key=lambda m: (m.get("periodo") or ""))[:60])
+                               deudas=_deudas(scth))

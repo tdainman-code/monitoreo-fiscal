@@ -28,11 +28,12 @@
 <label>Período <input name="o_periodo" size="8" value="{{ f.o_periodo }}" placeholder="AAAA/MM"></label>
 <label>Anticipo <input name="o_anticipo" size="3" value="{{ f.o_anticipo }}"></label>
 <label>Determinado en la DDJJ <input name="o_determinado" size="14" value="{{ f.o_determinado }}"></label>
-<label>Importe BAJA <input name="o_importe" size="14" value="{{ f.o_importe }}" placeholder="pagado − determinado"></label></p>
+<label>Importe BAJA <input name="o_importe" size="14" value="{{ f.o_importe }}" placeholder="hasta el saldo disponible"></label>
+<input type="hidden" name="o_saldo" value="{{ f.o_saldo }}">{% if f.o_saldo %} <span class="sutil">Saldo de libre disponibilidad en Cuentas Tributarias: {{ f.o_saldo|float|pesos }} (la BAJA no puede superarlo)</span>{% endif %}</p>
 <p><b>RUBRO II – Destinos (ALTA)</b> <span class="sutil">Tildá a qué deudas va: se reparte la BAJA en el orden en que aparecen (de la más vieja a la más nueva), sin pasarse de cada deuda. Después podés corregir los importes.</span></p>
 {% if deudas %}<table class="tabla"><tr><th></th><th>Impuesto</th><th>Período</th><th>Concepto</th><th class="num">Deuda</th><th class="num">Se aplica</th></tr>
-{% for m in deudas %}<tr><td><input type="checkbox" class="deuda" data-imp="{{ m.impuesto }}" data-con="{{ (m.concepto or '19').split(' ')[0] }}" data-per="{{ per(m.periodo) }}" data-deuda="{{ m.deuda }}" onchange="repartir()"></td>
-<td>{{ m.impuesto }} {{ m.nombre }}</td><td>{{ per(m.periodo) }}</td><td>{{ m.concepto }}</td><td class="num">{{ m.deuda|pesos }}</td><td class="num aplica"></td></tr>{% endfor %}</table>
+{% for m in deudas %}<tr><td><input type="checkbox" class="deuda" data-imp="{{ m.impuesto }}" data-con="{{ (m.concepto or '19').split(' ')[0] }}" data-per="{{ per(m.periodo) }}" data-ant="{{ m.cuota or '' }}" data-deuda="{{ m.deuda }}" onchange="repartir()"></td>
+<td>{{ m.impuesto }} {{ m.nombre }}</td><td>{{ per(m.periodo) }}{% if m.cuota %} · ant./cuota {{ m.cuota }}{% endif %}</td><td>{{ m.concepto }}</td><td class="num">{{ m.deuda|pesos }}</td><td class="num aplica"></td></tr>{% endfor %}</table>
 <p id="resto" class="sutil"></p>{% else %}<p class="sutil">No hay deudas en la Deuda histórica de este CUIT: cargá los destinos a mano.</p>{% endif %}
 <table class="tabla"><tr><th>#</th><th>Impuesto</th><th>Concepto</th><th>Subconcepto</th><th>Período</th><th>Anticipo</th><th>Importe ALTA</th></tr>
 {% for i in range(n) %}<tr><td>{{ i + 1 }}</td>
@@ -43,7 +44,7 @@ function num(v) { v = (v || '').toString().trim(); if (v.includes(',')) v = v.re
 function campo(n) { return document.querySelector(`[name=${n}]`); }
 function origen(imp, con, per, sld) {
   campo('o_impuesto').value = imp; campo('o_concepto').value = con; campo('o_subconcepto').value = con;
-  campo('o_periodo').value = per; campo('o_importe').value = sld.toFixed(2); repartir();
+  campo('o_periodo').value = per; campo('o_importe').value = sld.toFixed(2); campo('o_saldo').value = sld.toFixed(2); repartir();
 }
 function repartir() {
   const marcadas = [...document.querySelectorAll('.deuda')];
@@ -56,7 +57,7 @@ function repartir() {
     if (i >= {{ n }}) { c.checked = false; continue; }
     const imp = Math.round(Math.min(resto, num(c.dataset.deuda)) * 100) / 100;
     campo(`d${i}_impuesto`).value = c.dataset.imp; campo(`d${i}_concepto`).value = c.dataset.con;
-    campo(`d${i}_subconcepto`).value = c.dataset.con; campo(`d${i}_periodo`).value = c.dataset.per;
+    campo(`d${i}_subconcepto`).value = c.dataset.con; campo(`d${i}_periodo`).value = c.dataset.per; campo(`d${i}_anticipo`).value = c.dataset.ant;
     campo(`d${i}_importe`).value = imp.toFixed(2);
     celda.textContent = imp.toLocaleString('es-AR', {minimumFractionDigits: 2});
     resto = Math.round((resto - imp) * 100) / 100; i++;

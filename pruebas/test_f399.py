@@ -72,5 +72,12 @@ import datetime as _d  # noqa: E402
 _h = _d.date(2026, 12, 13)
 chk(fw.prescripto("2010/00", _h) and fw.prescripto("2021/00", _h) and fw.prescripto("2022/05", _h) and not fw.prescripto("2022/12", _h)
     and not fw.prescripto("2025/00", _h), "más de 4 años: prescripto (no se ofrece)")
+x = dict(BASE, origen=dict(BASE["origen"], determinado="1.000.000,00", saldo="1.000.000,00", importe="900000"),
+         destinos=[{"impuesto": "10", "concepto": "191", "subconcepto": "191", "periodo": "2026", "anticipo": "7", "importe": 400000},
+                   {"impuesto": "30", "concepto": "19", "subconcepto": "19", "periodo": "202611", "importe": "500.000,00"}])
+y = f.normalizar(x)
+chk(y["origen"]["importe"] == 900000 and y["destinos"][0]["periodo"] == "2026/00",
+    "manda el saldo de Cuentas Tributarias aunque lo pagado sea igual a la DDJJ; anticipo anual AAAA/00")
+error(lambda x: x["origen"].update(saldo="100000", importe="200000"), "saldo de libre disponibilidad", "BAJA mayor que el saldo de CT")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
