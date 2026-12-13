@@ -216,6 +216,12 @@ ok(_ra.status_code == 302 and "Mercado Pago" in cl.get(f"/puesto/{C2}/acreditaci
 ok(cl.get("/sueldos").status_code == 200 and cl.get(f"/sueldos/{C2}").status_code == 200, "sueldos: lista y control por cliente")
 ok(cl.get("/sueldos/lsd").status_code == 200, "sueldos: pantalla para revisar el Libro de Sueldos Digital")
 ok(cl.get("/iibb_saldos").status_code == 200 and cl.get("/iibb_saldos?estructural=1").status_code == 200, "IIBB: ranking de saldos a favor")
+ok(cl.get("/portal_iva/control").status_code == 200, "Portal IVA: pantalla para controlar el TXT antes de presentar")
+import io as _io  # noqa: E402
+_txt = ("00100004" + "0" * 17 + "100" + "000000000100000" + "0005" + "000000000021000\r\n").encode()
+_r = cl.post("/portal_iva/control", data={"csrf": token(cl.get("/portal_iva/control").text), "cuit": C2, "periodo": "2026-10",
+                                          "archivo": (_io.BytesIO(_txt), "alicuotas.txt")}, content_type="multipart/form-data")
+ok(_r.status_code == 200 and "21 %" in _r.text and "Neto gravado" in _r.text, "Portal IVA: revisa el TXT subido")
 from openpyxl import Workbook as _WB  # noqa: E402
 _wb = _WB(); _ws = _wb.active; _ws.title = "Registro 1"
 _ws.append(["Identificador de registro", "CUIT", "Identificación del envío", "Período", "Tipo liquidación", "Número de liquidación", "Días base", "Cantidad Registros 04"])

@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block titulo %}Controlar el archivo del Portal IVA{% endblock %}
+{% block cuerpo %}
+<h1>🧾 Controlar el archivo de ventas del Portal IVA antes de presentarlo</h1>
+<p class="sutil">Subí el TXT de <b>alícuotas</b> de ventas (RG 3685) y, si lo tenés, también el de <b>comprobantes</b>. Revisa que el IVA sea el neto por la alícuota, repetidos, saltos de numeración, que cada comprobante tenga sus alícuotas y que el total cierre; si el robot ya bajó Mis Comprobantes del mes, que esté todo lo emitido en ARCA; y en los puesteros, que no haya ventas al 21 %. No cambia nada.</p>
+<form method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<input type="file" name="archivo" multiple accept=".txt">
+<label>CUIT <input name="cuit" size="13" placeholder="si no viene en el nombre"></label>
+<label>Período <input name="periodo" size="8" placeholder="AAAA-MM"></label> <button>Revisar</button></form>
+{% if error %}<p style="color:#b91c1c">⛔ {{ error }}</p>{% endif %}
+{% if r %}
+<h2>{{ info.cliente or info.cuit or 'Sin CUIT' }}{% if info.periodo %} · {{ info.periodo }}{% endif %}{% if info.puestero %} · puestero{% endif %}</h2>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
+<div class="kpi"><span class="sutil">Renglones de alícuotas</span><b>{{ r.n_alicuotas }}</b>{% if r.n_comprobantes %}<small>{{ r.n_comprobantes }} comprobantes</small>{% endif %}</div>
+<div class="kpi"><span class="sutil">Neto gravado</span><b>{{ r.neto|pesos }}</b></div>
+<div class="kpi"><span class="sutil">IVA débito</span><b>{{ r.iva|pesos }}</b></div>
+<div class="kpi {{ 'rojo' if r.errores }}"><span class="sutil">Errores</span><b>{{ r.errores }}</b></div>
+<div class="kpi amarillo"><span class="sutil">Para revisar</span><b>{{ r.revisar }}</b></div></div>
+{% for nivel, t in r.alertas %}<p style="color:{{ '#b91c1c' if nivel == 'error' else '#b45309' }}">{{ '⛔' if nivel == 'error' else '⚠' }} {{ t }}</p>{% else %}<p style="color:#15803d">✔ No encontré nada para corregir.</p>{% endfor %}
+{% if not info.mc %}<p class="sutil">No se comparó con Mis Comprobantes{% if info.cuit and info.periodo %}: el robot todavía no bajó ese mes{% else %}: indicá CUIT y período{% endif %}.</p>{% endif %}
+<table class="tabla"><tr><th>Alícuota</th><th class="num">Renglones</th><th class="num">Neto</th><th class="num">IVA</th></tr>
+{% for t in r.totales %}<tr><td>{{ t.alic }}</td><td class="num">{{ t.n }}</td><td class="num">{{ t.neto|pesos }}</td><td class="num">{{ t.iva|pesos }}</td></tr>{% endfor %}</table>
+<p class="sutil">Las notas de crédito restan.</p>
+{% endif %}
+{% endblock %}
