@@ -101,7 +101,7 @@ def _cbte(t, pv, n) -> str:
 
 
 def controlar(alic: dict | None, cbtes: dict | None = None, emitidos_arca: set | None = None,
-              puestero: bool = False) -> dict:
+              puestero: bool = False, pv_otras: set | None = None) -> dict:
     """Alertas [(nivel, texto)] y totales por alícuota. emitidos_arca: {(tipo, pv, número)} de Mis Comprobantes."""
     al: list[tuple[str, str]] = []
     ra = (alic or {}).get("renglones") or []
@@ -141,11 +141,15 @@ def controlar(alic: dict | None, cbtes: dict | None = None, emitidos_arca: set |
         x = dup[0]
         al.append(("error", f"{len(dup)} comprobante(s) repetido(s) con la misma alícuota: p. ej. "
                             f"{_cbte(x['tipo'], x['pv'], x['numero'])} (renglón {x['renglon']})"))
-    if puestero and 5 in totales:                # 13/12/2026 (Gaby): puede ser legítimo (fletes, alquiler de vehículos…)
-        x21 = [x for x in ra if x["alic"] == 5]
-        al.append(("revisar", f"{totales[5]['n']} renglón(es) al 21 % (neto {_f(totales[5]['neto'])}): la fruta y verdura va al "
-                              "10,5 % y la comisión sigue a lo principal; si es un servicio (flete, alquiler de un vehículo) "
-                              "puede estar bien: ver el detalle de "
+    otras = pv_otras or set()
+    x21 = [x for x in ra if x["alic"] == 5 and x["pv"] not in otras] if puestero else []
+    if puestero and otras and any(x["alic"] == 5 and x["pv"] in otras for x in ra):
+        al.append(("info", "ventas al 21 % de los puntos de venta de otras actividades ("
+                           + ", ".join(f"{p:05d}" for p in sorted(otras)) + "): no se controlan como verdura"))
+    if x21:                                      # 13/12/2026 (Gaby): puede ser legítimo (fletes, alquiler de vehículos…)
+        al.append(("revisar", f"{len(x21)} renglón(es) al 21 % (neto {_f(sum(x['neto'] for x in x21))}): la fruta y verdura va al "
+                              "10,5 % y la comisión sigue a lo principal; si es otra actividad (flete, alquiler), facturala por su "
+                              "propio punto de venta y cargalo en la ficha del puestero; ver el detalle de "
                               + ", ".join(_cbte(x["tipo"], x["pv"], x["numero"]) for x in x21[:8])
                               + (" …" if len(x21) > 8 else "")))
     # --- numeración (con el archivo de comprobantes, con desde/hasta; si no, con los números de alícuotas)

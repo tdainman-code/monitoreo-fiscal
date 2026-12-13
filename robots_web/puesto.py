@@ -68,13 +68,26 @@ def puesteros() -> list[str]:
                   if re.fullmatch(r"\d{11}\.json", f)) if os.path.isdir(os.path.join(BASE, "puesteros")) else []
 
 
+def pv_otras(cuit: str) -> set[int]:
+    """Puntos de venta de OTRAS actividades del puestero (fletes, alquileres…), que factura online aparte. Gaby
+    13/12/2026 (Roncaglia factura fletes al 21 %): sus ventas no entran en los controles, la previsión ni la
+    estadística del puesto, y el Portal IVA no las marca."""
+    return {int(x) for x in (puestero(cuit).get("pv_otras") or []) if str(x).isdigit()}
+
+
+def ventas_puesto(cuit: str, d: dict | None) -> list[dict]:
+    """Comprobantes de venta del Libro IVA sin los de los puntos de venta de otras actividades."""
+    otras = pv_otras(cuit)
+    return [c for c in ((d or {}).get("comprobantes_ventas") or []) if int(c.get("punto_venta") or 0) not in otras]
+
+
 def puestero(cuit: str) -> dict:
     d = _leer(_ruta(cuit), {})
     d.setdefault("cuit", cuit)
     for k, v in (("consignatario", True), ("camara_frio", False), ("mercado", ""), ("puesto", ""), ("productos", {}),
                  ("comision", None), ("nocturna", "no"), ("nocturna_tope", None), ("nocturna_iva", "10.5"),
                  ("nocturna_concepto", ""), ("merma", None), ("margen", None), ("pesos_dia", None), ("cf_min", None),
-                 ("cf_max", None)):
+                 ("cf_max", None), ("pv_otras", [])):
         d.setdefault(k, v)
     return d
 
@@ -112,6 +125,11 @@ def guardar_ficha(cuit: str, form: dict) -> None:
     d["camara_frio"] = form.get("camara_frio") == "si"
     d["mercado"] = str(form.get("mercado") or "").strip()[:80]
     d["puesto"] = str(form.get("puesto") or "").strip()[:40]
+    if "pv_otras" in form:                     # 13/12/2026: puntos de venta de otras actividades (fletes…)
+        pvs = [x for x in re.split(r"[\s,;]+", str(form.get("pv_otras") or "")) if x]
+        if any(not x.isdigit() or not 0 < int(x) < 100000 for x in pvs):
+            raise ErrorPuesto("Puntos de venta inválidos: números separados por coma")
+        d["pv_otras"] = sorted({int(x) for x in pvs})
     if "comision" in form:                     # 12/12/2026 (Gaby): la comisión del consignatario varía por puestero
         c = _pct(form.get("comision"))
         if c is not None and not 0 <= c < 0.5:
@@ -230,11 +248,10 @@ def comprobantes(cuit: str, hasta: dt.date | None = None, meses: int = 12) -> tu
     out, faltan = [], []
     for per in sorted(pers):
         d = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{per}.json"), None)
-        comps = (d or {}).get("comprobantes_ventas")
-        if comps is None:
+        if (d or {}).get("comprobantes_ventas") is None:
             faltan.append(per)
             continue
-        for c in comps:
+        for c in ventas_puesto(cuit, d):
             f = _fecha(c.get("fecha"))
             if not f:
                 continue
@@ -341,7 +358,7 @@ def movimiento(cuit: str, per: str) -> dict | None:
         elif float(c.get("neto") or 0) and abs(float(c.get("iva") or 0) / float(c["neto"]) - 0.105) < 0.01:
             propia += sg * abs(tot)                                  # compras de mercadería (fruta y verdura al 10,5 %)
     ident = cf = 0.0
-    for c in d["comprobantes_ventas"]:
+    for c in ventas_puesto(cuit, d):
         t, tot = int(c.get("tipo") or 0), float(c.get("total") or 0)
         if t in TIPOS_LP:
             continue
@@ -609,7 +626,8 @@ def _controles_facturacion(cuit: str, per: str, d: dict, ventas: list, com: floa
     al = []
     a_, m_ = int(per[:4]), int(per[5:])
     ndias = calendar.monthrange(a_, m_)[1]
-    liva = {(int(c.get("tipo") or 0), int(c.get("punto_venta") or 0), int(c.get("numero") or 0)) for c in ventas}
+    liva = {(int(c.get("tipo") or 0), int(c.get("punto_venta") or 0), int(c.get("numero") or 0))   # todo el Libro IVA,
+            for c in (d.get("comprobantes_ventas") or [])}                                            # también otras actividades
     mc = _mis_comprobantes(cuit, per)
     if mc is not None:
         falta_liva = sorted(k for k in mc - liva if k[0] not in TIPOS_LP)
@@ -663,7 +681,7 @@ def controles(cuit: str, hasta: dt.date | None = None, meses: int = 6) -> list[d
         d = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{per}.json"), None)
         if not d or d.get("comprobantes_ventas") is None:
             continue
-        ventas = d.get("comprobantes_ventas") or []
+        ventas = ventas_puesto(cuit, d)
         signo = lambda c: -1 if int(c.get("tipo") or 0) in (3, 8, 13, 53, 113) else 1      # noqa: E731  notas de crédito
         merc = round(sum(signo(c) * _neto(c) for c in ventas if int(c.get("tipo") or 0) not in TIPOS_LP), 2)
         com = round(sum(_neto(c) for c in ventas if int(c.get("tipo") or 0) in TIPOS_LP), 2)
@@ -814,7 +832,7 @@ def apertura(cuit: str, hasta: dt.date | None = None, meses: int = 12) -> dict:
             continue
         fila = {k: {"n": 0, "importe": 0.0} for k, _ in TIPOS_CLIENTE}
         dias = set()
-        for c in d["comprobantes_ventas"]:
+        for c in ventas_puesto(cuit, d):
             k = tipo_cliente(c)
             t = int(c.get("tipo") or 0)
             imp = float(c.get("total") or 0)

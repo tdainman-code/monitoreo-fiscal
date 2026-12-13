@@ -37,7 +37,7 @@ def registrar(app, A):
                 from . import puesto
                 emit = puesto._mis_comprobantes(cuit, per) if cuit and per else None
                 es_puestero = bool(cuit) and cuit in puesto.puesteros()
-                r = pi.controlar(alic, cbtes, emit, puestero=es_puestero)
+                r = pi.controlar(alic, cbtes, emit, puestero=es_puestero, pv_otras=puesto.pv_otras(cuit) if es_puestero else None)
                 info = {"cuit": cuit, "periodo": per, "puestero": es_puestero, "mc": emit is not None,
                         "cliente": (A._cliente_info(cuit) or {}).get("razon_social") if cuit else ""}
                 A.usuarios.registrar(session["usuario"], "control archivo Portal IVA", f"{cuit} {per}", A._ip())

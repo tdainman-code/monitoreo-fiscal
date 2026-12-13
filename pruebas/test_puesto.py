@@ -285,5 +285,19 @@ chk(_g.get("por_unidad") and _okmult and all(20000 <= v <= 150000 for v in _g["i
     f"nocturna por unidades: cajones/bolsas enteros, dentro del rango ({_g['conceptos'][:3]}, {_g['total']})")
 chk(any("cajones" in c or "cajón" in c for c in _g["conceptos"]) and any("bolsa" in c for c in _g["conceptos"]),
     "nocturna por unidades: dice la unidad mayorista (cajón, bolsa)")
+# 13/12/2026 (Gaby): punto de venta de otra actividad (fletes al 21 %): fuera de los controles del puesto
+_C9 = "20333333334"
+pu.alta(_C9, "prueba")
+pu.guardar_ficha(_C9, {"consignatario": "si", "pv_otras": "9, 12"})
+_d9 = {"comprobantes_ventas": [{"tipo": 1, "punto_venta": 4, "numero": 1, "total": 110.5, "neto": 100, "iva": 10.5},
+                               {"tipo": 1, "punto_venta": 9, "numero": 1, "total": 121, "neto": 100, "iva": 21}]}
+chk([c["punto_venta"] for c in pu.ventas_puesto(_C9, _d9)] == [4] and pu.pv_otras(_C9) == {9, 12},
+    "puntos de venta de otras actividades: sus ventas no cuentan para el puesto")
+try:
+    pu.guardar_ficha(_C9, {"pv_otras": "nueve"})
+    chk(False, "punto de venta inválido")
+except pu.ErrorPuesto:
+    chk(True, "punto de venta inválido")
+pu.baja(_C9)
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
