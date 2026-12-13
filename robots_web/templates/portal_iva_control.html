@@ -15,7 +15,8 @@
 <div class="kpi"><span class="sutil">IVA débito</span><b>{{ r.iva|pesos }}</b></div>
 <div class="kpi {{ 'rojo' if r.errores }}"><span class="sutil">Errores</span><b>{{ r.errores }}</b></div>
 <div class="kpi amarillo"><span class="sutil">Para revisar</span><b>{{ r.revisar }}</b></div></div>
-{% for nivel, t in r.alertas %}<p style="color:{{ '#b91c1c' if nivel == 'error' else '#b45309' }}">{{ '⛔' if nivel == 'error' else '⚠' }} {{ t }}</p>{% else %}<p style="color:#15803d">✔ No encontré nada para corregir.</p>{% endfor %}
+{% for nivel, t in r.alertas %}<p style="color:{{ '#b91c1c' if nivel == 'error' else '#b45309' if nivel == 'revisar' else '#475569' }}">{{ '⛔' if nivel == 'error' else '⚠' if nivel == 'revisar' else 'ℹ' }} {{ t }}</p>{% endfor %}
+{% if not r.errores and not r.revisar %}<p style="color:#15803d">✔ No encontré nada para corregir.</p>{% endif %}
 {% if not info.mc %}<p class="sutil">No se comparó con Mis Comprobantes{% if info.cuit and info.periodo %}: el robot todavía no bajó ese mes{% else %}: indicá CUIT y período{% endif %}.</p>{% endif %}
 <table class="tabla"><tr><th>Alícuota</th><th class="num">Renglones</th><th class="num">Neto</th><th class="num">IVA</th></tr>
 {% for t in r.totales %}<tr><td>{{ t.alic }}</td><td class="num">{{ t.n }}</td><td class="num">{{ t.neto|pesos }}</td><td class="num">{{ t.iva|pesos }}</td></tr>{% endfor %}</table>

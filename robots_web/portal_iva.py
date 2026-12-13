@@ -20,6 +20,7 @@ NOMBRE_ALIC = {3: "0 %", 4: "10,5 %", 5: "21 %", 6: "27 %", 8: "5 %", 9: "2,5 %"
 LARGO_ALIC, LARGO_CBTE = 62, 266
 TOLERANCIA = 1.0               # pesos de diferencia por redondeo
 TIPOS_NC = {3, 8, 13, 53}
+TIPOS_LP = {60, 61}                # cuenta de venta y líquido producto A y B: no salen en Mis Comprobantes
 
 
 class ErrorPortal(ValueError):
@@ -210,18 +211,22 @@ def controlar(alic: dict | None, cbtes: dict | None = None, emitidos_arca: set |
             falta = sorted(emitidos_arca - en_archivo)
         else:                                      # solo alícuotas: B/C a consumidor final pueden ir agrupados
             falta = sorted(k for k in emitidos_arca - en_archivo if k[0] in (1, 2, 3, 201, 202, 203))
-        sobra = sorted(en_archivo - emitidos_arca)
+        sobra_todo = sorted(en_archivo - emitidos_arca)
+        sobra = [k for k in sobra_todo if k[0] not in TIPOS_LP]
+        lp = len(sobra_todo) - len(sobra)
+        if lp:
+            al.append(("info", f"{lp} líquido(s) producto (tipo 60/61) en el archivo: no salen en Mis Comprobantes, no se controlan contra ARCA"))
         if falta:
             al.append(("error", f"{len(falta)} comprobante(s) emitidos en ARCA (Mis Comprobantes) que no están en el "
                                 f"archivo (p. ej. {_cbte(*falta[0])}): débito sin declarar"))
         if sobra:
             al.append(("revisar", f"{len(sobra)} comprobante(s) del archivo que no figuran emitidos en Mis Comprobantes "
-                                  f"(p. ej. {_cbte(*sobra[0])}): ¿tienen CAE? (los líquido producto pueden no estar)"))
+                                  f"(p. ej. {_cbte(*sobra[0])}): ¿tienen CAE?"))
     tot = [{"alic": NOMBRE_ALIC.get(a, f"{a:04d}"), "n": v["n"], "neto": round(v["neto"], 2), "iva": round(v["iva"], 2)}
            for a, v in sorted(totales.items())]
     return {"alertas": al, "totales": tot, "n_alicuotas": len(ra), "n_comprobantes": len(rc),
             "neto": round(sum(t["neto"] for t in tot), 2), "iva": round(sum(t["iva"] for t in tot), 2),
-            "errores": sum(1 for n, _ in al if n == "error"), "revisar": sum(1 for n, _ in al if n != "error")}
+            "errores": sum(1 for n, _ in al if n == "error"), "revisar": sum(1 for n, _ in al if n == "revisar")}
 
 
 def cuit_periodo_de_nombre(nombre: str) -> tuple[str, str]:

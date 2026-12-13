@@ -51,5 +51,8 @@ chk("no figuran emitidos" in t2 and "105" in t2, "en el archivo y no en Mis Comp
 chk("21 %" not in t2, "no puestero: el 21 % no es error")
 chk(pi.cuit_periodo_de_nombre("20-12345678-9_2026-10_4_Ventas_LID_rg3685_alicuotas.txt") == ("20123456789", "2026-10"), "CUIT y período del nombre")
 chk(pi.leer_alicuotas("123\n")["malos"] == [1], "renglón con otro largo")
+r3 = pi.controlar(pi.leer_alicuotas(a(60, 6, 10, 1000, 4, 105)), emitidos_arca=set())
+t3 = " | ".join(f"{n}:{x}" for n, x in r3["alertas"])
+chk("info:1 líquido" in t3 and "revisar" not in t3 and r3["revisar"] == 0, f"líquido producto: aviso informativo, no para revisar ({t3})")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
