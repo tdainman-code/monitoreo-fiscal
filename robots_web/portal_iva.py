@@ -141,10 +141,13 @@ def controlar(alic: dict | None, cbtes: dict | None = None, emitidos_arca: set |
         x = dup[0]
         al.append(("error", f"{len(dup)} comprobante(s) repetido(s) con la misma alícuota: p. ej. "
                             f"{_cbte(x['tipo'], x['pv'], x['numero'])} (renglón {x['renglon']})"))
-    if puestero and 5 in totales:
-        n21 = totales[5]
-        al.append(("error", f"{n21['n']} renglón(es) al 21 % (neto {_f(n21['neto'])}): en un puesto de frutas y "
-                            "verduras todo va al 10,5 % y la comisión sigue a lo principal"))
+    if puestero and 5 in totales:                # 13/12/2026 (Gaby): puede ser legítimo (fletes, alquiler de vehículos…)
+        x21 = [x for x in ra if x["alic"] == 5]
+        al.append(("revisar", f"{totales[5]['n']} renglón(es) al 21 % (neto {_f(totales[5]['neto'])}): la fruta y verdura va al "
+                              "10,5 % y la comisión sigue a lo principal; si es un servicio (flete, alquiler de un vehículo) "
+                              "puede estar bien: ver el detalle de "
+                              + ", ".join(_cbte(x["tipo"], x["pv"], x["numero"]) for x in x21[:8])
+                              + (" …" if len(x21) > 8 else "")))
     # --- numeración (con el archivo de comprobantes, con desde/hasta; si no, con los números de alícuotas)
     nums: dict[tuple, set] = {}
     if rc:

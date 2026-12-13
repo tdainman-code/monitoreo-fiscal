@@ -36,7 +36,7 @@ chk(la["renglones"][0]["neto"] == 1000 and la["renglones"][0]["iva"] == 105 and 
 r = pi.controlar(la, puestero=True)
 t = " | ".join(x for _, x in r["alertas"])
 print(t)
-chk("al 21 %" in t, "puestero: ventas al 21 %")
+chk("al 21 %" in t and "flete" in t and any(n == "revisar" and "21 %" in x for n, x in r["alertas"]), "puestero: ventas al 21 % para revisar (puede ser un servicio)")
 chk("no es el neto por la alícuota" in t and "103" in t, "IVA mal calculado")
 chk("repetido" in t, "comprobante repetido con la misma alícuota")
 chk("faltan 1 número" in t and "102" in t, "salto de numeración en las A")
