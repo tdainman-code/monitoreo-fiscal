@@ -59,10 +59,15 @@ def generar(cuit: str, fecha: dt.date, historicos: list[float] | None = None, me
         if plan.get("meta") is None:
             return {"fecha": fecha.isoformat(), "meta": None, "importes": [], "motivo": plan.get("motivo", "sin plan")}
         meta = next((d["importe"] for d in plan["dias"] if d["fecha"] == fecha), 0.0)
-        aj = pu.ajuste_acreditaciones(cuit, fecha, [x if x is not None else 1.0 for x in plan["estacionalidad"]["dow"]])
+        aj = pu.ajuste_acreditaciones(cuit, fecha, plan["pesos_dow"])
         meta = round(meta + aj["ajuste"], 2)
     else:
         aj = {"ajuste": 0.0}
+    p = pu.puestero(cuit)
+    if historicos is None and p.get("cf_min") and p.get("cf_max"):
+        # rango fijado en la ficha (cuando las facturas reales a CF no sirven de modelo): 20 importes repartidos
+        lo_, hi_ = float(p["cf_min"]), float(p["cf_max"])
+        historicos = [lo_ + (hi_ - lo_) * i / 19 for i in range(20)]
     hist = historicos if historicos is not None else montos_historicos(cuit, fecha)
     ya = facturado_hoy(cuit, fecha) if ya is None else ya
     falta = round(meta - ya, 2)
@@ -91,6 +96,17 @@ def generar(cuit: str, fecha: dt.date, historicos: list[float] | None = None, me
     return {**base, "importes": importes, "total": round(sum(importes), 2)}
 
 
+def conceptos_de(cuit: str, fecha: dt.date, n: int, generico: str = CONCEPTO) -> list[str]:
+    """Un concepto por factura con los productos que ENTRARON en los últimos 15 días (avisos de LP o DTV), sorteados
+    según cuánto entró de cada uno: se vende lo que se compra. Sin compras conocidas, el concepto genérico."""
+    pesos = pu.productos_comprados(cuit, fecha)
+    if not pesos:
+        return [generico] * n
+    rnd = random.Random(int(hashlib.sha256(f"c{cuit}{fecha.isoformat()}".encode()).hexdigest()[:12], 16))
+    nombres, w = list(pesos), list(pesos.values())
+    return [rnd.choices(nombres, weights=w)[0] for _ in range(n)]
+
+
 def ciclo(ahora: dt.datetime | None = None) -> list[str]:
     """Lo llama el ciclo del facturador. Una vez por día y por puestero, desde las 22 h."""
     from . import facturador as fz
@@ -115,9 +131,11 @@ def ciclo(ahora: dt.datetime | None = None) -> list[str]:
             res.update(g)
             if g["importes"]:
                 iva = p.get("nocturna_iva") or "10.5"
+                conceptos = conceptos_de(cuit, hoy, len(g["importes"]), p.get("nocturna_concepto") or CONCEPTO)
                 filas = [{"receptor": "", "doc_nro": "", "cond_iva": "Consumidor Final", "importe": v,
-                          "concepto": p.get("nocturna_concepto") or CONCEPTO, "iva": iva, "tipo_concepto": 1,
-                          "fecha_serv": hoy.isoformat()} for v in g["importes"]]
+                          "concepto": con, "iva": iva, "tipo_concepto": 1,
+                          "fecha_serv": hoy.isoformat()} for v, con in zip(g["importes"], conceptos)]
+                res["productos"] = sorted(set(conceptos))
                 lo = fz.facturas_sueltas(cuit, filas, "facturación nocturna")
                 lo["nocturna"] = True
                 fz.guardar_lote(lo)

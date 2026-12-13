@@ -49,6 +49,17 @@
 {% if com_libro.raros %}<br><span style="color:#b45309">{{ com_libro.raros|length }} LP con otra comisión: {% for r in com_libro.raros[:5] %}{{ r.lp }} ({{ '%.2f' % (r.pct * 100) }} %){{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
 {% if com_libro.sueltos %}<br><span style="color:#b45309">{{ com_libro.sueltos|length }} LP aparecen en un solo libro (p. ej. {{ com_libro.sueltos[0].lp }} solo en {{ com_libro.sueltos[0].en }}).</span>{% endif %}
 {% else %}Comisión desde los Libros IVA: {{ com_libro.motivo }}.{% endif %}</p>
+<h2>Previsión de ventas a consumidor final</h2>
+<div class="caja" style="padding:10px">
+<p class="sutil">Lo que entra se vende (salvo la merma): venta = (LP + compras propias × (1 + margen)) × (1 − merma). Consumidor final = venta − lo facturado a identificados. <a href="{{ url_for('puesto_plan', cuit=c.cuit) }}">Ver el plan del mes</a></p>
+<label>Merma % <input name="merma" value="{{ '%g' % (p.merma * 100) if p.merma is not none else '' }}" placeholder="5" style="width:55px"></label>
+<label>Margen sobre compras propias % <input name="margen" value="{{ '%g' % (p.margen * 100) if p.margen is not none else '' }}" placeholder="20" style="width:55px"></label>
+<label>Importe por factura a CF: de $ <input name="cf_min" value="{{ '%.0f' % p.cf_min if p.cf_min else '' }}" style="width:90px" placeholder="(real)"></label>
+<label>a $ <input name="cf_max" value="{{ '%.0f' % p.cf_max if p.cf_max else '' }}" style="width:90px"></label>
+<p>Peso de cada día (1 = día promedio):
+{% set pd = p.pesos_dia or [0.75, 0.75, 0.85, 1.15, 1.25, 1.3, 0.95] %}
+{% for d in ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'] %}<label>{{ d }} <input name="peso{{ loop.index0 }}" value="{{ '%g' % pd[loop.index0] }}" style="width:45px"></label> {% endfor %}</p>
+</div>
 <h2>Facturación nocturna a consumidor final</h2>
 <div class="caja" style="padding:10px">
 <p class="sutil">Cada noche (desde las 22 h) completa lo que falta del plan del día con facturas a consumidor final de importes al azar, parecidos a los reales del puestero. <a href="{{ url_for('puesto_nocturna', cuit=c.cuit) }}">Simular y ver el historial</a> · <a href="{{ url_for('puesto_acreditaciones', cuit=c.cuit) }}">🏦 Acreditaciones</a></p>

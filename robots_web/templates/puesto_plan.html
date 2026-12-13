@@ -3,17 +3,20 @@
 <p><a href="{{ url_for('puesto_inicio') }}">← Puesteros</a> · <a href="{{ url_for('puesto_estadistica', cuit=c.cuit) }}">📊 Estadística</a> · <a href="{{ url_for('puesto_estadistica', cuit=c.cuit) }}#apertura">A quién se factura</a> · <a href="{{ url_for('puesto_estadistica', cuit=c.cuit) }}#ranking">Qué compra y qué vende</a></p>
 <h1>📅 Plan de {{ nombre_mes }} {{ anio }} · {{ c.razon_social or c.cuit }}</h1>
 <form method="get"><label>Mes <input type="month" name="mes" value="{{ '%04d-%02d'|format(anio, mes) }}" onchange="this.form.submit()"></label></form>
-<p class="caja" style="padding:8px 10px;background:#ecfdf5">Simulación: <b>no emite nada</b>. Es una referencia para ver si lo que se factura va en línea con lo que se vende. Cada factura que se emita tiene que corresponder a ventas reales de ese día, respaldadas por entregas (DTV-e, comandas); un día sin movimiento no se factura.</p>
+<p class="caja" style="padding:8px 10px;background:#ecfdf5">Previsión: <b>no emite nada</b>. Lo que entra se vende (salvo la merma); lo que no se factura a identificados es venta a consumidor final (monotributistas que no piden factura), repartida por día.</p>
 {% if plan.meta is none %}<p>No se puede armar: {{ plan.motivo }}. Pedilo desde <a href="{{ url_for('puesto_estadistica', cuit=c.cuit) }}">Estadística</a>.</p>
-{% else %}
+{% else %}{% set d = plan.detalle %}
 <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
-<div class="kpi"><span class="sutil">Referencia del mes (consumidor final de {{ plan.periodo_base }})</span><b>{{ plan.meta|pesos }}</b></div>
-<div class="kpi"><span class="sutil">Factura promedio</span><b>{{ plan.promedio_factura|pesos }}</b></div>
-<div class="kpi"><span class="sutil">Facturas estimadas</span><b>{{ plan.facturas }}</b></div></div>
+<div class="kpi"><span class="sutil">Mercadería que entra</span><b>{{ d.compras|pesos }}</b><small>{{ d.origen }}</small></div>
+<div class="kpi"><span class="sutil">Venta estimada (merma {{ '%g'|format(d.merma * 100) }} %, margen propio {{ '%g'|format(d.margen * 100) }} %)</span><b>{{ d.venta|pesos }}</b></div>
+<div class="kpi"><span class="sutil">Facturado / a facturar a identificados</span><b>{{ d.identificados|pesos }}</b></div>
+<div class="kpi amarillo"><span class="sutil">A consumidor final en el mes</span><b>{{ plan.meta|pesos }}</b><small>{% if d.cf_real is not none %}facturado de verdad: {{ d.cf_real|pesos }}{% elif d.cf_ya_facturado %}ya facturado este mes: {{ d.cf_ya_facturado|pesos }}{% endif %}</small></div>
+<div class="kpi"><span class="sutil">Factura promedio · facturas</span><b>{{ plan.promedio_factura|pesos }}</b><small>{{ plan.facturas }} facturas</small></div></div>
+<p class="sutil">Este mes entraron por avisos de proveedores {{ d.avisos_mes|pesos }} y {{ '{:,.0f}'.format(d.dtv_kg_mes).replace(',', '.') }} kg por DTV. Tendencia de compras (últimos 3 meses contra el año anterior): {{ '%.2f'|format(d.tendencia) }}.</p>
 {% set mx = plan.dias|map(attribute='importe')|max %}
 <table class="tabla"><tr><th>Día</th><th></th><th>Peso del día</th><th>Importe de referencia</th><th>Facturas</th><th></th></tr>
 {% for d in plan.dias %}<tr style="{{ 'opacity:.55' if d.pasado }}"><td>{{ d.fecha.strftime('%d/%m') }}</td><td>{{ d.dia }}</td><td class="num">{{ d.peso|dec }}</td><td class="num">{{ d.importe|pesos }}</td><td class="num">{{ d.facturas }}</td>
 <td style="width:200px"><div style="background:#f59e0b;height:10px;width:{{ (d.importe / mx * 200) if mx else 0 }}px"></div></td></tr>{% endfor %}</table>
-<p class="sutil">El peso de cada día sale de cómo se reparten en la semana las ventas a identificados y los líquidos producto del puestero (que sí reflejan el día real). Más adelante: acreditaciones, DTV-e y precio del día.</p>
+<p class="sutil">El peso de cada día se ajusta en la ficha del puestero (de jueves en adelante vende más). En el mes en curso, lo que falta se reparte en los días que quedan.</p>
 {% endif %}
 {% endblock %}

@@ -73,7 +73,8 @@ def puestero(cuit: str) -> dict:
     d.setdefault("cuit", cuit)
     for k, v in (("consignatario", True), ("camara_frio", False), ("mercado", ""), ("puesto", ""), ("productos", {}),
                  ("comision", None), ("nocturna", "no"), ("nocturna_tope", None), ("nocturna_iva", "10.5"),
-                 ("nocturna_concepto", "")):
+                 ("nocturna_concepto", ""), ("merma", None), ("margen", None), ("pesos_dia", None), ("cf_min", None),
+                 ("cf_max", None)):
         d.setdefault(k, v)
     return d
 
@@ -127,6 +128,30 @@ def guardar_ficha(cuit: str, form: dict) -> None:
             raise ErrorPuesto("Tope por factura inválido")
         d["nocturna_iva"] = form.get("nocturna_iva") if form.get("nocturna_iva") in ("10.5", "21", "exento") else "10.5"
         d["nocturna_concepto"] = str(form.get("nocturna_concepto") or "").strip()[:120]
+    if "merma" in form:                        # 13/12/2026: parámetros de la previsión a consumidor final
+        for k in ("merma", "margen"):
+            v = _pct(form.get(k))
+            if v is not None and not 0 <= v < 1:
+                raise ErrorPuesto(f"{k.capitalize()} inválida")
+            d[k] = v
+        pesos = []
+        for i in range(7):
+            t = str(form.get(f"peso{i}") or "").replace(",", ".").strip()
+            try:
+                pesos.append(float(t) if t else PESOS_DIA[i])
+            except ValueError:
+                raise ErrorPuesto("Peso del día inválido")
+        if any(x < 0 or x > 5 for x in pesos):
+            raise ErrorPuesto("Los pesos del día van de 0 a 5")
+        d["pesos_dia"] = pesos
+        for k in ("cf_min", "cf_max"):
+            t = str(form.get(k) or "").replace(".", "").replace(",", ".").replace("$", "").strip()
+            try:
+                d[k] = float(t) if t else None
+            except ValueError:
+                raise ErrorPuesto("Rango de importes inválido")
+        if d.get("cf_min") and d.get("cf_max") and d["cf_min"] > d["cf_max"]:
+            raise ErrorPuesto("El importe mínimo es mayor que el máximo")
     prods = {}
     for i, p in enumerate(productos_base()):
         if form.get(f"p{i}-usa") != "on":
@@ -277,32 +302,152 @@ def estacionalidad(cuit: str, hasta: dt.date | None = None) -> dict:
 
 
 # ------------------------------------------------------------------ plan diario simulado
+PESOS_DIA = [0.75, 0.75, 0.85, 1.15, 1.25, 1.3, 0.95]   # lun…dom: de jueves en adelante vende más (Gaby, 13/12/2026)
+
+
+def _per(a: int, m: int, delta: int = 0) -> str:
+    t = a * 12 + (m - 1) + delta
+    return f"{t // 12}-{t % 12 + 1:02d}"
+
+
+def _libro(cuit: str, per: str) -> dict | None:
+    d = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{per}.json"), None)
+    return d if d and d.get("comprobantes_ventas") is not None else None
+
+
+def movimiento(cuit: str, per: str) -> dict | None:
+    """Del Libro IVA de un mes (importes con IVA): mercadería que entró (LP en compras + compras al 10,5 %), ventas a
+    identificados (A y B con CUIT) y a consumidor final."""
+    d = _libro(cuit, per)
+    if not d:
+        return None
+    lp = propia = 0.0
+    for c in d.get("comprobantes_compras") or []:
+        t, tot = int(c.get("tipo") or 0), float(c.get("total") or 0)
+        sg = -1 if t in NOTAS_CREDITO else 1
+        if t in TIPOS_LP:
+            lp += tot
+        elif float(c.get("neto") or 0) and abs(float(c.get("iva") or 0) / float(c["neto"]) - 0.105) < 0.01:
+            propia += sg * abs(tot)                                  # compras de mercadería (fruta y verdura al 10,5 %)
+    ident = cf = 0.0
+    for c in d["comprobantes_ventas"]:
+        t, tot = int(c.get("tipo") or 0), float(c.get("total") or 0)
+        if t in TIPOS_LP:
+            continue
+        v = -abs(tot) if t in NOTAS_CREDITO else tot
+        if tipo_cliente(c) == "cf":
+            cf += v
+        else:
+            ident += v
+    return {"lp": round(lp, 2), "propia": round(propia, 2), "compras": round(lp + propia, 2), "identificados": round(ident, 2),
+            "cf": round(cf, 2)}
+
+
+def cf_facturado(cuit: str, desde: dt.date, hasta: dt.date) -> float:
+    """Consumidor final ya facturado entre dos fechas: ARCA (Mis Comprobantes, B sin CUIT) y, después del último día que
+    tenga ARCA, los lotes del facturador."""
+    from . import facturador as fz
+    em = [e for e in fz.emitidas(cuit, 2) if desde.isoformat() <= (e.get("fecha") or "") <= hasta.isoformat()]
+    corte = max((e["fecha"] for e in em), default="")
+    t = sum(e["importe"] for e in em if e.get("letra") in ("B", "C") and len(re.sub(r"\D", "", str(e.get("doc") or ""))) != 11)
+    for lo in fz.lotes(cuit):
+        if lo.get("estado") == "anulado":
+            continue
+        for it in lo.get("items") or []:
+            f = it.get("fecha_serv") or ""
+            if it.get("incluir", True) and corte < f and desde.isoformat() <= f <= hasta.isoformat() \
+                    and it.get("cond_iva") == "Consumidor Final":
+                t += float(it.get("importe") or 0)
+    return round(t, 2)
+
+
 def plan_mes(cuit: str, anio: int, mes: int, hoy: dt.date | None = None) -> dict:
-    """Meta del mes = consumidor final del mismo mes del año anterior (por ahora, spec), repartida por día según el
-    peso del día de la semana del puestero. Solo muestra: no emite ni propone facturas."""
+    """Previsión de lo que hay que facturar a consumidor final (Gaby, 13/12/2026):
+      · Lo que entra se vende (salvo la merma): la venta del mes sale de la mercadería que entra. Para el mes en curso
+        se estima con el MISMO MES DEL AÑO ANTERIOR (estacionalidad) corregido por la tendencia de los últimos 3 meses
+        contra los mismos meses del año anterior; si lo que va entrando este mes (avisos de LP, DTV) proyecta más, manda
+        eso. Si el mes ya tiene Libro IVA, se usa lo que entró de verdad.
+      · Venta = (LP + compras propias × (1 + margen)) × (1 − merma). Los parámetros están en la ficha del puestero.
+      · Consumidor final = venta − lo que se factura a identificados (A y B con CUIT: los monotributistas que piden
+        factura). Los "consumidores finales" son en realidad monotributistas que no quieren la factura.
+      · Reparto por día con los pesos del puestero (de jueves en adelante vende más). En el mes en curso, lo que falta
+        se recalcula hacia adelante: (CF del mes − CF ya facturado) repartido en los días que quedan.
+    Solo calcula: no emite."""
     hoy = hoy or dt.date.today()
-    per_ant = f"{anio - 1}-{mes:02d}"
-    d = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{per_ant}.json"), None)
-    if not d or d.get("comprobantes_ventas") is None:
-        return {"meta": None, "dias": [], "periodo_base": per_ant,
-                "motivo": f"falta el Libro IVA de {MESES[mes - 1]} {anio - 1}"}
-    cf = [c for c in d["comprobantes_ventas"] if clase(c) == "cf"]
-    meta = round(sum(float(c.get("total") or 0) for c in cf), 2)
-    n_ant = sum(1 for c in cf if float(c.get("total") or 0) > 0)
-    prom = meta / n_ant if n_ant else 0
-    est = estacionalidad(cuit, dt.date(anio, mes, 1))
-    pesos_dow = [x if x is not None else 1.0 for x in est["dow"]]
-    ndias = calendar.monthrange(anio, mes)[1]
-    dias = [dt.date(anio, mes, i) for i in range(1, ndias + 1)]
-    pesos = [pesos_dow[x.weekday()] for x in dias]
-    tp = sum(pesos) or 1
+    p = puestero(cuit)
+    merma = p.get("merma") if p.get("merma") is not None else 0.05
+    margen = p.get("margen") if p.get("margen") is not None else 0.20
+    pesos_dow = p.get("pesos_dia") if isinstance(p.get("pesos_dia"), list) and len(p.get("pesos_dia")) == 7 else PESOS_DIA
+    per = f"{anio}-{mes:02d}"
+    ref_per = _per(anio, mes, -12)
+    det = {"periodo": per, "referencia": ref_per, "merma": merma, "margen": margen}
+    real = movimiento(cuit, per)
+    ref = movimiento(cuit, ref_per)
+    # tendencia: 3 meses cerrados anteriores contra los mismos del año anterior
+    act = [movimiento(cuit, _per(anio, mes, -k)) for k in (1, 2, 3)]
+    ant = [movimiento(cuit, _per(anio, mes, -k - 12)) for k in (1, 2, 3)]
+    pares = [(a, b) for a, b in zip(act, ant) if a and b and b["compras"] > 0]
+    tend = (sum(a["compras"] for a, _ in pares) / sum(b["compras"] for _, b in pares)) if pares else 1.0
+    det["tendencia"] = round(tend, 3)
+    ultimos = [a for a in act if a]
+    if real and real["compras"] > 0:
+        compras, lp_share, origen = real["compras"], real["lp"] / real["compras"], "Libro IVA del mes (lo que entró)"
+    elif ref and ref["compras"] > 0:
+        compras = ref["compras"] * tend
+        lp_share = ref["lp"] / ref["compras"]
+        origen = f"{MESES[mes - 1]} {anio - 1} × tendencia {tend:.2f}"
+    elif ultimos and sum(a["compras"] for a in ultimos) > 0:
+        compras = sum(a["compras"] for a in ultimos) / len(ultimos)
+        lp_share = sum(a["lp"] for a in ultimos) / max(1, sum(a["compras"] for a in ultimos))
+        origen = "promedio de los últimos meses (falta el mismo mes del año anterior)"
+    else:
+        return {"meta": None, "dias": [], "detalle": det, "pesos_dow": pesos_dow,
+                "motivo": "faltan los Libros IVA (compras) para estimar lo que entra"}
+    # lo que va entrando este mes (avisos de los proveedores): si proyecta más, manda
+    from . import puesto_avisos as pav
+    ini, fin = dt.date(anio, mes, 1), dt.date(anio, mes, calendar.monthrange(anio, mes)[1])
+    avisos = sum((r.get("importe") or 0) for r in pav.lista(cuit) if ini.isoformat() <= (r.get("fecha") or "") <= fin.isoformat())
+    kg_dtv = sum((d.get("kilos") or 0) for d in dtv_lista(cuit)
+                 if ini.isoformat() <= (d.get("carga") or "")[:10] <= fin.isoformat() and (d.get("estado") or "").lower() != "anulado")
+    det.update({"avisos_mes": round(avisos, 2), "dtv_kg_mes": round(kg_dtv, 2)})
+    if not real and ini <= hoy <= fin and avisos:
+        proy = avisos * 1.105 / max(1, (hoy - ini).days + 1) * fin.day        # avisos van sin IVA
+        if proy > compras:
+            compras, origen = proy, "lo que va entrando este mes (avisos de LP), proyectado al mes"
+    venta = (compras * lp_share + compras * (1 - lp_share) * (1 + margen)) * (1 - merma)
+    # identificados: lo real del mes si ya hay Libro IVA; si no, la misma proporción sobre compras que los últimos meses
+    if real:
+        ident = real["identificados"]
+    else:
+        base = [a for a in ultimos if a["compras"] > 0]
+        ratio = (sum(a["identificados"] for a in base) / sum(a["compras"] for a in base)) if base else 0.0
+        ident = compras * ratio
+    cf_mes = max(0.0, venta - ident)
+    det.update({"compras": round(compras, 2), "origen": origen, "venta": round(venta, 2), "identificados": round(ident, 2),
+                "cf_mes": round(cf_mes, 2), "cf_real": real["cf"] if real else None})
+    # reparto por día; en el mes en curso, lo que falta hacia adelante
+    dias = [ini + dt.timedelta(days=i) for i in range(fin.day)]
+    ya = cf_facturado(cuit, ini, hoy - dt.timedelta(days=1)) if ini <= hoy <= fin else 0.0
+    det["cf_ya_facturado"] = ya
+    futuros = [x for x in dias if x >= hoy] if ini <= hoy <= fin else dias
+    pasados = [x for x in dias if x not in futuros]
+    tp_todo = sum(pesos_dow[x.weekday()] for x in dias) or 1
+    tp_fut = sum(pesos_dow[x.weekday()] for x in futuros) or 1
+    resto = max(0.0, cf_mes - ya) if pasados else cf_mes
+    prom = (p.get("cf_min") + p.get("cf_max")) / 2 if p.get("cf_min") and p.get("cf_max") else None
+    if not prom:
+        comps, _ = comprobantes(cuit, hoy)
+        cfs = [c["total"] for c in comps if c["clase"] == "cf" and c["total"] > 0]
+        prom = sum(cfs) / len(cfs) if cfs else 0
     filas = []
-    for x, p in zip(dias, pesos):
-        imp = round(meta * p / tp, 2)
-        filas.append({"fecha": x, "dia": DIAS[x.weekday()], "peso": round(p, 3), "importe": imp,
+    for x in dias:
+        pw = pesos_dow[x.weekday()]
+        imp = round(cf_mes * pw / tp_todo, 2) if x in pasados else round(resto * pw / tp_fut, 2)
+        filas.append({"fecha": x, "dia": DIAS[x.weekday()], "peso": round(pw, 3), "importe": imp,
                       "facturas": max(1, round(imp / prom)) if prom and imp > 0 else 0, "pasado": x < hoy})
-    return {"meta": meta, "periodo_base": per_ant, "promedio_factura": round(prom, 2), "dias": filas,
-            "facturas": sum(f["facturas"] for f in filas), "estacionalidad": est}
+    return {"meta": round(cf_mes, 2), "periodo_base": ref_per, "promedio_factura": round(prom, 2), "dias": filas,
+            "facturas": sum(f["facturas"] for f in filas), "pesos_dow": pesos_dow, "detalle": det,
+            "estacionalidad": {"dow": pesos_dow}}
 
 
 # ------------------------------------------------------------------ DTV (SENASA) — 12/12/2026
@@ -542,8 +687,8 @@ def ajuste_acreditaciones(cuit: str, fecha: dt.date, pesos_dow: list[float] | No
     if falta <= 0:
         return {**base, "ajuste": 0.0, "motivo": "lo facturado ya cubre lo acreditado"}
     if pesos_dow is None:
-        est = estacionalidad(cuit, fecha.replace(day=1))
-        pesos_dow = [x if x is not None else 1.0 for x in est["dow"]]
+        pp = puestero(cuit).get("pesos_dia")
+        pesos_dow = pp if isinstance(pp, list) and len(pp) == 7 else PESOS_DIA
     fin = calendar.monthrange(fecha.year, fecha.month)[1]
     dias = [fecha.replace(day=d) for d in range(fecha.day, fin + 1)]
     tot = sum(pesos_dow[d.weekday()] for d in dias) or 1
@@ -668,5 +813,28 @@ def ranking(cuit: str, dias: int = 90, hoy: dt.date | None = None, n: int = 10) 
             x["importe"] += float(it.get("importe") or 0)
     top = lambda dic, campo: [(k, {kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()})  # noqa: E731
                               for k, v in sorted(dic.items(), key=lambda x: -x[1][campo])[:n]]
+    comprados = set(dtv) | set(lp)
     return {"dias": dias, "dtv": top(dtv, "kilos"), "lp": top(lp, "importe"), "ventas": top(ven, "importe"),
+            "vendido_sin_compra": sorted(k for k in ven if comprados and k not in comprados),
             "ventas_sin_detalle": round(sin_detalle, 2)}
+
+
+def productos_comprados(cuit: str, hasta: dt.date, dias: int = 15) -> dict[str, float]:
+    """Qué entró en los últimos `dias` (Gaby, 13/12/2026: "no puedo vender frutillas si compro papa"): peso de cada
+    producto según los avisos de LP (importe) y, si no hay avisos, los DTV (kilos). Para facturar solo lo que se compró."""
+    from . import puesto_avisos as pav
+    desde = (hasta - dt.timedelta(days=dias)).isoformat()
+    prods = productos(cuit)
+    out: dict = {}
+    for r in pav.lista(cuit):
+        if desde <= (r.get("fecha") or "") <= hasta.isoformat() and r.get("importe"):
+            k = _producto_nombre(r["producto"], prods)
+            out[k] = out.get(k, 0) + r["importe"]
+    if not out:
+        for d in dtv_lista(cuit):
+            if desde <= (d.get("carga") or "")[:10] <= hasta.isoformat() and (d.get("estado") or "").lower() != "anulado":
+                for c in d.get("carga_detalle") or []:
+                    k = _producto_nombre(c.get("producto") or "", prods)
+                    out[k] = out.get(k, 0) + ((c.get("arribo") or {}).get("total") or (c.get("envio") or {}).get("total") or 0)
+    tot = sum(out.values())
+    return {k: round(v / tot, 4) for k, v in sorted(out.items(), key=lambda x: -x[1]) if v > 0} if tot else {}

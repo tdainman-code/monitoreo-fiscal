@@ -61,6 +61,7 @@ Faltan {{ e.faltan|length }} mes(es) de Libro IVA: {{ e.faltan|join(', ') }}. <b
 {% else %}<p class="sutil">Sin avisos cargados.</p>{% endif %}</div>
 <div class="caja" style="padding:10px;min-width:260px"><b>Vende · facturación</b>
 {% if rk.ventas %}<table class="tabla">{% for k, v in rk.ventas %}<tr><td>{{ loop.index }}. {{ k }}</td><td class="num">{{ v.renglones }} renglones</td><td class="num">{{ v.importe|pesos }}</td></tr>{% endfor %}</table>{% endif %}
+{% if rk.vendido_sin_compra %}<p style="color:#b91c1c">Se facturó sin haberlo comprado (ni DTV ni LP): {{ rk.vendido_sin_compra|join(', ') }}.</p>{% endif %}
 <p class="sutil">Sale de las facturas hechas con el facturador del sistema (ARCA no informa el detalle de lo vendido).{% if rk.ventas_sin_detalle %} {{ rk.ventas_sin_detalle|pesos }} facturados con un concepto genérico, sin producto.{% endif %}</p></div>
 </div>
 {% endblock %}

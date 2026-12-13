@@ -51,7 +51,7 @@ est = pu.estacionalidad(C, dt.date(2026, 12, 12))
 chk(est["mes"][2] == 1.0 and est["mes"][11] is None, "coeficiente por mes (sin datos: vacío)")
 chk(sum(x or 0 for x in est["dow"]) == 7.0, f"coeficientes por día de la semana suman 7 ({est['dow']})")
 plan = pu.plan_mes(C, 2026, 11, dt.date(2026, 11, 15))
-chk(plan["meta"] == 3200.0 and abs(sum(d["importe"] for d in plan["dias"]) - 3200) < 1, "plan: meta = CF del mismo mes del año anterior, repartida")
+chk(plan["meta"] is None and "compras" in plan["motivo"], "plan: sin compras en los Libros IVA no inventa una meta")
 chk(all(d["importe"] == 0 for d in plan["dias"] if d["peso"] == 0), "plan: los días sin movimiento real no llevan facturación")
 chk(pu.plan_mes(C, 2028, 3)["meta"] is None, "plan: sin el mes del año anterior, avisa")
 f = {"consignatario": "si", "camara_frio": "si", "mercado": "Mercado Central", "puesto": "123"}
@@ -215,5 +215,34 @@ chk(_t["ri"]["n"] == 1 and _t["mono"]["n"] == 1 and _t["cf"]["n"] == 2 and _t["c
     f"apertura: RI, LP, monotributistas y CF con cantidad, importe, % y promedio diario ({_t})")
 _rk = pu.ranking(C, 3650, dt.date(2026, 12, 13))
 chk(_rk["dtv"] and _rk["dtv"][0][0] == "Papa" and isinstance(_rk["ventas"], list), f"ranking: qué compra por DTV ({_rk['dtv'][:1]})")
+# Previsión: lo que entra se vende; CF = venta − identificados; estacionalidad del mismo mes × tendencia (datos inventados)
+_C5 = "20000000043"; _d5 = os.path.join(pu.datos.DATOS, _C5, "libro_iva"); os.makedirs(_d5, exist_ok=True)
+def _mes5(per, lp, propia, ident):
+    with open(os.path.join(_d5, f"{per}.json"), "w") as fh:
+        json.dump({"comprobantes_ventas": [{"fecha": per + "-10", "tipo": 1, "cuit": "30000000007", "total": ident}],
+                   "comprobantes_compras": [{"fecha": per + "-05", "tipo": 60, "neto": lp / 1.105, "iva": lp - lp / 1.105, "total": lp},
+                                            {"fecha": per + "-06", "tipo": 1, "neto": propia / 1.105, "iva": propia - propia / 1.105, "total": propia},
+                                            {"fecha": per + "-07", "tipo": 1, "neto": 100.0, "iva": 21.0, "total": 121.0}]}, fh)
+_mes5("2025-12", 1_000_000, 200_000, 300_000)
+for _p, _f in (("2025-09", 1), ("2025-10", 1), ("2025-11", 1), ("2026-09", 1.1), ("2026-10", 1.1), ("2026-11", 1.1)):
+    _mes5(_p, 500_000 * _f, 100_000 * _f, 300_000 * _f)
+_pl = pu.plan_mes(_C5, 2026, 12, dt.date(2026, 12, 13))
+_dd = _pl["detalle"]
+_ventaesp = (1_200_000 * 1.1 * (1_000_000 / 1_200_000) + 1_200_000 * 1.1 * (200_000 / 1_200_000) * 1.2) * 0.95
+chk(abs(_dd["tendencia"] - 1.1) < 1e-6 and abs(_dd["compras"] - 1_320_000) < 1 and abs(_dd["venta"] - _ventaesp) < 1,
+    f"previsión: diciembre anterior × tendencia, menos merma y con margen en lo propio ({_dd['compras']}, {_dd['venta']})")
+chk(abs(_dd["identificados"] - 1_320_000 * 0.5) < 1 and abs(_pl["meta"] - (_ventaesp - 660_000)) < 1,
+    "previsión: consumidor final = venta − identificados (en la proporción de los últimos meses)")
+_fut = [d for d in _pl["dias"] if not d["pasado"]]
+chk(abs(sum(d["importe"] for d in _fut) - _pl["meta"]) < 1 and max(_fut, key=lambda d: d["importe"])["dia"] == "sábado"
+    and min(_fut, key=lambda d: d["importe"])["dia"] in ("lunes", "martes"), "previsión: lo que falta, en los días que quedan, más fuerte el fin de semana")
+_av = pa.guardar(_C5, "Prov", [{"fecha": "2026-12-05", "producto": "PAPA NEGRA", "bultos": 10.0, "precio": 1.0, "importe": 10.0,
+                               "comprobante": "1", "aviso": "", "kg_bulto": None, "origen": "", "puestero": ""},
+                              {"fecha": "2026-12-06", "producto": "BANANA ECUADOR", "bultos": 30.0, "precio": 1.0, "importe": 30.0,
+                               "comprobante": "2", "aviso": "", "kg_bulto": None, "origen": "", "puestero": ""}], "x", "prueba")
+_pc = pu.productos_comprados(_C5, dt.date(2026, 12, 13))
+_cs = pn.conceptos_de(_C5, dt.date(2026, 12, 13), 40)
+chk(_pc == {"Banana": 0.75, "Papa": 0.25} and set(_cs) <= {"Banana", "Papa"} and _cs.count("Banana") > _cs.count("Papa"),
+    f"nocturna: factura solo lo que se compró, en proporción ({_pc})")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

@@ -248,7 +248,10 @@ def registrar(app, A):
         except ValueError:
             f = dt.date.today()
         p = pu.puestero(cuit)
-        return render_template("puesto_nocturna.html", c=info, p=p, f=f, sim=pn.generar(cuit, f, tope=p.get("nocturna_tope")),
+        sim = pn.generar(cuit, f, tope=p.get("nocturna_tope"))
+        sim["conceptos"] = pn.conceptos_de(cuit, f, len(sim.get("importes") or []), p.get("nocturna_concepto") or pn.CONCEPTO)
+        sim["comprado"] = pu.productos_comprados(cuit, f)
+        return render_template("puesto_nocturna.html", c=info, p=p, f=f, sim=sim,
                                hist=pn.historial(cuit), modos=pn.MODOS, hora=pn.HORA)
 
     @app.route("/puesto/<cuit>/acreditaciones", methods=["GET", "POST"])
