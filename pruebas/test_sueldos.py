@@ -120,5 +120,16 @@ su.marcar_socio(C, "20000000027", True, "prueba")
 chk(su.socios(C) == ["20000000027"], "socios: se marcan por cliente")
 su.marcar_socio(C, "20000000027", False, "prueba")
 chk(su.socios(C) == [], "socios: se desmarcan")
+_wc = Workbook(); _s = _wc.active; _s.title = "Configuración de LSD"
+_s.append(["Días base", "Tipo de Empleador", "Corresponde Reducciones", "Cantidad de días Trabajados",
+           "Cantidad de días no trabajados (Base días calendario)", "Remuneración bruta", "Base imponible 1", "Base imponible 6"])
+_s.append(["30", "1", "False", "L250 - Días", "Ninguno", "L210 - Bruta", "L360 - Base 1", "Ninguno"])
+_s2 = _wc.create_sheet("Conf. de Bases Imp. para LSD"); _s2.append(["Detracción Contribución Mes", "Detracción Contribución SAC"])
+_s2.append(["B976 - Detracción", "Ninguno"])
+_bc = _io.BytesIO(); _wc.save(_bc)
+_cf = lsd.controlar_config(lsd.leer_config(_bc.getvalue()))
+_tc = " | ".join(t for _, t in _cf["alertas"])
+chk("días no trabajados" in _tc and "aguinaldo" in _tc and "Base imponible 1" not in _tc and "Base imponible 6" in _cf["vacios"],
+    f"configuración del LSD: avisa días no trabajados y detracción del SAC sin concepto ({_tc})")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

@@ -1,8 +1,15 @@
-{% extends "base.html" %}{% block titulo %}Revisar el Libro de Sueldos Digital{% endblock %}
+{% extends "base.html" %}{% block titulo %}Revisar el Libro de Sueldos Digital{% if cfg %}<h2>Configuración del Libro de Sueldos Digital · {{ cfg.archivo }}</h2>
+<p>Tipo de empleador: <b>{{ cfg.tipo_empleador or '—' }}</b> · Corresponde reducciones: <b>{{ 'Sí' if cfg.reducciones in ('True', 'Si', 'Sí') else 'No' }}</b></p>
+{% for nivel, t in cfg.alertas %}<p style="color:{{ '#b91c1c' if nivel == 'error' else '#b45309' }}">{{ '⛔' if nivel == 'error' else '⚠' }} {{ t }}</p>{% else %}<p>✔ Los campos clave tienen concepto.</p>{% endfor %}
+<p class="sutil">Días que no generan cargas: {{ cfg.dias_sin_cargas|join(', ') or 'ninguno' }}.</p>
+<details><summary>Campos sin concepto ({{ cfg.vacios|length }}): muchos quedan vacíos a propósito (sin tareas diferenciales ni aportes adicionales)</summary><ul>{% for v in cfg.vacios %}<li>{{ v }}</li>{% endfor %}</ul></details>
+<details><summary>Toda la configuración</summary><table class="tabla">{% for k, v in cfg.campos.items() %}<tr><td>{{ k }}</td><td><small>{{ v|join(' · ') }}</small></td></tr>{% endfor %}</table></details>
+{% endif %}
+{% endblock %}
 {% block cuerpo %}
 <p><a href="{{ url_for('sueldos_lista') }}">← Sueldos</a></p>
 <h1>🔎 Revisar el Libro de Sueldos Digital antes de subirlo</h1>
-<p class="sutil">En Onvio: Sueldos y Jornales → Libro de Sueldos Digital → tildar <b>Generar reporte de control</b> → Emitir. Subí acá la planilla que baja (<b>ReporteEXP_LSD_….xls</b>). No cambia nada: dice qué está mal o hay que mirar antes de presentarlo en ARCA.</p>
+<p class="sutil">En Onvio: Sueldos y Jornales → Libro de Sueldos Digital → tildar <b>Generar reporte de control</b> → Emitir. Subí acá la planilla que baja (<b>ReporteEXP_LSD_….xls</b>), o la configuración (Configurar → Exportar → A Excel). No cambia nada: dice qué está mal o hay que mirar antes de presentarlo en ARCA.</p>
 <form method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
 <input type="file" name="archivo" accept=".xls,.xlsx"> <button>Revisar</button></form>
 {% if r %}{% set e = r.envio %}
@@ -21,5 +28,12 @@
 {% if (x.posible_socio or x.socio) and e.cuit %}<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="socio">
 <input type="hidden" name="cuit" value="{{ e.cuit }}"><input type="hidden" name="cuil" value="{{ x.cuil }}"><input type="hidden" name="es" value="{{ '0' if x.socio else '1' }}">
 <button class="gris">{{ 'No es socio' if x.socio else 'Es socio' }}</button></form>{% endif %}</td></tr>{% endfor %}</table>
+{% endif %}
+{% if cfg %}<h2>Configuración del Libro de Sueldos Digital · {{ cfg.archivo }}</h2>
+<p>Tipo de empleador: <b>{{ cfg.tipo_empleador or '—' }}</b> · Corresponde reducciones: <b>{{ 'Sí' if cfg.reducciones in ('True', 'Si', 'Sí') else 'No' }}</b></p>
+{% for nivel, t in cfg.alertas %}<p style="color:{{ '#b91c1c' if nivel == 'error' else '#b45309' }}">{{ '⛔' if nivel == 'error' else '⚠' }} {{ t }}</p>{% else %}<p>✔ Los campos clave tienen concepto.</p>{% endfor %}
+<p class="sutil">Días que no generan cargas: {{ cfg.dias_sin_cargas|join(', ') or 'ninguno' }}.</p>
+<details><summary>Campos sin concepto ({{ cfg.vacios|length }}): muchos quedan vacíos a propósito (sin tareas diferenciales ni aportes adicionales)</summary><ul>{% for v in cfg.vacios %}<li>{{ v }}</li>{% endfor %}</ul></details>
+<details><summary>Toda la configuración</summary><table class="tabla">{% for k, v in cfg.campos.items() %}<tr><td>{{ k }}</td><td><small>{{ v|join(' · ') }}</small></td></tr>{% endfor %}</table></details>
 {% endif %}
 {% endblock %}

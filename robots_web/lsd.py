@@ -170,3 +170,59 @@ def controlar(d: dict, f931_presentado: dict | None = None, socios: list[str] | 
     return {"envio": env, "alertas": al_env, "empleados": emps, "totales": tot,
             "errores": sum(1 for a in al_env if a[0] == "error") + sum(1 for e in emps for a in e["alertas"] if a[0] == "error"),
             "revisar": sum(1 for a in al_env if a[0] == "revisar") + sum(1 for e in emps for a in e["alertas"] if a[0] == "revisar")}
+
+
+# ------------------------------------------------------------------ configuración del LSD en Onvio (13/12/2026)
+# Onvio: Libro de Sueldos Digital -> Configurar -> Exportar -> A Excel ("Empresa_NNNN_Configuración_LSD_AAAAMMDD.xls"):
+#   hoja "Configuración de LSD": de qué concepto puente sale cada campo del registro 04 ("Ninguno" = vacío)
+#   hoja "Conf. de Bases Imp. para LSD": conceptos de cada base (detracción, licencias, adelantos, indemnizaciones…)
+#   hoja "Conf. de Bases Imp. Ap. y Cont.": aguinaldo, vacaciones y días que no generan cargas
+CAMPOS_CLAVE = {
+    "Cantidad de días no trabajados": ("revisar", "sin concepto de días no trabajados: quien trabaja parte del mes (alta, "
+                                                  "baja, licencia) va con los días mal en el F.931"),
+    "Detracción Contribución SAC": ("revisar", "sin concepto de detracción sobre el aguinaldo: revisar el F.931 de junio "
+                                               "y de diciembre (SAC)"),
+    "Remuneración bruta": ("error", "sin concepto para la remuneración bruta"),
+    "Base imponible 1": ("error", "sin concepto para la base imponible 1"),
+    "Cantidad de días Trabajados": ("error", "sin concepto para los días trabajados"),
+}
+
+
+def leer_config(contenido: bytes) -> dict:
+    try:
+        from python_calamine import CalamineWorkbook
+        wb = CalamineWorkbook.from_filelike(io.BytesIO(contenido))
+        hojas = {n: wb.get_sheet_by_name(n).to_python(skip_empty_area=False) for n in wb.sheet_names}
+    except ImportError:
+        import pandas as pd
+        hojas = {n: [list(df.columns)] + df.astype(str).values.tolist()
+                 for n, df in pd.read_excel(io.BytesIO(contenido), sheet_name=None, header=None, dtype=str).items()}
+    campos: dict[str, list[str]] = {}
+    for nombre, filas in hojas.items():
+        if not filas or not re.match(r"(?i)conf", str(nombre)):
+            continue
+        cab = [_txt(c) for c in filas[0]]
+        for i, k in enumerate(cab):
+            if not k:
+                continue
+            vals = [_txt(f[i]) for f in filas[1:] if i < len(f) and _txt(f[i])]
+            campos.setdefault(k, [])
+            campos[k] += [v for v in vals if v not in campos[k]]
+    if not any(re.search(r"(?i)base imponible 1", k) for k in campos):
+        raise ErrorLSD("No es la configuración del Libro de Sueldos Digital exportada de Onvio")
+    return campos
+
+
+def controlar_config(campos: dict[str, list[str]]) -> dict:
+    al, vacios = [], []
+    for k, vals in campos.items():
+        if not vals or all(re.fullmatch(r"(?i)ninguno|nan|false", v) for v in vals):
+            vacios.append(k)
+    for clave, (nivel, texto) in CAMPOS_CLAVE.items():
+        if any(k.startswith(clave) for k in vacios):
+            al.append((nivel, f"{clave}: {texto}"))
+    tipo = next((v[0] for k, v in campos.items() if k.startswith("Tipo de Empleador") and v), "")
+    red = next((v[0] for k, v in campos.items() if k.startswith("Corresponde Reducciones") and v), "")
+    dias_sin = next((v for k, v in campos.items() if re.search(r"(?i)d[ií]as que no generan cargas", k)), [])
+    return {"alertas": al, "vacios": sorted(vacios), "tipo_empleador": tipo, "reducciones": red,
+            "dias_sin_cargas": dias_sin, "campos": campos}

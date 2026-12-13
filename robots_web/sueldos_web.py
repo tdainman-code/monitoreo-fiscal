@@ -71,7 +71,17 @@ def registrar_lsd(app, A):
             try:
                 if not a or not a.filename:
                     raise lsd.ErrorLSD("Elegí el reporte de control (ReporteEXP_LSD_….xls)")
-                d = lsd.leer(a.read()[:20_000_000])
+                crudo = a.read()[:20_000_000]
+                try:
+                    d = lsd.leer(crudo)
+                except lsd.ErrorLSD:
+                    try:                                 # ¿es la configuración exportada de Onvio?
+                        cfg = lsd.controlar_config(lsd.leer_config(crudo))
+                    except lsd.ErrorLSD:
+                        raise lsd.ErrorLSD("No es ni el reporte de control ni la configuración del Libro de Sueldos "
+                                           "Digital de Onvio")
+                    cfg["archivo"] = a.filename
+                    return render_template("sueldos_lsd.html", r=None, cfg=cfg)
                 cuit = d["envio"]["cuit"]
                 if cuit and not A._puede(cuit):
                     raise lsd.ErrorLSD("Ese CUIT no está en tu cartera")
@@ -83,4 +93,4 @@ def registrar_lsd(app, A):
                 A.usuarios.registrar(session["usuario"], "sueldos: revisar LSD", cuit, A._ip())
             except lsd.ErrorLSD as e:
                 flash(str(e), "error")
-        return render_template("sueldos_lsd.html", r=r)
+        return render_template("sueldos_lsd.html", r=r, cfg=None)
