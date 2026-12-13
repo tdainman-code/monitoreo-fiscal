@@ -2,10 +2,10 @@
 {% block cuerpo %}
 <p><a href="{{ url_for('f399_lista') }}">← F.399</a></p>
 <h1>Armar el F.399/PD · {{ c.razon_social or cuit }}</h1>
-<p class="sutil">Baja un ZIP con el F.399/PD completo, el Excel que explica la reimputación y el texto del descargo. Después, en Presentaciones Digitales → «Reimputación de pagos - Formulario 399»: pegar el descargo y adjuntar el F.800 («Otros», PAGO EN EXCESO) y el F.399. No presenta nada.</p>
+<p class="sutil">Baja un ZIP con el F.399/PD completo, el Excel que explica la reimputación y el texto del descargo. Después, en Presentaciones Digitales → «Reimputación de pagos - Formulario 399»: pegar el descargo y adjuntar el comprobante de pago (PDF del VEP o F.800, en «Otros», PAGO EN EXCESO) y el F.399. No presenta nada.</p>
 <form method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
 {% for k, v in f.items() if k not in ('csrf', 'accion') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-<b>1. Leer el comprobante F.800</b> (opcional, con IA): <input type="file" name="f800" accept=".pdf,image/*"> <button name="accion" value="leer_f800">Leer</button></form>
+<b>1. Leer el comprobante de pago</b>: el PDF del VEP (DDJJ y Pagos → Consulta de VEP → ⋮ → PDF) o el F.800: <input type="file" name="f800" accept=".pdf,image/*"> <button name="accion" value="leer_f800">Leer</button></form>
 <form method="post" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
 <p><label>Apellido y nombre o denominación <input name="nombre" size="40" value="{{ f.nombre }}"></label>
 <label>Firma <input name="firmante" size="30" value="{{ f.firmante }}" placeholder="igual al titular"></label>
@@ -25,12 +25,33 @@
 <label>Anticipo <input name="o_anticipo" size="3" value="{{ f.o_anticipo }}"></label>
 <label>Determinado en la DDJJ <input name="o_determinado" size="14" value="{{ f.o_determinado }}"></label>
 <label>Importe BAJA <input name="o_importe" size="14" value="{{ f.o_importe }}" placeholder="pagado − determinado"></label></p>
-<p><b>RUBRO II – Destinos (ALTA)</b> <span class="sutil">Sugeridos: las deudas más viejas (de cargas sociales si el origen es del F.931). Corregilos si hace falta.</span></p>
+<p><b>RUBRO II – Destinos (ALTA)</b> <span class="sutil">Los elegís vos según el cliente. Abajo están sus deudas: «Usar» copia una al primer renglón libre.</span></p>
 <table class="tabla"><tr><th>#</th><th>Impuesto</th><th>Concepto</th><th>Subconcepto</th><th>Período</th><th>Anticipo</th><th>Importe ALTA</th></tr>
 {% for i in range(n) %}<tr><td>{{ i + 1 }}</td>
 {% for k, w in [('impuesto', 4), ('concepto', 3), ('subconcepto', 3), ('periodo', 8), ('anticipo', 3), ('importe', 14)] %}<td><input name="d{{ i }}_{{ k }}" size="{{ w }}" value="{{ f['d%d_%s'|format(i, k)] or '' }}"></td>{% endfor %}</tr>{% endfor %}</table>
 <p><button>⬇ Armar F.399 y Excel</button></p></form>
-{% if deudas %}<details><summary>Deudas de este CUIT según la Deuda histórica ({{ deudas|length }})</summary><table class="tabla"><tr><th>Impuesto</th><th>Período</th><th>Concepto</th><th class="num">Deuda</th></tr>
-{% for m in deudas %}<tr><td>{{ m.impuesto }} {{ m.nombre }}</td><td>{{ per(m.periodo) }}</td><td>{{ m.concepto }}</td><td class="num">{{ m.deuda|pesos }}</td></tr>{% endfor %}</table></details>{% endif %}
+{% if deudas %}<details open><summary>Deudas de este CUIT según la Deuda histórica ({{ deudas|length }})</summary><table class="tabla"><tr><th>Impuesto</th><th>Período</th><th>Concepto</th><th class="num">Deuda</th><th></th></tr>
+{% for m in deudas %}<tr><td>{{ m.impuesto }} {{ m.nombre }}</td><td>{{ per(m.periodo) }}</td><td>{{ m.concepto }}</td><td class="num">{{ m.deuda|pesos }}</td>
+<td><button type="button" class="boton gris" onclick="usar('{{ m.impuesto }}','{{ (m.concepto or '19').split(' ')[0] }}','{{ per(m.periodo) }}',{{ m.deuda }})">Usar</button></td></tr>{% endfor %}</table><p id="lleno" hidden style="color:#b91c1c">Ya están los 10 destinos: hacé otro F.399.</p></details>
+<script>
+function num(v) { v = (v || '').trim(); if (v.includes(',')) v = v.replace(/\./g, '').replace(',', '.'); return parseFloat(v) || 0; }
+function usar(imp, con, per, deuda) {
+  for (let i = 0; i < {{ n }}; i++) {
+    const c = document.querySelector(`[name=d${i}_impuesto]`);
+    if (c.value) continue;
+    c.value = imp;
+    document.querySelector(`[name=d${i}_concepto]`).value = con;
+    document.querySelector(`[name=d${i}_subconcepto]`).value = con;
+    document.querySelector(`[name=d${i}_periodo]`).value = per;
+    const baja = num(document.querySelector('[name=o_importe]').value);
+    let usado = 0;
+    for (let j = 0; j < i; j++) usado += num(document.querySelector(`[name=d${j}_importe]`).value);
+    const resto = Math.max(0, Math.round((baja - usado) * 100) / 100);
+    document.querySelector(`[name=d${i}_importe]`).value = (baja ? Math.min(resto, deuda) : deuda).toFixed(2);
+    return;
+  }
+  document.getElementById('lleno').hidden = false;
+}
+</script>{% endif %}
 {% if saldos %}<details><summary>Saldos a recuperar de este CUIT ({{ saldos|length }})</summary><ul>{% for s in saldos %}<li><a href="{{ url_for('f399_armar', cuit=cuit, impuesto=s.impuesto, periodo=per(s.periodo)) }}">{{ s.impuesto }} {{ s.nombre }} {{ per(s.periodo) }}: {{ s.sld|pesos }}</a></li>{% endfor %}</ul></details>{% endif %}
 {% endblock %}

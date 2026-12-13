@@ -24,28 +24,6 @@ def _per(p: str) -> str:
     return f"{p[:4]}/{p[4:6]}" if len(p) >= 6 else ""
 
 
-def sugerir_destinos(scth: dict, impuesto: str, saldo: float) -> list[dict]:
-    """Deudas del mismo CUIT para aplicar el saldo: si el origen es de cargas sociales, primero las del F.931; la más
-    vieja primero. Es una sugerencia: se corrige en la pantalla."""
-    ss = impuesto.lstrip("0") in {c.lstrip("0") for c in f399_ss()}
-    deudas = [m for m in scth.get("movimientos") or [] if (m.get("deuda") or 0) > 0
-              and (not ss or m.get("impuesto", "").lstrip("0") in {c.lstrip("0") for c in f399_ss()})]
-    out, resto = [], round(saldo, 2)
-    for m in sorted(deudas, key=lambda m: (m.get("periodo") or "", m.get("impuesto") or "")):
-        if resto <= 0 or len(out) >= f399.MAX_DESTINOS:
-            break
-        imp = round(min(resto, m["deuda"]), 2)
-        out.append({"impuesto": m["impuesto"], "concepto": _cod(m.get("concepto")), "subconcepto": _cod(m.get("concepto")),
-                    "periodo": _per(m.get("periodo")), "importe": imp, "deuda": m["deuda"]})
-        resto = round(resto - imp, 2)
-    return out
-
-
-def f399_ss():
-    from . import datos
-    return datos.F931_COD
-
-
 def registrar(app, A):
     @app.route("/f399")
     @A.requiere_login
@@ -73,8 +51,7 @@ def registrar(app, A):
             f = {"nombre": info.get("razon_social") or "", "o_impuesto": imp, "o_periodo": per,
                  "o_concepto": _cod((s or {}).get("concepto")), "o_subconcepto": _cod((s or {}).get("concepto")),
                  "o_importe": (s or {}).get("sld") or ""}
-            for i, y in enumerate(sugerir_destinos(scth, imp, float((s or {}).get("sld") or 0)) if s else []):
-                f.update({f"d{i}_{k}": y[k] for k in ("impuesto", "concepto", "subconcepto", "periodo", "importe")})
+            # los destinos los elige el encargado según el cliente (Gaby 13/12/2026): no se proponen
         if request.method == "POST":
             A._controlar_csrf()
             if request.form.get("accion") == "leer_f800":
@@ -92,9 +69,8 @@ def registrar(app, A):
                         if j.get(k):
                             f[f"o_{k}"] = j[k]
                     if j.get("vep"):
-                        f["p_obligacion"] = f.get("p_obligacion") or ""
-                        flash(f"Comprobante del VEP {j['vep']} leído. Falta el N° de tique y la sucursal del F.800 (el "
-                              f"N° de transacción del VEP, {j['transaccion_vep']}, es otro número).", "error")
+                        flash(f"Comprobante del VEP {j['vep']} leído: revisá los datos. Adjuntalo junto con el F.399 en la "
+                              "presentación.", "ok")
                     else:
                         flash("F.800 leído con IA: revisá los datos antes de armar el formulario.", "ok")
                 except f399.ErrorF399 as e:

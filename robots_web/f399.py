@@ -247,7 +247,7 @@ def excel(d: dict) -> bytes:
     ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=7)
     ws.row_dimensions[r].height = 150
     r += 2
-    fila(["Se presenta en Presentaciones Digitales → «Reimputación de pagos - Formulario 399», adjuntando el F.800 "
+    fila(["Se presenta en Presentaciones Digitales → «Reimputación de pagos - Formulario 399», adjuntando el comprobante de pago (el PDF del VEP o el F.800) "
           "(«Otros», descripción PAGO EN EXCESO) y este F.399/PD. De a pocas por día: si van muchas juntas ARCA las rechaza."])
     for col, ancho in zip("ABCDEFG", (58, 18, 14, 12, 14, 18, 26)):
         ws.column_dimensions[col].width = ancho
@@ -260,8 +260,9 @@ def excel(d: dict) -> bytes:
 
 
 def leer_vep(texto: str) -> dict | None:
-    """Comprobante de pago del VEP (DDJJ y Pagos → Consulta de VEP → ⋮ → PDF), que sí trae texto. Ojo: su «Nro. de
-    Transacción» NO es el del F.800 (el que va como N° de tique en el F.399) y no trae la sucursal."""
+    """Comprobante de pago del VEP (DDJJ y Pagos → Consulta de VEP → ⋮ → PDF), que sí trae texto. Gaby 13/12/2026: con
+    este PDF alcanza para el trámite (se adjunta con el F.399). Su «Nro. de Transacción» va como N° de tique; no trae
+    sucursal (el F.800 de Cuentas Tributarias tiene otro número de transacción y la sucursal)."""
     t = (texto or "").replace("\xa0", " ")
     if "Nro. VEP" not in t or "Comprobante de Pago" not in t:
         return None
@@ -269,7 +270,7 @@ def leer_vep(texto: str) -> dict | None:
     fecha = g(r"Fecha de Pago:\s*(\d{4}-\d{2}-\d{2})")
     imp = re.search(r"\((\d{2,4})\)\s*\$?\s*([\d.,]+)", t)
     return {"cuit": g(r"CUIT:\s*([\d-]+)"), "nombre": "", "vep": g(r"Nro\. VEP:\s*(\d+)"),
-            "transaccion_vep": g(r"Nro\. de Transacci[oó]n:\s*(\d+)"), "transaccion": "",
+            "transaccion": g(r"Nro\. de Transacci[oó]n:\s*(\d+)"),
             "fecha": f"{fecha[8:10]}/{fecha[5:7]}/{fecha[:4]}" if fecha else "",
             "banco": g(r"Debito en cuenta del Banco:\s*([^\n]+)") or g(r"Entidad de Pago:\s*([^\n]+)"), "sucursal": "",
             "impuesto": imp[1] if imp else "", "concepto": g(r"Concepto:\s*(\d+)"), "subconcepto": g(r"Subconcepto:\s*(\d+)"),
