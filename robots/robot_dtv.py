@@ -253,6 +253,19 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
                 break
         return lista, links
 
+    def buscar_numero(page, base, numero, rango):
+        """La búsqueda con el campo «# Movimiento» (Numero DTV): queda un solo renglón, el del DTV."""
+        page.goto(base + "#/movimientos", wait_until="domcontentloaded")
+        page.get_by_role("button", name=re.compile(r"Buscar", re.I)).first.wait_for(timeout=30_000)
+        arca.pausa(0.5, 1.0)
+        if rango:
+            page.evaluate(JS_FECHAS, [rango[0].strftime("%d/%m/%Y"), rango[1].strftime("%d/%m/%Y")])
+        campo = page.get_by_placeholder(re.compile(r"N[uú]mero DTV", re.I)).first
+        campo.fill(numero)
+        page.get_by_role("button", name=re.compile(r"Buscar", re.I)).first.click()
+        arca.pausa(1.5, 2.5)
+        _esperar_filas(page, 30)
+
     def fn(ctx, portal):
         page = arca.abrir_servicio(ctx, portal, "sigdtv")
         page.wait_for_load_state("domcontentloaded")
@@ -284,8 +297,10 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
                 if h.startswith("#"):
                     page.goto(base + h, wait_until="domcontentloaded")
                 else:
+                    # 14/12/2026 (Gaby: 520 DTV, 410 con error «waiting for get_by_text(número)»): volver a buscar el mes
+                    # entero dejaba la tabla en la ÚLTIMA página y el DTV casi nunca estaba ahí. Se busca por su número.
                     rr = next((r for r in (rangos or []) if r[0].isoformat() <= x["carga"][:10] <= r[1].isoformat()), None)
-                    buscar(page, base, rr)
+                    buscar_numero(page, base, x["numero"], rr)
                     page.get_by_text(x["numero"], exact=True).first.click(timeout=15_000)
                 page.get_by_text(re.compile(r"DETALLES DE CARGA", re.I)).first.wait_for(timeout=30_000)
                 arca.pausa(0.8, 1.5)
