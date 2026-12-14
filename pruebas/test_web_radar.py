@@ -216,6 +216,13 @@ ok(_ra.status_code == 302 and "Mercado Pago" in cl.get(f"/puesto/{C2}/acreditaci
 ok(cl.get("/sueldos").status_code == 200 and cl.get(f"/sueldos/{C2}").status_code == 200, "sueldos: lista y control por cliente")
 ok(cl.get("/sueldos/lsd").status_code == 200, "sueldos: pantalla para revisar el Libro de Sueldos Digital")
 ok(cl.get("/iibb_saldos").status_code == 200 and cl.get("/iibb_saldos?estructural=1").status_code == 200, "IIBB: ranking de saldos a favor")
+ok(cl.get("/iibb_saldos?vista=cliente").status_code == 200, "IIBB: ranking acumulado por cliente")
+from robots_web import saldos_iibb as _si
+_pc = _si.por_cliente([{"cuit": "1", "nombre": "A", "encargado": "", "saldo": 100.0, "jurisdiccion": "CABA", "estructural": True},
+                       {"cuit": "2", "nombre": "B", "encargado": "", "saldo": 150.0, "jurisdiccion": "CABA", "estructural": False},
+                       {"cuit": "1", "nombre": "A", "encargado": "", "saldo": 80.0, "jurisdiccion": "Córdoba", "estructural": False}])
+ok(_pc[0]["cuit"] == "1" and _pc[0]["saldo"] == 180.0 and len(_pc[0]["jurisdicciones"]) == 2 and _pc[0]["estructurales"] == 1,
+   "IIBB por cliente: suma todas las jurisdicciones y ordena por el total")
 ok(cl.get("/portal_iva/control").status_code == 200, "Portal IVA: pantalla para controlar el TXT antes de presentar")
 import io as _io  # noqa: E402
 _txt = ("00100004" + "0" * 17 + "100" + "000000000100000" + "0005" + "000000000021000\r\n").encode()

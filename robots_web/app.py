@@ -1874,7 +1874,9 @@ def iibb_saldos():
     if request.args.get("estructural") == "1":
         filas = [f for f in filas if f["estructural"]]
     usuarios.registrar(session["usuario"], "ranking saldos a favor IIBB", jur, _ip())
+    vista = "cliente" if request.args.get("vista") == "cliente" else "saldo"     # Gaby 14/12/2026: acumulado por cliente
     return render_template("iibb_saldos.html", filas=filas, jurs=jurs, jur=jur, estructural=request.args.get("estructural") == "1",
+                           vista=vista, clientes=saldos_iibb.por_cliente(filas) if vista == "cliente" else [],
                            total=round(sum(f["saldo"] for f in filas), 2), n_clientes=len({f["cuit"] for f in filas}))
 
 

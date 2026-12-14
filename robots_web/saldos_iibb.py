@@ -127,3 +127,18 @@ def ranking(clientes: list[dict]) -> list[dict]:
             filas.append({"cuit": cuit, "nombre": c.get("razon_social") or cuit, "encargado": c.get("encargado") or "",
                           "jurisdiccion": "Buenos Aires (local)", "fuente": "ARBA", **a})
     return sorted(filas, key=lambda f: -f["saldo"])
+
+
+def por_cliente(filas: list[dict]) -> list[dict]:
+    """Gaby 14/12/2026: el mismo ranking acumulado por cliente (todas sus jurisdicciones juntas, de mayor a menor), para
+    no tener que buscar si el que tiene mucho saldo en una jurisdicción también tiene en otras."""
+    g: dict = {}
+    for f in filas:
+        c = g.setdefault(f["cuit"], {"cuit": f["cuit"], "nombre": f["nombre"], "encargado": f["encargado"], "saldo": 0.0,
+                                     "jurisdicciones": [], "estructurales": 0})
+        c["saldo"] = round(c["saldo"] + f["saldo"], 2)
+        c["jurisdicciones"].append(f)
+        c["estructurales"] += 1 if f.get("estructural") else 0
+    for c in g.values():
+        c["jurisdicciones"].sort(key=lambda f: -f["saldo"])
+    return sorted(g.values(), key=lambda c: -c["saldo"])
