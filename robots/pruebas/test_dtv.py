@@ -91,5 +91,13 @@ prueba("releer: anulado no", r._ya_leido("20111111112", "0099000002-2", hoy))
 prueba("releer: viejo no", r._ya_leido("20111111112", "0099000001-1", dt.date(2027, 3, 1)))
 prueba("guardados", len(r.guardados("20111111112")) == 2)
 
+# 14/12/2026 (capturas de Gaby, DTV 0015036648-8): Detalles de carga con Envío lleno y Arribo vacío, columna «#» al final
+_f = [["", "Envio", "Arribo", ""], ["Producto-Uso", "Variedad", "Acondicionamiento", "Cantidad", "Peso/Cant", "Total",
+      "Cantidad", "Peso/Cant", "Total", "U. Medida", "#"],
+      ["Banana / Plátano (Musa x paradisiaca)", "", "Cajas", "42", "20", "840", "", "", "", "Kg.", ""]]
+_d = r.leer_detalle("DATOS DEL MOVIMIENTO\nDTV 0015036648-8\nEmitido\nFECHA CARGA:\n14/12/2026\nDETALLES DE CARGA\n", _f)
+_d["kilos"] = r.kilos(_d)
+prueba("detalle real de SIGDTV: 840 kg de banana (envío, sin arribo)", _d["kilos"] == 840 and _d["carga"] == "2026-12-14"
+       and _d["carga_detalle"][0]["acondicionamiento"] == "Cajas")
 print(f"{ok}/{total} OK")
 sys.exit(0 if ok == total else 1)
