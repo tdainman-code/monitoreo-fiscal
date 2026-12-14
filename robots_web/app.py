@@ -2548,6 +2548,9 @@ def sugerencias():
         if request.form.get("accion") == "responder" and session.get("rol") == "admin":
             usuarios.responder_sugerencia(int(request.form["id"]), request.form.get("estado", "Nueva"),
                                           request.form.get("respuesta", ""))
+        elif request.form.get("accion") == "pendiente_sistema" and session.get("rol") == "admin":
+            usuarios.marcar_pendiente(request.form.get("id", ""), request.form.get("hecho") == "1", session["usuario"])
+            return redirect(url_for("sugerencias") + "#pendientes")
         elif request.form.get("accion") == "pendientes" and session.get("rol") == "admin":
             # 13/12/2026 (Gaby): pendientes internos del sistema, uno por renglón; solo los ven los administradores
             n = 0
@@ -2572,7 +2575,7 @@ def sugerencias():
     es_admin = session.get("rol") == "admin"
     internos = [x for x in filas if x["tipo"] == PENDIENTE_INTERNO] if es_admin else []
     return render_template("sugerencias.html", filas=[x for x in filas if x["tipo"] != PENDIENTE_INTERNO], internos=internos,
-                           PENDIENTE_INTERNO=PENDIENTE_INTERNO)
+                           PENDIENTE_INTERNO=PENDIENTE_INTERNO, sistema=usuarios.pendientes_sistema() if es_admin else [])
 
 
 PENDIENTE_INTERNO = "Pendiente interno"      # 13/12/2026: solo administradores

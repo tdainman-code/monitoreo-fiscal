@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 import getpass
+import json
 import os
 import re
 import sqlite3
@@ -47,6 +48,7 @@ def conectar():
     CREATE TABLE IF NOT EXISTS vistos (clave TEXT PRIMARY KEY, cuit TEXT, fecha TEXT, usuario TEXT, nombre TEXT, nota TEXT);
     CREATE TABLE IF NOT EXISTS informadas (id TEXT PRIMARY KEY, cuit TEXT, fecha TEXT, usuario TEXT, nombre TEXT);
     CREATE TABLE IF NOT EXISTS datos_cliente (cuit TEXT PRIMARY KEY, datos TEXT, actualizado TEXT, usuario TEXT);
+    CREATE TABLE IF NOT EXISTS pendientes_sistema (id TEXT PRIMARY KEY, estado TEXT, fecha TEXT, usuario TEXT);
     """)
     try:                                   # mail de cada usuario (avisos al encargado, 17/11/2026)
         con.execute("ALTER TABLE usuarios ADD COLUMN email TEXT")
@@ -306,6 +308,36 @@ def sugerencias():
                         "ORDER BY CASE estado WHEN 'Nueva' THEN 0 WHEN 'En curso' THEN 1 ELSE 2 END, fecha DESC").fetchall()
     con.close()
     return [dict(zip(("id", "fecha", "nombre", "tipo", "texto", "estado", "respuesta"), f)) for f in filas]
+
+
+PENDIENTES_ARCHIVO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pendientes_sistema.json")
+
+
+def pendientes_sistema() -> list[dict]:
+    """13/12/2026 (Gaby): pendientes del sistema que propone Claude (robots_web/pendientes_sistema.json, viene con cada
+    versión). En la web se tildan; Claude los da por hechos en el archivo cuando los cumple."""
+    try:
+        with open(PENDIENTES_ARCHIVO, encoding="utf-8") as fh:
+            lista = json.load(fh)
+    except (OSError, ValueError):
+        lista = []
+    con = conectar()
+    marcas = {i: (e, f, u) for i, e, f, u in con.execute("SELECT id, estado, fecha, usuario FROM pendientes_sistema")}
+    con.close()
+    out = []
+    for x in lista:
+        e, f, u = marcas.get(x.get("id"), ("", "", ""))
+        hecho = bool(x.get("hecho")) or e == "hecho"
+        out.append({**x, "hecho": hecho, "por": "Claude" if x.get("hecho") else u, "fecha": f})
+    return out
+
+
+def marcar_pendiente(id_: str, hecho: bool, usuario: str) -> None:
+    con = conectar()
+    with con:
+        con.execute("INSERT OR REPLACE INTO pendientes_sistema VALUES (?,?,?,?)",
+                    (id_[:60], "hecho" if hecho else "abierto", ahora(), usuario))
+    con.close()
 
 
 def responder_sugerencia(id_, estado, respuesta):

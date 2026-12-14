@@ -2198,6 +2198,11 @@ cl2.post("/sugerencias", data={"csrf": token(_hs), "accion": "pendientes", "text
 _hs = cl2.get("/sugerencias").text
 ok("Pendientes del sistema" in _hs and "destrabar el instalador" in _hs, "Sugerencias: pendientes internos para los administradores")
 ok("destrabar el instalador" not in _cl4.get("/sugerencias").text, "los pendientes internos no los ve un colaborador")
+ok("Pendientes del sistema" in _hs and "los propone Claude" in _hs and 'value="usr-liquidadoras"' in _hs,
+   "Sugerencias: lista de pendientes del sistema para tildar")
+cl2.post("/sugerencias", data={"csrf": token(_hs), "accion": "pendiente_sistema", "id": "usr-liquidadoras", "hecho": "1"})
+ok(next(x for x in usuarios.pendientes_sistema() if x["id"] == "usr-liquidadoras")["hecho"], "tildar un pendiente lo da por hecho")
+ok("los propone Claude" not in _cl4.get("/sugerencias").text, "los pendientes del sistema no los ve un colaborador")
 
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)

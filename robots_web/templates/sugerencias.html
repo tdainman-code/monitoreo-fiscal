@@ -9,7 +9,15 @@
   <button>Enviar</button>
 </form>
 {% if session.rol == 'admin' %}
-<h2>Pendientes del sistema <span class="sutil">· solo administradores</span></h2>
+<h2 id="pendientes">Pendientes del sistema <span class="sutil">· los propone Claude · solo administradores</span></h2>
+{% set abiertos_s = sistema|rejectattr('hecho')|list %}
+<p class="sutil">{{ abiertos_s|length }} abierto(s) de {{ sistema|length }}. Tildá lo que ya está hecho; Claude también los da por cumplidos cuando los resuelve.</p>
+{% for grupo in sistema|groupby('area') %}<h3 style="margin:10px 0 4px">{{ grupo.grouper }}</h3>
+{% for x in grupo.list %}<form method="post" style="display:flex;gap:8px;align-items:flex-start;margin:2px 0"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<input type="hidden" name="accion" value="pendiente_sistema"><input type="hidden" name="id" value="{{ x.id }}"><input type="hidden" name="hecho" value="{{ '0' if x.hecho else '1' }}">
+<input type="checkbox" {{ 'checked' if x.hecho }} onchange="this.form.submit()" {{ 'disabled' if x.hecho and x.por == 'Claude' }} style="margin-top:4px">
+<span style="{{ 'text-decoration:line-through;color:#64748b' if x.hecho }}">{{ x.texto }}{% if x.hecho %} <small class="sutil">· hecho{{ ' por ' ~ x.por if x.por }}{{ ' el ' ~ x.fecha[:10] if x.fecha }}</small>{% endif %}</span></form>{% endfor %}{% endfor %}
+<h3 style="margin-top:14px">Otros pendientes cargados a mano</h3>
 {% set abiertos = internos|selectattr('estado', 'in', ['Nueva', 'En curso'])|list %}
 {% for s in abiertos %}<form method="post" class="nota" style="display:flex;gap:8px;align-items:flex-start"><input type="hidden" name="csrf" value="{{ csrf() }}">
 <input type="hidden" name="accion" value="responder"><input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="respuesta" value="{{ s.respuesta or '' }}">
