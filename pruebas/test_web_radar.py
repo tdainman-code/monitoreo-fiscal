@@ -967,6 +967,7 @@ with open(f"{R}/publico/diagnostico.txt", "w") as _f:
 _hs = cl2.get("/sistema").text
 ok("la web no respondía" in _hs and "180 de 3900 MB" in _hs and "procesadores: 2" in _hs, "Sistema: caídas de la web y diagnóstico del servidor")
 ok("procesadores: 2" not in cl.get("/sistema").text, "el diagnóstico no lo ve un colaborador")
+ok("Chequeo de la instalación" in cl2.get("/sistema").text, "Sistema: chequeo de qué quedó instalado")
 os.remove(f"{R}/publico/caidas.jsonl"); os.remove(f"{R}/publico/diagnostico.txt")
 ok("pidió corrida agip" in cl2.get("/actividad").text, "el admin ve quién pidió corridas")
 escribir(f"{R}/publico/actualizaciones.json", [{"fecha": "2026-11-17T13:00:00", "estado": "rechazada: fallaron las pruebas",

@@ -952,7 +952,35 @@ def sistema():
                            paquete=datos.paquete_oficina(), oficina=datos.oficina_instalada(),
                            pend_inst=datos.pendientes_instalar(), backup=_estado_backup(),
                            inst_paso=leer("actualizacion_paso.json", None), inst_log=_log_actualizacion(),
-                           errores_web=_errores_web(), diagnostico=_diagnostico(), caidas=_caidas())
+                           errores_web=_errores_web(), diagnostico=_diagnostico(), caidas=_caidas(),
+                           chequeo=_chequeo_servidor() if _ve_todos() else [])
+
+
+def _chequeo_servidor() -> list:
+    """14/12/2026: qué partes de la vigilancia quedaron instaladas (se ve sin consola). La web puede leer /etc."""
+    def est(ruta):
+        try:
+            st = os.stat(ruta)
+        except FileNotFoundError:
+            return "no está"
+        except OSError as e:
+            return f"no se puede ver ({e.strerror})"
+        try:
+            with open(ruta, "rb"):
+                pass
+            leer = "se lee"
+        except OSError as e:
+            leer = f"no se lee ({e.strerror})"
+        import datetime as _d
+        return f"está · {leer} · {_d.datetime.fromtimestamp(st.st_mtime):%d/%m %H:%M} · permisos {oct(st.st_mode)[-3:]}"
+    return [(n, est(r)) for n, r in (
+        ("Vigilancia cada minuto (cron)", "/etc/cron.d/monitoreo-vigilar"),
+        ("Script de vigilancia", "/usr/local/sbin/monitoreo_vigilar_web.sh"),
+        ("Web se levanta sola (robots-web)", "/etc/systemd/system/robots-web.service.d/monitoreo.conf"),
+        ("Caddy se levanta solo", "/etc/systemd/system/caddy.service.d/monitoreo.conf"),
+        ("Diagnóstico del servidor", os.path.join(datos.PUBLICO, "diagnostico.txt")),
+        ("Registro del instalador", os.path.join(datos.PUBLICO, "actualizacion_log.txt")),
+        ("Paso del instalador", os.path.join(datos.PUBLICO, "actualizacion_paso.json")))]
 
 
 def _diagnostico() -> str:
