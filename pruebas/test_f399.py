@@ -115,5 +115,7 @@ from robots_web import f399_web as _fw
 chk(_fw._cod_destino("Intereses") == ("19", "51") and _fw._cod_destino("DDJJ") == ("19", "19"),
     "concepto en palabras de Cuentas Tributarias: intereses 19-51, DDJJ 19-19")
 chk(_fw._cod_destino("Intereses punitorios") == ("", ""), "punitorios: lo completa el operador")
+chk(not pypdf.PdfReader(f.PLANTILLA).is_encrypted,
+    "la plantilla del F.399 no está encriptada (en el servidor la web no tiene cryptography: «AES algorithm»)")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
