@@ -188,6 +188,25 @@ def rangos_meses(meses: int, hasta_periodo: str | None, hoy: dt.date) -> list[tu
     return [r for r in out if r[0] <= hoy]
 
 
+def _esperar_filas(page, segundos: int = 40) -> int:
+    """14/12/2026 (Gaby, Ormart y 20-10919480-9 con 20+ DTV en SIGDTV y el robot leía 0): la tabla arranca en
+    «Resultado # 0» y los movimientos llegan unos segundos después de Buscar. Se espera a que aparezcan filas, o a que
+    el contador «Resultado # N» diga cuántos hay (0 de verdad = sigue en 0 después de la espera)."""
+    for _ in range(segundos):
+        n = len(leer_lista(page.evaluate(JS_FILAS)))
+        if n:
+            return n
+        try:
+            m = re.search(r"Resultado\s*#\s*(\d+)", page.inner_text("body"), re.I)
+            if m and int(m[1]) > 0:
+                page.wait_for_timeout(1000)
+                continue
+        except Exception:
+            pass
+        page.wait_for_timeout(1000)
+    return 0
+
+
 def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
          rangos: list[tuple[dt.date, dt.date]] | None = None):
     hoy = hoy or dt.date.today()
@@ -201,9 +220,11 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
                 raise arca.ErrorRobot("SIGDTV: no encontré los campos de fecha de la búsqueda")
         page.get_by_role("button", name=re.compile(r"Buscar", re.I)).first.click()
         arca.pausa(2.0, 3.0)
+        _esperar_filas(page)
         try:                                                  # de a 100 por página
             page.get_by_role("button", name=re.compile(r"^\s*100\s*$")).first.click(timeout=5_000)
             arca.pausa(1.5, 2.5)
+            _esperar_filas(page)
         except Exception:
             pass
         lista, links = [], {}
@@ -220,7 +241,12 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
                 antes = lista[-1]["numero"] if lista else ""
                 sig.click(timeout=5_000)
                 arca.pausa(1.5, 2.5)
-                ahora = leer_lista(page.evaluate(JS_FILAS))
+                ahora = []
+                for _ in range(20):                       # la página nueva tarda en llegar: esperar a que cambie
+                    ahora = leer_lista(page.evaluate(JS_FILAS))
+                    if ahora and ahora[-1]["numero"] != antes:
+                        break
+                    page.wait_for_timeout(1000)
                 if not ahora or ahora[-1]["numero"] == antes:
                     break
             except Exception:
