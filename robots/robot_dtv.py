@@ -278,6 +278,9 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
                "rangos": [f"{a:%Y-%m-%d}/{b:%Y-%m-%d}" for a, b in (rangos or [])]}
         with open(os.path.join(carpeta, "_ultima.json"), "w", encoding="utf-8") as fh:
             json.dump(res, fh, ensure_ascii=False, indent=1)
+        # 14/12/2026: con rango de meses, si la búsqueda falló en TODOS los meses no es "OK con 0 DTV"
+        if rangos and not lista and len(err_rangos) >= len(rangos):
+            raise arca.ErrorRobot(f"SIGDTV: la búsqueda por fechas falló en los {len(rangos)} meses ({err_rangos[0]})")
         if lista and errores and not leidos and len(errores) >= len(lista):
             raise arca.ErrorRobot(f"SIGDTV: no se pudo abrir ningún DTV ({errores[0]})")
         estado["resultado"] = (f"OK DTV: {len(lista)} en {'los ' + str(len(rangos)) + ' meses' if rangos else 'el último mes'}, "
