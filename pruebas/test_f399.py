@@ -111,5 +111,9 @@ chk(any("transacción" in x for x in f.controlar_comprobante(d, dict(_l, transac
     any("período" in x for x in f.controlar_comprobante(d, dict(_l, periodo="2025-10"))), "comprobante que no coincide: avisa qué")
 _z = zipfile.ZipFile(io.BytesIO(f.zip_archivos(d, ("vep.pdf", b"%PDF-1.4 prueba"))[0]))
 chk(any(n.endswith("_comprobante_pago.pdf") for n in _z.namelist()), "el comprobante de pago va dentro del ZIP")
+from robots_web import f399_web as _fw
+chk(_fw._cod_destino("Intereses") == ("19", "51") and _fw._cod_destino("DDJJ") == ("19", "19"),
+    "concepto en palabras de Cuentas Tributarias: intereses 19-51, DDJJ 19-19")
+chk(_fw._cod_destino("Intereses punitorios") == ("", ""), "punitorios: lo completa el operador")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

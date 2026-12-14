@@ -114,7 +114,8 @@ def normalizar(d: dict) -> dict:
         for k in ("impuesto", "concepto", "subconcepto"):
             y[k] = re.sub(r"\D", "", str(y.get(k) or ""))
         if not (y["impuesto"] and y["concepto"] and y["subconcepto"]):
-            raise ErrorF399("Destino: faltan impuesto, concepto o subconcepto")
+            raise ErrorF399(f"Destino {len(ds) + 1} ({x.get('impuesto') or '?'} {x.get('periodo') or ''}): concepto y "
+                            "subconcepto van en números (DDJJ = 19 y 19; intereses resarcitorios = 19 y 51)")
         y["periodo"] = _per(y.get("periodo"))
         y["importe"] = round(_n(y.get("importe")), 2)
         if y["importe"] <= 0:

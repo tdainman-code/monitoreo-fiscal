@@ -47,6 +47,23 @@ def _cod_txt(t) -> str:
     return m[1] if m else ""
 
 
+# 14/12/2026 (Gaby, PUNTO BAZAR): Cuentas Tributarias a veces trae el concepto en palabras («Intereses», «DDJJ») y el
+# F.399 pide los códigos. Intereses resarcitorios de una DDJJ = concepto 19, subconcepto 51.
+CONCEPTOS_TXT = [(r"punitori", None), (r"inter[eé]s", ("19", "51")), (r"ddjj|declaraci[oó]n jurada", ("19", "19"))]
+
+
+def _cod_destino(concepto, subconcepto=None) -> tuple[str, str]:
+    """(concepto, subconcepto) en códigos para el F.399. Vacíos si es algo que el operador tiene que completar."""
+    c, sc = _cod_txt(concepto), _cod_txt(subconcepto)
+    if c:
+        return c, sc or c
+    t = f"{concepto or ''} {subconcepto or ''}".lower()
+    for pat, cods in CONCEPTOS_TXT:
+        if re.search(pat, t):
+            return cods or ("", "")
+    return "19", "19"
+
+
 def _deudas(scth: dict, cuit: str = "", ya: dict | None = None) -> list[dict]:
     """Destinos posibles (Gaby 13-14/12/2026): la deuda actual de Cuentas Tributarias, VENCIDA Y POR VENCER (anticipos e
     IVA del mes que se deben aunque no vencieron), los próximos vencimientos, y si no hay, la deuda histórica. Cada una
@@ -58,7 +75,7 @@ def _deudas(scth: dict, cuit: str = "", ya: dict | None = None) -> list[dict]:
     for d in sct.get("deudas") or []:
         if (d.get("total") or 0) > 0:
             filas.append({"impuesto": _cod_txt(d.get("impuesto")), "nombre": re.sub(r"^\s*\d+\s*-\s*", "", str(d.get("impuesto") or "")),
-                          "concepto": _cod_txt(d.get("concepto")) or "19", "subconcepto": _cod_txt(d.get("subconcepto")) or _cod_txt(d.get("concepto")) or "19",
+                          "concepto": _cod_destino(d.get("concepto"), d.get("subconcepto"))[0], "subconcepto": _cod_destino(d.get("concepto"), d.get("subconcepto"))[1],
                           "periodo": str(d.get("periodo") or ""), "cuota": str(d.get("cuota") or "").lstrip("0") or "",
                           "deuda": float(d.get("total") or 0), "vence": str(d.get("vencimiento") or "")[:10],
                           "estado": "vencida" if d.get("vencida") else "por vencer"})
@@ -69,14 +86,14 @@ def _deudas(scth: dict, cuit: str = "", ya: dict | None = None) -> list[dict]:
             continue
         vistos.add(k)
         filas.append({"impuesto": k[0], "nombre": re.sub(r"^\s*\d+\s*-\s*", "", str(v.get("impuesto") or "")),
-                      "concepto": _cod_txt(v.get("concepto")) or "19", "subconcepto": _cod_txt(v.get("concepto")) or "19",
+                      "concepto": _cod_destino(v.get("concepto"))[0], "subconcepto": _cod_destino(v.get("concepto"))[1],
                       "periodo": k[1], "cuota": k[2], "deuda": 0.0, "vence": str(v.get("vencimiento") or "")[:10],
                       "estado": "próximo vencimiento (importe a definir)"})
     if not filas:
         for d in [d for d in (scth.get("deudas") or []) if (d.get("deuda") or 0) > 0] or \
                 [m for m in scth.get("movimientos") or [] if (m.get("deuda") or 0) > 0]:
             filas.append({"impuesto": _cod_txt(d.get("impuesto")), "nombre": d.get("nombre") or "",
-                          "concepto": _cod_txt(d.get("concepto")) or "19", "subconcepto": _cod_txt(d.get("concepto")) or "19",
+                          "concepto": _cod_destino(d.get("concepto"))[0], "subconcepto": _cod_destino(d.get("concepto"))[1],
                           "periodo": str(d.get("periodo") or ""), "cuota": str(d.get("cuota") or "").lstrip("0"),
                           "deuda": float(d.get("deuda") or 0), "vence": "", "estado": "deuda histórica"})
     ya = ya or {}
