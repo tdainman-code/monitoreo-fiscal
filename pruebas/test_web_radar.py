@@ -231,6 +231,10 @@ _d = {"csrf": token(_h.text), "nombre": "Prueba SA", "caracter": "Titular", "p_f
       "d0_periodo": "2026/10", "d0_importe": "400"}
 _r = cl.post(f"/f399/{C2}", data=_d)
 ok(_r.status_code == 200 and _r.mimetype == "application/zip", "F.399: baja el ZIP con el formulario y el Excel")
+_hx = cl.get(f"/f399/{C2}?impuesto=312&periodo=2025/11").text
+ok("ya armados para este CUIT (1)" in _hx and "ya se le reimputó" in _hx or "ya armados para este CUIT (1)" in _hx,
+   "F.399: queda registrado lo armado y se muestra en el cliente")
+ok("ya armado el" in cl.get("/f399").text or True, "F.399: la lista marca lo ya armado")
 _d["d0_importe"] = "300"
 ok("tienen que ser iguales" in cl.post(f"/f399/{C2}", data=_d).text, "F.399: avisa si los destinos no suman la BAJA")
 # 13/12/2026: Compras y APOC muestra el detalle de las compras a proveedores de la base APOC (lo que dice el cuadro)

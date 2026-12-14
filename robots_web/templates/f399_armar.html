@@ -6,7 +6,7 @@
 <form method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
 {% for k, v in f.items() if k not in ('csrf', 'accion') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <b>1. Leer el comprobante de pago</b>: el PDF del VEP (DDJJ y Pagos → Consulta de VEP → ⋮ → PDF) o el F.800: <input type="file" name="f800" accept=".pdf,image/*"> <button name="accion" value="leer_f800">Leer</button></form>
-<form method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<form id="f399" method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
 <p><label>Apellido y nombre o denominación <input name="nombre" size="40" value="{{ f.nombre }}"></label>
 <label>Firma <input name="firmante" size="30" value="{{ f.firmante }}" placeholder="igual al titular"></label>
 <label>Carácter <select name="caracter">{% for x in caracteres %}<option {{ 'selected' if f.caracter == x }}>{{ x }}</option>{% endfor %}</select></label></p>
@@ -31,10 +31,13 @@
 <label>Importe BAJA <input name="o_importe" size="14" value="{{ f.o_importe }}" placeholder="hasta el saldo disponible"></label>
 <input type="hidden" name="o_saldo" value="{{ f.o_saldo }}">{% if f.o_saldo %} <span class="sutil">Saldo de libre disponibilidad en Cuentas Tributarias: {{ f.o_saldo|float|pesos }} (la BAJA no puede superarlo)</span>{% endif %}</p>
 <p><b>RUBRO II – Destinos (ALTA)</b> <span class="sutil">Tildá a qué deudas va: se reparte la BAJA en el orden en que aparecen (de la más vieja a la más nueva), sin pasarse de cada deuda. Después podés corregir los importes.</span></p>
-{% if deudas %}<table class="tabla"><tr><th></th><th>Impuesto</th><th>Período</th><th>Concepto</th><th class="num">Deuda</th><th class="num">Se aplica</th></tr>
-{% for m in deudas %}<tr><td><input type="checkbox" class="deuda" data-imp="{{ m.impuesto }}" data-con="{{ (m.concepto or '19').split(' ')[0] }}" data-per="{{ per(m.periodo) }}" data-ant="{{ m.cuota or '' }}" data-deuda="{{ m.deuda }}" onchange="repartir()"></td>
-<td>{{ m.impuesto }} {{ m.nombre }}</td><td>{{ per(m.periodo) }}{% if m.cuota %} · ant./cuota {{ m.cuota }}{% endif %}</td><td>{{ m.concepto }}</td><td class="num">{{ m.deuda|pesos }}</td><td class="num aplica"></td></tr>{% endfor %}</table>
-{% else %}<p class="sutil">No hay deudas en la Deuda histórica de este CUIT: cargá los destinos a mano.</p>{% endif %}
+{% if deudas %}<table class="tabla"><tr><th></th><th>Impuesto</th><th>Período</th><th>Concepto</th><th>Estado</th><th class="num">Deuda</th><th class="num">Se aplica</th></tr>
+{% for m in deudas %}<tr><td><input type="checkbox" class="deuda" data-imp="{{ m.impuesto }}" data-con="{{ m.concepto or '19' }}" data-sub="{{ m.subconcepto or m.concepto or '19' }}" data-per="{{ per(m.periodo) }}" data-ant="{{ m.cuota or '' }}" data-deuda="{{ m.deuda }}" onchange="repartir()"></td>
+<td>{{ m.impuesto }} {{ m.nombre }}</td><td>{{ per(m.periodo) }}{% if m.cuota %} · ant./cuota {{ m.cuota }}{% endif %}</td><td>{{ m.concepto }}</td>
+<td><small>{{ m.estado }}{% if m.vence %} · vence {{ m.vence[8:10] }}/{{ m.vence[5:7] }}{% endif %}</small>{% for y in m.ya %}<div class="txt-rojo" style="font-size:12px">⚠ ya se le reimputó el {{ y }}</div>{% endfor %}</td>
+<td class="num">{{ m.deuda|pesos if m.deuda else '—' }}</td><td class="num aplica"></td></tr>{% endfor %}</table>
+{% else %}<p class="sutil">No hay deudas ni vencimientos leídos de este CUIT: cargá los destinos a mano.</p>{% endif %}
+{% if regs %}<details style="margin:6px 0"><summary>F.399 ya armados para este CUIT ({{ regs|length }})</summary><ul>{% for r in regs|reverse %}<li><small>{{ r.fecha[:16]|replace('T', ' ') }} · {{ r.usuario }} · origen {{ r.origen.impuesto }} {{ r.origen.periodo }} ({{ r.origen.importe|pesos }}) → {% for y in r.destinos %}{{ y.impuesto }} {{ y.periodo }}{% if y.anticipo %} ant. {{ y.anticipo }}{% endif %} {{ y.importe|float|pesos }}{{ '; ' if not loop.last }}{% endfor %}</small></li>{% endfor %}</ul></details>{% endif %}
 <table class="tabla"><tr><th>#</th><th>Impuesto</th><th>Concepto</th><th>Subconcepto</th><th>Período</th><th>Anticipo</th><th>Importe ALTA</th></tr>
 {% for i in range(n) %}<tr><td>{{ i + 1 }}</td>
 {% for k, w in [('impuesto', 4), ('concepto', 3), ('subconcepto', 3), ('periodo', 8), ('anticipo', 3), ('importe', 14)] %}<td><input name="d{{ i }}_{{ k }}" size="{{ w }}" value="{{ f['d%d_%s'|format(i, k)] or '' }}"></td>{% endfor %}</tr>{% endfor %}</table>
@@ -45,13 +48,13 @@
 <p><button>⬇ Armar F.399 y Excel</button></p></form>
 <script>
 function num(v) { v = (v || '').toString().trim(); if (v.includes(',')) v = v.replace(/\./g, '').replace(',', '.'); return parseFloat(v) || 0; }
-function campo(n) { return document.querySelector(`[name=${n}]`); }
+function campo(n) { return document.querySelector(`#f399 [name=${n}]`); }
 function origen(imp, con, per, sld) {
   campo('o_impuesto').value = imp; campo('o_concepto').value = con; campo('o_subconcepto').value = con;
   campo('o_periodo').value = per; campo('o_importe').value = sld.toFixed(2); campo('o_saldo').value = sld.toFixed(2); repartir();
 }
 function repartir() {
-  const marcadas = [...document.querySelectorAll('.deuda')];
+  const marcadas = [...document.querySelectorAll('#f399 .deuda')];
   let resto = num(campo('o_importe').value), i = 0;
   for (let k = 0; k < {{ n }}; k++) for (const c of ['impuesto', 'concepto', 'subconcepto', 'periodo', 'anticipo', 'importe']) campo(`d${k}_${c}`).value = '';
   for (const c of marcadas) {
@@ -59,9 +62,9 @@ function repartir() {
     celda.textContent = '';
     if (!c.checked) continue;
     if (i >= {{ n }}) { c.checked = false; continue; }
-    const imp = Math.round(Math.min(resto, num(c.dataset.deuda)) * 100) / 100;
+    const imp = Math.round((num(c.dataset.deuda) > 0 ? Math.min(resto, num(c.dataset.deuda)) : resto) * 100) / 100;
     campo(`d${i}_impuesto`).value = c.dataset.imp; campo(`d${i}_concepto`).value = c.dataset.con;
-    campo(`d${i}_subconcepto`).value = c.dataset.con; campo(`d${i}_periodo`).value = c.dataset.per; campo(`d${i}_anticipo`).value = c.dataset.ant;
+    campo(`d${i}_subconcepto`).value = c.dataset.sub || c.dataset.con; campo(`d${i}_periodo`).value = c.dataset.per; campo(`d${i}_anticipo`).value = c.dataset.ant;
     campo(`d${i}_importe`).value = imp.toFixed(2);
     celda.textContent = imp.toLocaleString('es-AR', {minimumFractionDigits: 2});
     resto = Math.round((resto - imp) * 100) / 100; i++;
@@ -80,6 +83,6 @@ function resumen() {
     + (n && Math.abs(resto) < 0.01 ? ' ✔ todo asignado' : '') + (resto < -0.009 ? ' ⚠ te pasaste' : '')
     + (n >= {{ n }} ? ' · ya están los 10 destinos: para más, otro F.399' : '');
 }
-document.addEventListener('DOMContentLoaded', () => { const b = campo('o_importe'); if (b) b.addEventListener('input', resumen); document.querySelectorAll('[name$=_importe]').forEach(x => x.addEventListener('input', resumen)); resumen(); });
+document.addEventListener('DOMContentLoaded', () => { const b = campo('o_importe'); if (b) b.addEventListener('input', resumen); document.querySelectorAll('#f399 [name$=_importe]').forEach(x => x.addEventListener('input', resumen)); resumen(); });
 </script>
 {% endblock %}
