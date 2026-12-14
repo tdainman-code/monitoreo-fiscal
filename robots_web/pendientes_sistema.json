@@ -8,7 +8,7 @@
   {
     "id": "srv-cpu",
     "area": "Servidor",
-    "texto": "Agrandar o separar el servidor de Vultr: POR AHORA NO (Gaby, 14/12). Revisar con el diagnóstico de Sistema si alcanza la memoria",
+    "texto": "Agrandar el servidor: POR AHORA NO. Ya tiene 4 procesadores y 8 GB (panel de Vultr, 14/12). Ver con el diagnóstico de Sistema si la memoria alcanza con 2 navegadores de día",
     "hecho": false
   },
   {
