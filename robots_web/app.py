@@ -951,7 +951,26 @@ def sistema():
                            pedidos_listo=pedidos.listo(), claves_listo=claves.listo(),
                            paquete=datos.paquete_oficina(), oficina=datos.oficina_instalada(),
                            pend_inst=datos.pendientes_instalar(), backup=_estado_backup(),
-                           inst_paso=leer("actualizacion_paso.json", None), inst_log=_log_actualizacion())
+                           inst_paso=leer("actualizacion_paso.json", None), inst_log=_log_actualizacion(),
+                           errores_web=_errores_web())
+
+
+def _errores_web(n: int = 25) -> list:
+    """14/12/2026: últimos errores de la web (dónde falló, sin datos del cliente), para pasárselos a Claude."""
+    if not _ve_todos():
+        return []
+    try:
+        with open(os.path.join(usuarios.BASE, "errores_web.jsonl"), encoding="utf-8") as f:
+            filas = f.readlines()[-n:]
+    except OSError:
+        return []
+    out = []
+    for x in reversed(filas):
+        try:
+            out.append(json.loads(x))
+        except ValueError:
+            continue
+    return out
 
 
 def _log_actualizacion() -> str:
