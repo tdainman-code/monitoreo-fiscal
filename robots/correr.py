@@ -645,6 +645,8 @@ def main(argv=None):
                    "inicio": dt.datetime.now().isoformat(timespec="seconds"), "i": 0, "cuit": "", "pid": os.getpid()})
     try:
         n_trab = trabajadores_posibles(a.trabajadores) if len(cuits) > 1 else 1
+        if n_trab > 1 and a.todos:
+            n_trab = trabajadores_de_dia(n_trab)
         if n_trab > 1:
             _en_paralelo(a, cuits, n_trab)
         else:
@@ -790,6 +792,17 @@ def _en_paralelo(a, cuits: list[str], n: int) -> None:
         p_.wait()
         f.close()
     print(f"terminaron los {n} trabajadores", flush=True)
+
+
+TRABAJADORES_DIA = int(os.environ.get("ROBOTS_TRABAJADORES_DIA", "2"))
+HORARIO_TRABAJO = (6, 20)      # la corrida del fin de semana arranca a las 6 y sigue todo el día
+
+
+def trabajadores_de_dia(n: int, ahora=None) -> int:
+    """14/12/2026 (cortes de la web con unos 20 usuarios): una corrida larga que arranca de día (6 a 20 h) usa como mucho
+    ROBOTS_TRABAJADORES_DIA navegadores, para dejarle memoria y procesador a la web. Las de la noche usan todos."""
+    h = (ahora or dt.datetime.now()).hour
+    return min(n, TRABAJADORES_DIA) if HORARIO_TRABAJO[0] <= h < HORARIO_TRABAJO[1] else n
 
 
 def _recorrer(a, cuits, partes, inicio, seguidos):

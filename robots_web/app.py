@@ -952,7 +952,38 @@ def sistema():
                            paquete=datos.paquete_oficina(), oficina=datos.oficina_instalada(),
                            pend_inst=datos.pendientes_instalar(), backup=_estado_backup(),
                            inst_paso=leer("actualizacion_paso.json", None), inst_log=_log_actualizacion(),
-                           errores_web=_errores_web())
+                           errores_web=_errores_web(), diagnostico=_diagnostico(), caidas=_caidas())
+
+
+def _diagnostico() -> str:
+    """14/12/2026 (cortes de acceso): memoria, reinicios, falta de memoria y arranques de la web y de Caddy. Lo escribe
+    cada 30 minutos nube/diagnostico_servidor.sh como root, porque la consola del servidor la tiene solo Tommy."""
+    if not _ve_todos():
+        return ""
+    try:
+        with open(os.path.join(datos.PUBLICO, "diagnostico.txt"), encoding="utf-8", errors="replace") as f:
+            return f.read()[-12000:]
+    except OSError:
+        return ""
+
+
+def _caidas(n: int = 40) -> list:
+    """14/12/2026: cada vez que la vigilancia (nube/vigilar_web.sh, cada minuto) encontró la web o Caddy sin responder y
+    los levantó, con la memoria libre, la carga y la corrida que había en ese momento."""
+    if not _ve_todos():
+        return []
+    try:
+        with open(os.path.join(datos.PUBLICO, "caidas.jsonl"), encoding="utf-8") as f:
+            filas = f.readlines()[-n:]
+    except OSError:
+        return []
+    out = []
+    for x in reversed(filas):
+        try:
+            out.append(json.loads(x))
+        except ValueError:
+            continue
+    return out
 
 
 def _errores_web(n: int = 25) -> list:

@@ -168,7 +168,38 @@ CRON
   if [ -f "$U" ] && ! grep -q '^TimeoutStartSec=' "$U"; then
     sed -i 's|^Type=oneshot|Type=oneshot\nTimeoutStartSec=3h|' "$U" && systemctl daemon-reload
   fi
-  systemctl restart robots-web
+  # 14/12/2026 (cortes de acceso, ERR_CONNECTION_REFUSED): la web y Caddy se levantan solos si se caen (Restart=always),
+  # y si falta memoria Linux mata primero un navegador de los robots y no a ellos (OOMScoreAdjust=-500). La web se
+  # recarga en caliente al instalar (kill -HUP a gunicorn: los pedidos en curso terminan, los nuevos van a la versión
+  # nueva) en vez de reiniciarla, así nadie queda afuera mientras Gabriel sube cambios durante el día.
+  CAMBIO_UNIDAD=no
+  for SV in robots-web caddy; do
+    D=/etc/systemd/system/$SV.service.d; mkdir -p "$D"
+    NUEVO_DI=$(printf '%s
+' "[Service]" "Restart=always" "RestartSec=3" "OOMScoreAdjust=-500")
+    [ "$SV" = robots-web ] && NUEVO_DI=$(printf '%s
+' "$NUEVO_DI" 'ExecReload=/bin/kill -HUP $MAINPID')
+    if [ "$(cat "$D/monitoreo.conf" 2>/dev/null)" != "$NUEVO_DI" ]; then
+      printf '%s
+' "$NUEVO_DI" > "$D/monitoreo.conf"; CAMBIO_UNIDAD=si
+      echo "$(date) $SV: Restart=always, OOMScoreAdjust=-500" >> "$LOG"
+    fi
+  done
+  [ "$CAMBIO_UNIDAD" = si ] && systemctl daemon-reload
+  # vigilancia de la web cada minuto y diagnóstico del servidor cada 30 minutos (se ven en Más -> Sistema)
+  for SC in vigilar_web diagnostico_servidor; do
+    [ -f "$1/nube/$SC.sh" ] && install -o root -g root -m 700 "$1/nube/$SC.sh" "/usr/local/sbin/monitoreo_$SC.sh"
+  done
+  printf '%s\n' "# Vigilancia de la web y diagnóstico del servidor (los instala actualizar_desde_github.sh)" \
+    "* * * * * root /usr/local/sbin/monitoreo_vigilar_web.sh >/dev/null 2>&1" \
+    "*/30 * * * * root /usr/local/sbin/monitoreo_diagnostico_servidor.sh >/dev/null 2>&1" > /etc/cron.d/monitoreo-vigilar
+  chmod 644 /etc/cron.d/monitoreo-vigilar
+  /usr/local/sbin/monitoreo_diagnostico_servidor.sh >/dev/null 2>&1 || true
+  if [ "$CAMBIO_UNIDAD" = si ] || ! systemctl is-active --quiet robots-web; then
+    systemctl restart robots-web; systemctl is-active --quiet caddy || systemctl restart caddy
+  else
+    systemctl reload robots-web || systemctl restart robots-web
+  fi
   [ "$EN_CURSO" = si ] && echo "$(date) instalada con una corrida en marcha: esa corrida termina con la versión anterior" >> "$LOG"
   flock -u 9 2>/dev/null || true
 }

@@ -1,128 +1,146 @@
 [
- {
-  "id": "srv-instalador",
-  "area": "Servidor",
-  "texto": "Instalador destrabado: instaló 0437e16 el 14/12 a las 05:17 (al terminar el Repechaje); desde esta versión corre desde una copia y con tope por prueba",
-  "hecho": true
- },
- {
-  "id": "srv-cpu",
-  "area": "Servidor",
-  "texto": "Evaluar con Tommy subir el servidor de Vultr de 2 a 4 procesadores: las corridas largas (Repechaje, fin de semana) usan los dos y todo lo demás espera",
-  "hecho": false
- },
- {
-  "id": "srv-esperando",
-  "area": "Servidor",
-  "texto": "El cuadro «Esperando para instalarse» de Sistema no se ve: revisarlo con la consola",
-  "hecho": false
- },
- {
-  "id": "srv-ia",
-  "area": "Servidor",
-  "texto": "Opcional: cargar la clave del lector con IA (fotos y PDF escaneados). El PDF del VEP y el F.1931 ya se leen sin IA",
-  "hecho": false
- },
- {
-  "id": "fac-psico-condicion",
-  "area": "Facturador",
-  "texto": "Agenda de la psicóloga: la cámara empresaria (curso) con su condición real frente al IVA (Responsable Inscripto o Exento), no consumidor final",
-  "hecho": false
- },
- {
-  "id": "fac-psico-valor",
-  "area": "Facturador",
-  "texto": "Agenda de la psicóloga: confirmar el paciente con $ 850.000 por sesión (¿$ 85.000?)",
-  "hecho": false
- },
- {
-  "id": "fac-psico-doc",
-  "area": "Facturador",
-  "texto": "Agenda de la psicóloga: completar apellido y DNI del paciente que figura solo con el nombre",
-  "hecho": false
- },
- {
-  "id": "fac-psico-quincenal",
-  "area": "Facturador",
-  "texto": "Agenda de la psicóloga: «Última factura» con la fecha de la última sesión real de cada quincenal",
-  "hecho": false
- },
- {
-  "id": "fac-psico-enero",
-  "area": "Facturador",
-  "texto": "Psicóloga: arrancar la facturación automática desde enero (diciembre ya lo facturó el facturista)",
-  "hecho": false
- },
- {
-  "id": "usr-liquidadoras",
-  "area": "Usuarios",
-  "texto": "Crear las liquidadoras como colaborador y tildarles el área Sueldos (Más → Usuarios)",
-  "hecho": false
- },
- {
-  "id": "f399-probar",
-  "area": "F.399",
-  "texto": "Probar el armado con la reimputación de prueba (301 y 351 de 07/2025): tildar deudas, subir el F.1931, revisar el ZIP",
-  "hecho": false
- },
- {
-  "id": "f399-robot-vep",
-  "area": "F.399",
-  "texto": "Decidir si el robot baja solo el PDF del VEP de cada pago de más",
-  "hecho": false
- },
- {
-  "id": "pue-anio",
-  "area": "Puesteros",
-  "texto": "«Bajar el año de todos» en Puesto (DTV, Mis Comprobantes y Libros IVA de 12 meses)",
-  "hecho": false
- },
- {
-  "id": "pue-revisar",
-  "area": "Puesteros",
-  "texto": "En unos días revisar estadística, controles y plan de cada puestero; después pasar uno o dos a Borrador",
-  "hecho": false
- },
- {
-  "id": "pue-fletes",
-  "area": "Puesteros",
-  "texto": "Puestero que factura fletes al 21 %: ver la inscripción del transporte en ARCA y SIFERE (la ficha lo controla) y darle un punto de venta propio",
-  "hecho": false
- },
- {
-  "id": "pue-otros",
-  "area": "Puesteros",
-  "texto": "Avisos de los demás proveedores; LP de SOS Contador; facturista como delegado en SIGDTV",
-  "hecho": false
- },
- {
-  "id": "sue-lsd-arca",
-  "area": "Sueldos",
-  "texto": "Capturas del servicio Libro de Sueldos Digital de ARCA hasta la validación (sin presentar)",
-  "hecho": false
- },
- {
-  "id": "sue-mas",
-  "area": "Sueldos",
-  "texto": "TXT y configuración de Onvio de más clientes; después, el robot del LSD",
-  "hecho": false
- },
- {
-  "id": "sue-plantilla",
-  "area": "Sueldos",
-  "texto": "Plantilla de Onvio: concepto para los días no trabajados y excluir a los socios; evaluar rectificar los F.931 de los socios del cliente 0045",
-  "hecho": false
- },
- {
-  "id": "iibb-detalle",
-  "area": "IIBB",
-  "texto": "Detalle de retenciones y percepciones (capturas de SIRCAR, SIRCREB y SIRPEI) y demás provincias",
-  "hecho": false
- },
- {
-  "id": "otros",
-  "area": "Otros",
-  "texto": "Alertas de deuda por cliente (Mariela), personal doméstico, exclusión de IVA de importadores, repositorio de actas, CM05 con un caso real",
-  "hecho": false
- }
+  {
+    "id": "srv-instalador",
+    "area": "Servidor",
+    "texto": "Instalador destrabado: instaló 0437e16 el 14/12 a las 05:17 (al terminar el Repechaje); desde esta versión corre desde una copia y con tope por prueba",
+    "hecho": true
+  },
+  {
+    "id": "srv-cpu",
+    "area": "Servidor",
+    "texto": "Agrandar o separar el servidor de Vultr: POR AHORA NO (Gaby, 14/12). Revisar con el diagnóstico de Sistema si alcanza la memoria",
+    "hecho": false
+  },
+  {
+    "id": "srv-cortes-diag",
+    "area": "Servidor",
+    "texto": "Cortes de acceso (14/12): mirar en Sistema el «Diagnóstico del servidor» (memoria, reinicios, falta de memoria) y las «Caídas de la web» y confirmar la causa",
+    "hecho": false
+  },
+  {
+    "id": "srv-monitor-externo",
+    "area": "Servidor",
+    "texto": "Tommy: monitor externo gratuito (UptimeRobot o similar) que pruebe la web cada minuto y avise a Gabriel por mail/WhatsApp",
+    "hecho": false
+  },
+  {
+    "id": "srv-informes-pesados",
+    "area": "Servidor",
+    "texto": "Pasar los informes pesados (Excel de conciliación, proyecciones de muchos clientes) a la bandeja de pedidos en vez de armarlos dentro del pedido web",
+    "hecho": false
+  },
+  {
+    "id": "srv-esperando",
+    "area": "Servidor",
+    "texto": "El cuadro «Esperando para instalarse» de Sistema no se ve: revisarlo con la consola",
+    "hecho": false
+  },
+  {
+    "id": "srv-ia",
+    "area": "Servidor",
+    "texto": "Opcional: cargar la clave del lector con IA (fotos y PDF escaneados). El PDF del VEP y el F.1931 ya se leen sin IA",
+    "hecho": false
+  },
+  {
+    "id": "fac-psico-condicion",
+    "area": "Facturador",
+    "texto": "Agenda de la psicóloga: la cámara empresaria (curso) con su condición real frente al IVA (Responsable Inscripto o Exento), no consumidor final",
+    "hecho": false
+  },
+  {
+    "id": "fac-psico-valor",
+    "area": "Facturador",
+    "texto": "Agenda de la psicóloga: confirmar el paciente con $ 850.000 por sesión (¿$ 85.000?)",
+    "hecho": false
+  },
+  {
+    "id": "fac-psico-doc",
+    "area": "Facturador",
+    "texto": "Agenda de la psicóloga: completar apellido y DNI del paciente que figura solo con el nombre",
+    "hecho": false
+  },
+  {
+    "id": "fac-psico-quincenal",
+    "area": "Facturador",
+    "texto": "Agenda de la psicóloga: «Última factura» con la fecha de la última sesión real de cada quincenal",
+    "hecho": false
+  },
+  {
+    "id": "fac-psico-enero",
+    "area": "Facturador",
+    "texto": "Psicóloga: arrancar la facturación automática desde enero (diciembre ya lo facturó el facturista)",
+    "hecho": false
+  },
+  {
+    "id": "usr-liquidadoras",
+    "area": "Usuarios",
+    "texto": "Crear las liquidadoras como colaborador y tildarles el área Sueldos (Más → Usuarios)",
+    "hecho": false
+  },
+  {
+    "id": "f399-probar",
+    "area": "F.399",
+    "texto": "Probar el armado con la reimputación de prueba (301 y 351 de 07/2025): tildar deudas, subir el F.1931, revisar el ZIP",
+    "hecho": false
+  },
+  {
+    "id": "f399-robot-vep",
+    "area": "F.399",
+    "texto": "Decidir si el robot baja solo el PDF del VEP de cada pago de más",
+    "hecho": false
+  },
+  {
+    "id": "pue-anio",
+    "area": "Puesteros",
+    "texto": "«Bajar el año de todos» en Puesto (DTV, Mis Comprobantes y Libros IVA de 12 meses)",
+    "hecho": false
+  },
+  {
+    "id": "pue-revisar",
+    "area": "Puesteros",
+    "texto": "En unos días revisar estadística, controles y plan de cada puestero; después pasar uno o dos a Borrador",
+    "hecho": false
+  },
+  {
+    "id": "pue-fletes",
+    "area": "Puesteros",
+    "texto": "Puestero que factura fletes al 21 %: ver la inscripción del transporte en ARCA y SIFERE (la ficha lo controla) y darle un punto de venta propio",
+    "hecho": false
+  },
+  {
+    "id": "pue-otros",
+    "area": "Puesteros",
+    "texto": "Avisos de los demás proveedores; LP de SOS Contador; facturista como delegado en SIGDTV",
+    "hecho": false
+  },
+  {
+    "id": "sue-lsd-arca",
+    "area": "Sueldos",
+    "texto": "Capturas del servicio Libro de Sueldos Digital de ARCA hasta la validación (sin presentar)",
+    "hecho": false
+  },
+  {
+    "id": "sue-mas",
+    "area": "Sueldos",
+    "texto": "TXT y configuración de Onvio de más clientes; después, el robot del LSD",
+    "hecho": false
+  },
+  {
+    "id": "sue-plantilla",
+    "area": "Sueldos",
+    "texto": "Plantilla de Onvio: concepto para los días no trabajados y excluir a los socios; evaluar rectificar los F.931 de los socios del cliente 0045",
+    "hecho": false
+  },
+  {
+    "id": "iibb-detalle",
+    "area": "IIBB",
+    "texto": "Detalle de retenciones y percepciones (capturas de SIRCAR, SIRCREB y SIRPEI) y demás provincias",
+    "hecho": false
+  },
+  {
+    "id": "otros",
+    "area": "Otros",
+    "texto": "Alertas de deuda por cliente (Mariela), personal doméstico, exclusión de IVA de importadores, repositorio de actas, CM05 con un caso real",
+    "hecho": false
+  }
 ]

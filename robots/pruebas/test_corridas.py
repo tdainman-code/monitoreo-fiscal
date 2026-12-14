@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 T = tempfile.mkdtemp()
 os.environ.update(ROBOTS_DATOS=os.path.join(T, "datos"), ROBOTS_PUBLICO=os.path.join(T, "publico"),
                   ROBOTS_REGISTRO=os.path.join(T, "ejecuciones.jsonl"), ROBOTS_PAUSADOS=os.path.join(T, "pausados.txt"))
+os.environ.setdefault("ROBOTS_TRABAJADORES_DIA", "99")   # las pruebas no dependen de la hora
 from robots import correr  # noqa: E402
 
 res = []
@@ -90,6 +91,12 @@ correr.os.cpu_count = lambda: 4
 chk(correr.trabajadores_posibles(3, 1961) == 1, "con 2 GB corre de a uno aunque se pidan 3")
 chk(correr.trabajadores_posibles(3, 7940) == 3, "con 8 GB corre 3 a la vez")
 chk(correr.trabajadores_posibles(3, 3900) == 1, "con 4 GB (entran 2): uno para la corrida y uno reservado para pedidos")
+import datetime as _dt
+correr.TRABAJADORES_DIA = 2
+chk(correr.trabajadores_de_dia(6, _dt.datetime(2026, 12, 14, 11)) == 2, "corrida que arranca de día: 2 navegadores (la web primero)")
+chk(correr.trabajadores_de_dia(6, _dt.datetime(2026, 12, 14, 21)) == 6, "de noche: todos")
+chk(correr.trabajadores_de_dia(1, _dt.datetime(2026, 12, 14, 11)) == 1, "si ya es uno, uno")
+correr.TRABAJADORES_DIA = 99
 correr.os.cpu_count = lambda: 1
 chk(correr.trabajadores_posibles(6, 15900) == 1, "con 1 procesador, de a uno aunque sobre memoria")
 correr.os.cpu_count = lambda: 4

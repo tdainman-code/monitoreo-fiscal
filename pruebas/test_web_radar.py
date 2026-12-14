@@ -952,6 +952,15 @@ with open(f"{R}/publico/actualizacion_log.txt", "w") as _f:
 _hs = cl2.get("/sistema").text
 ok("probando pruebas/test_x.py" in _hs and "Registro del instalador" in _hs, "Sistema: muestra qué está probando el instalador y su registro")
 os.remove(f"{R}/publico/actualizacion_paso.json"); os.remove(f"{R}/publico/actualizacion_log.txt")
+with open(f"{R}/publico/caidas.jsonl", "w") as _f:
+    _f.write(json.dumps({"fecha": "2026-12-14T11:02:00", "que": "la web no respondía (2 minutos)", "accion": "se reinició la web",
+                         "memoria_libre_mb": 180, "memoria_total_mb": 3900, "carga": "3.1 2.8 2.5", "corrida": "todo"}) + "\n")
+with open(f"{R}/publico/diagnostico.txt", "w") as _f:
+    _f.write("Diagnóstico del servidor\nprocesadores: 2\n")
+_hs = cl2.get("/sistema").text
+ok("la web no respondía" in _hs and "180 de 3900 MB" in _hs and "procesadores: 2" in _hs, "Sistema: caídas de la web y diagnóstico del servidor")
+ok("procesadores: 2" not in cl.get("/sistema").text, "el diagnóstico no lo ve un colaborador")
+os.remove(f"{R}/publico/caidas.jsonl"); os.remove(f"{R}/publico/diagnostico.txt")
 ok("pidió corrida agip" in cl2.get("/actividad").text, "el admin ve quién pidió corridas")
 escribir(f"{R}/publico/actualizaciones.json", [{"fecha": "2026-11-17T13:00:00", "estado": "rechazada: fallaron las pruebas",
                                                "commit": "abc1234", "mensaje": "cambio de prueba", "detalle": "✘ algo"}])
