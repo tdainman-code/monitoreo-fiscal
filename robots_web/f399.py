@@ -356,7 +356,12 @@ def zip_archivos(d: dict) -> tuple[bytes, str]:
     base = f"F399_{d['cuit']}_{o['impuesto']}_{o['periodo'].replace('/', '-')}"
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr(f"{base}.pdf", pdf(d))
+        try:
+            z.writestr(f"{base}.pdf", pdf(d))
+        except ImportError:        # falta pypdf en el servidor: igual salen el Excel y el descargo
+            z.writestr(f"{base}_FALTA_EL_PDF.txt", "El servidor todavía no tiene instalado el lector de PDF (pypdf): el "
+                                                   "F.399/PD no se pudo completar. Avisar a Tommy. El Excel y el descargo "
+                                                   "están en este mismo ZIP.")
         z.writestr(f"{base}_explicacion.xlsx", excel(d))
         z.writestr(f"{base}_descargo.txt", descargo(d))
     return out.getvalue(), base + ".zip"
