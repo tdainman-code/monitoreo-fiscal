@@ -382,7 +382,7 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
         # 07/12/2026 (Gaby: en una inspección hay que poder decir si un comprobante APOC se tomó, si se rectificó y
         # cuándo): si el cliente tiene comprobantes observados, de cada período rectificado se bajan también las
         # presentaciones anteriores (original y rectificativas previas) a libro_iva/versiones/.
-        if tiene_observados(cuit):
+        if tiene_observados(cuit) or tiene_compras_apoc(cuit):     # 13/12/2026: también con proveedores de la base APOC
             for per in periodos:
                 for v in versiones_a_bajar(carpeta, per):
                     try:
@@ -436,6 +436,27 @@ def tiene_observados(cuit: str) -> bool:
                 return True
         except (OSError, ValueError):
             continue
+    return False
+
+
+def tiene_compras_apoc(cuit: str) -> bool:
+    """13/12/2026 (Gaby: «a veces ARCA te reclama algo que ya sacamos»): compras del Libro IVA a proveedores de la base
+    APOC. Solo para estos clientes (y los que tienen observados) se guardan las presentaciones anteriores de los
+    períodos rectificados: son pocas y livianas (solo los comprobantes)."""
+    try:
+        with open(os.path.join(DATOS, "apoc", "apoc.json"), encoding="utf-8") as fh:
+            base = json.load(fh) or {}
+    except (OSError, ValueError):
+        return False
+    import glob as _g
+    for r in _g.glob(os.path.join(DATOS, cuit, "libro_iva", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")):
+        try:
+            with open(r, encoding="utf-8") as fh:
+                d = json.load(fh) or {}
+        except (OSError, ValueError):
+            continue
+        if any(str(c.get("cuit") or "").zfill(11) in base for c in d.get("comprobantes_compras") or []):
+            return True
     return False
 
 

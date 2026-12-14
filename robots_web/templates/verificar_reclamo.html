@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block titulo %}Verificar un reclamo{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('cliente_seccion', cuit=cuit, seccion='compras') }}">← Compras y APOC · {{ c.razon_social or cuit }}</a></p>
+<h1>🔎 Verificar los comprobantes que reclama ARCA</h1>
+<p class="sutil">Pegá los comprobantes del requerimiento o de la inspección, uno por renglón, con el CUIT del emisor y el punto de venta-número (por ejemplo «30-71234567-8 Factura A 0003-00001234», en cualquier orden). Se buscan en todas las presentaciones bajadas del Libro IVA (la vigente y las anteriores de los períodos rectificados): si se computó, si ya se sacó y con qué rectificativa.</p>
+<form method="post" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<textarea name="texto" rows="8" style="width:100%" placeholder="30-71234567-8  0003-00001234">{{ texto }}</textarea><button>Verificar</button></form>
+{% if r %}
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
+<div class="kpi"><span class="sutil">Crédito fiscal computado hoy</span><b>{{ r.iva_vigente|pesos }}</b></div>
+<div class="kpi"><span class="sutil">Ya sacado con rectificativa</span><b>{{ r.iva_sacado|pesos }}</b></div></div>
+<table class="tabla"><tr><th>Comprobante reclamado</th><th>Período</th><th>Proveedor</th><th class="num">IVA</th><th>¿Se tomó? ¿Se sacó? ¿Cuándo?</th></tr>
+{% for f in r.filas %}<tr style="{{ 'opacity:.7' if f.periodo and not f.vigente }}"><td><small>{{ f.linea }}</small></td><td>{{ f.periodo or '—' }}</td><td>{{ f.proveedor or '' }}</td>
+<td class="num">{{ f.iva|pesos if f.iva else '' }}</td><td><b class="{{ 'txt-rojo' if f.vigente }}">{{ f.situacion }}</b></td></tr>{% endfor %}</table>
+{% if r.sin_versiones %}<form method="post" class="aviso" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="bajar">
+{% for p in r.sin_versiones %}<input type="hidden" name="periodo" value="{{ p }}">{% endfor %}
+⚠ Períodos rectificados sin todas sus presentaciones bajadas: {{ r.sin_versiones|join(', ') }}. <button>Pedir que el robot las baje</button></form>{% endif %}
+{% endif %}
+{% endblock %}

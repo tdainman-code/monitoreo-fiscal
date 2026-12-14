@@ -1153,34 +1153,137 @@ def items_alerta(f: dict, tipo: str) -> list[tuple]:
             for d in lista]
 
 
+def presentaciones_libro(cuit: str) -> dict:
+    """13/12/2026 (Gaby: «a veces ARCA te reclama algo que ya sacamos»): de cada período, las presentaciones del Libro
+    IVA con sus compras: {per: {"pres": [{secuencia, fecha}], "vigente": sec, "versiones": {sec: [compras]}}}.
+    La vigente es libro_iva/<per>.json; las anteriores, libro_iva/versiones/<per>_s<sec>.json."""
+    carpeta = os.path.join(DATOS, cuit, "libro_iva")
+    pres = _leer(os.path.join(carpeta, "_presentaciones.json")) or {}
+    out: dict = {}
+    for r in glob.glob(os.path.join(carpeta, "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")):
+        d = _leer(r) or {}
+        per = os.path.basename(r)[:7]
+        x = out.setdefault(per, {"pres": pres.get(per) or [], "versiones": {}})
+        x["vigente"] = int(d.get("secuencia_portal") or 0)
+        x["versiones"][x["vigente"]] = d.get("comprobantes_compras") or []
+    for r in glob.glob(os.path.join(carpeta, "versiones", "*_s*.json")):
+        m = re.match(r"(\d{4}-\d{2})_s(\d+)\.json$", os.path.basename(r))
+        if not m:
+            continue
+        x = out.setdefault(m[1], {"pres": pres.get(m[1]) or [], "versiones": {}, "vigente": None})
+        x["versiones"].setdefault(int(m[2]), (_leer(r) or {}).get("comprobantes_compras") or [])
+    return out
+
+
+def _nombre_pres(x: dict, sec) -> str:
+    fecha = next((p.get("fecha") for p in x.get("pres") or [] if int(p.get("secuencia") or 0) == int(sec or 0)), "")
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", str(fecha or ""))
+    f = f"{m[3]}/{m[2]}/{m[1]}" if m else str(fecha or "")
+    return ("original" if not sec else f"rectificativa {sec}") + (f" del {f}" if f else "")
+
+
+def _situacion(x: dict, en: list, secs: list) -> tuple[bool, str]:
+    """(¿está en la vigente?, texto) de un comprobante que está en las presentaciones `en` de un período."""
+    vig, n_pres = x.get("vigente"), len(x.get("pres") or [])
+    faltan = n_pres > 1 and len(secs) < n_pres
+    if vig is not None and vig in en:
+        t = (f"computado desde la {_nombre_pres(x, en[0])}; sigue en la vigente ({_nombre_pres(x, vig)})"
+             if en[0] != vig else f"computado en la vigente ({_nombre_pres(x, vig)})")
+        return True, t + (f"; faltan bajar presentaciones anteriores ({n_pres} en total)" if faltan else "")
+    despues = [s_ for s_ in secs if s_ > max(en)]
+    return False, (f"computado en la {_nombre_pres(x, en[0])} y SACADO en la {_nombre_pres(x, despues[0])}" if despues
+                   else f"estaba en la {_nombre_pres(x, en[0])}")
+
+
+def verificar_reclamo(cuit: str, texto: str) -> dict:
+    """13/12/2026 (Gaby, inspecciones: «ARCA te reclama algo que ya reclamó y ya sacamos»). Comprobantes pegados del
+    requerimiento (un renglón por comprobante: CUIT del emisor y punto de venta-número, en cualquier orden) contra
+    todas las presentaciones bajadas del Libro IVA: en qué período se computó, si se sacó y con qué rectificativa."""
+    libro = presentaciones_libro(cuit)
+    indice: dict = {}
+    for per, x in libro.items():
+        for sec, comps in x["versiones"].items():
+            for c in comps:
+                k = (str(c.get("cuit") or "").zfill(11), int(c.get("punto_venta") or 0), int(c.get("numero") or 0))
+                indice.setdefault(k, {}).setdefault(per, {"c": c, "secs": []})["secs"].append(sec)
+    filas, sin_versiones = [], set()
+    for linea in (texto or "").splitlines():
+        t = linea.strip()
+        if not t:
+            continue
+        mc = re.search(r"(?<!\d)(\d{2})-?(\d{8})-?(\d)(?!\d)", t)
+        resto = t.replace(mc.group(0), " ") if mc else t
+        mn = re.search(r"(\d{1,5})\s*-\s*(\d{1,8})", resto)
+        if not (mc and mn):
+            filas.append({"linea": t, "situacion": "no entendí el renglón: hace falta el CUIT del emisor y punto de venta-número"})
+            continue
+        k = ("".join(mc.groups()), int(mn[1]), int(mn[2]))
+        hall = indice.get(k)
+        if not hall:
+            filas.append({"linea": t, "situacion": "no está en ningún Libro IVA bajado (nunca se computó, o el período no se bajó)"})
+            continue
+        for per, v in sorted(hall.items()):
+            x = libro[per]
+            vig, sit = _situacion(x, sorted(v["secs"]), sorted(x["versiones"]))
+            if len(x.get("pres") or []) > len(x["versiones"]):
+                sin_versiones.add(per)
+            filas.append({"linea": t, "periodo": per, "proveedor": v["c"].get("nombre", ""), "iva": float(v["c"].get("iva") or 0),
+                          "vigente": vig, "situacion": sit})
+    return {"filas": filas, "sin_versiones": sorted(sin_versiones),
+            "iva_vigente": round(sum(f.get("iva") or 0 for f in filas if f.get("vigente")), 2),
+            "iva_sacado": round(sum(f.get("iva") or 0 for f in filas if f.get("periodo") and not f.get("vigente")), 2)}
+
+
 def apoc_12_meses(cuit: str, hoy: date | None = None) -> dict:
     """Gaby 08/12/2026 ("como con Hernán, Portal IVA contra APOC, y que avise como una invitación a ajustar antes de que
     aparezca una fiscalización"): compras de los últimos 12 meses del Libro IVA a proveedores de la base APOC de ARCA
-    (la baja el robot una vez por semana) + observados de Nuestra Parte computados (riesgo ALTO del cruce)."""
+    (la baja el robot una vez por semana) + observados de Nuestra Parte computados (riesgo ALTO del cruce).
+    13/12/2026: también las que se SACARON con una rectificativa (y cuándo), mirando las presentaciones anteriores."""
     hoy = hoy or date.today()
     base = _base_apoc()
     desde = f"{hoy.year - 1}-{hoy.month:02d}"
     filas = []
     if base:
-        for r in sorted(glob.glob(os.path.join(DATOS, cuit, "libro_iva", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json"))):
-            per = os.path.basename(r)[:7]
+        for per, x in sorted(presentaciones_libro(cuit).items()):
             if per < desde:
                 continue
-            for c in (_leer(r) or {}).get("comprobantes_compras") or []:
-                b = base.get(str(c.get("cuit") or "").zfill(11))
-                if not b:
-                    continue
+            secs = sorted(x["versiones"])
+            vig = x.get("vigente")
+            por_clave: dict = {}
+            for sec in secs:
+                for c in x["versiones"][sec]:
+                    b = base.get(str(c.get("cuit") or "").zfill(11))
+                    if not b:
+                        continue
+                    k = (str(c.get("cuit") or "").zfill(11), int(c.get("tipo") or 0), int(c.get("punto_venta") or 0), int(c.get("numero") or 0))
+                    por_clave.setdefault(k, {"c": c, "b": b, "secs": []})["secs"].append(sec)
+            n_pres = len(x.get("pres") or [])
+            faltan = n_pres > 1 and len(secs) < n_pres
+            for k, v in por_clave.items():
+                c, b, en = v["c"], v["b"], v["secs"]
                 m = re.search(r"(\d{2})/(\d{2})/(\d{4})", str(c.get("fecha") or ""))
                 f = f"{m[3]}-{m[2]}-{m[1]}" if m else str(c.get("fecha") or "")[:10] or f"{per}-01"
+                vigente = vig is not None and vig in en
+                if vigente:
+                    sit = (f"computado desde la {_nombre_pres(x, en[0])}; sigue en la vigente ({_nombre_pres(x, vig)})"
+                           if en[0] != vig else f"computado en la vigente ({_nombre_pres(x, vig)})")
+                    if faltan:
+                        sit += f"; faltan bajar presentaciones anteriores ({n_pres} en total)"
+                else:
+                    despues = [s for s in secs if s > max(en)]
+                    sit = (f"computado en la {_nombre_pres(x, en[0])} y SACADO en la {_nombre_pres(x, despues[0])}"
+                           if despues else f"estaba en la {_nombre_pres(x, en[0])}")
                 filas.append({"periodo": per, "proveedor": c.get("nombre", ""), "cuit": c.get("cuit"), "iva": float(c.get("iva") or 0),
-                              "alto": not b.get("desde") or f >= b["desde"], "fecha": f, "tipo": c.get("tipo"),
+                              "alto": (not b.get("desde") or f >= b["desde"]) and vigente, "fecha": f, "tipo": c.get("tipo"),
                               "punto_venta": c.get("punto_venta"), "numero": c.get("numero"),
-                              "total": float(c.get("total") or 0), "apoc_desde": b.get("desde") or ""})
+                              "total": float(c.get("total") or 0), "apoc_desde": b.get("desde") or "",
+                              "vigente": vigente, "situacion": sit,
+                              "riesgo_fecha": not b.get("desde") or f >= b["desde"]})
     obs = [o for o in ((_leer(os.path.join(DATOS, cuit, "conciliacion", "observados_cruce.json")) or {}).get("filas") or [])
            if str(o.get("Riesgo", "")).upper().startswith("ALTO")]
     alto = [x for x in filas if x["alto"]]
     return {"base": bool(base), "compras": filas, "alto": alto, "iva_alto": round(sum(x["iva"] for x in alto), 2),
-            "observados_alto": obs}
+            "observados_alto": obs, "sacadas": [x for x in filas if not x["vigente"]]}
 
 
 _APOC_CACHE: dict = {}

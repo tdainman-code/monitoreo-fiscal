@@ -210,14 +210,16 @@
   </tbody></table>
   <p class="sutil">Cada observado se cruza con el Libro IVA de la DDJJ vigente y, si el período se rectificó, con las presentaciones anteriores (original y rectificativas) para saber si se tomó, si se sacó y cuándo. Todo también en el Excel de conciliación.</p>
   {% endif %}
+  {% if sec == 'compras' %}<p><a class="boton" href="{{ url_for('verificar_reclamo', cuit=c.cuit) }}">🔎 Verificar los comprobantes que reclama ARCA (inspección)</a></p>{% endif %}
   {% if sec == 'compras' and s.apoc12 and s.apoc12.compras %}{% set ap = s.apoc12 %}
-  <h2>Compras a proveedores de la base APOC (últimos 12 meses): {{ ap.compras|length }} <span class="sutil">· {{ ap.alto|length }} de riesgo alto · crédito fiscal {{ ap.iva_alto|pesos }}</span></h2>
+  <h2>Compras a proveedores de la base APOC (últimos 12 meses): {{ ap.compras|length }} <span class="sutil">· {{ ap.alto|length }} de riesgo alto computadas hoy · crédito fiscal {{ ap.iva_alto|pesos }}{% if ap.sacadas %} · {{ ap.sacadas|length }} ya sacada(s) con rectificativa{% endif %}</span></h2>
   <p class="sutil">Compras del Libro IVA a proveedores que figuran en la base APOC de ARCA (el listado público que se baja cada semana). Alto = la factura es de la fecha en que el proveedor ya figuraba o posterior; medio = anterior a su inclusión (defendible). Es distinto de los «observados» de Nuestra Parte. También está en el Excel de conciliación, hoja «Proveedores en base APOC».</p>
-  <table class="tabla"><thead><tr><th>Período</th><th>Fecha</th><th>Proveedor</th><th>Comprobante</th><th class="num">IVA</th><th class="num">Total</th><th>En base APOC desde</th><th>Riesgo</th></tr></thead><tbody>
-  {% for x in ap.compras|sort(attribute='periodo', reverse=True) %}<tr class="{{ 'fila-roja' if x.alto }}"><td>{{ x.periodo[5:] }}/{{ x.periodo[:4] }}</td><td data-l="Fecha">{{ x.fecha|fecha }}</td>
+  <table class="tabla"><thead><tr><th>Período</th><th>Fecha</th><th>Proveedor</th><th>Comprobante</th><th class="num">IVA</th><th class="num">Total</th><th>En base APOC desde</th><th>Riesgo</th><th>¿Se tomó? ¿Se sacó? ¿Cuándo?</th></tr></thead><tbody>
+  {% for x in ap.compras|sort(attribute='periodo', reverse=True) %}<tr class="{{ 'fila-roja' if x.alto }}" style="{{ 'opacity:.65' if not x.vigente }}"><td>{{ x.periodo[5:] }}/{{ x.periodo[:4] }}</td><td data-l="Fecha">{{ x.fecha|fecha }}</td>
     <td data-l="Proveedor">{{ x.proveedor }}<div class="sutil">{{ x.cuit }}</div></td>
     <td data-l="Comprobante">{{ x.tipo }} {{ x.punto_venta }}-{{ x.numero }}</td><td class="num" data-l="IVA">{{ x.iva|pesos }}</td><td class="num" data-l="Total">{{ x.total|pesos }}</td>
-    <td data-l="Desde">{{ x.apoc_desde|fecha if x.apoc_desde else 'sin fecha' }}</td><td data-l="Riesgo"><b class="{{ 'txt-rojo' if x.alto }}">{{ 'ALTO' if x.alto else 'MEDIO' }}</b></td></tr>{% endfor %}
+    <td data-l="Desde">{{ x.apoc_desde|fecha if x.apoc_desde else 'sin fecha' }}</td><td data-l="Riesgo"><b class="{{ 'txt-rojo' if x.alto }}">{{ 'ALTO' if x.alto else ('SACADO' if not x.vigente else 'MEDIO') }}</b></td>
+    <td data-l="Situación"><small>{{ x.situacion }}</small></td></tr>{% endfor %}
   </tbody></table>
   {% endif %}
   {% if sec == 'compras' %}{% set sal = s.apoc_salieron %}

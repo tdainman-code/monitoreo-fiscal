@@ -84,13 +84,19 @@ def compras_base_apoc(cuit: str) -> list[dict] | None:
         return None
     from . import cruce_apoc
     out = []
+    try:
+        hist = historia_presentaciones(cuit, {})
+    except Exception:
+        hist = None
     for x in cruce_apoc.cruzar(cuit, base)["compras_apoc"]:
         f = x["fecha"]
         out.append({"Período": x["periodo"], "Fecha": f"{f[8:10]}/{f[5:7]}/{f[:4]}" if len(f) >= 10 else f,
                     "Comprobante": x.get("tipo"), "Pto. venta": x.get("punto_venta"), "Número": x.get("numero"),
                     "CUIT emisor": x.get("cuit_proveedor"), "Emisor": x.get("proveedor"), "Neto gravado": x["neto"],
                     "IVA": x["iva"], "Total": x["total"], "En base APOC desde": x.get("apoc_desde") or "sin fecha",
-                    "Riesgo": x["riesgo"], "Motivo": x["motivo"]})
+                    "Riesgo": x["riesgo"], "Motivo": x["motivo"],
+                    "¿Se tomó? ¿Se sacó? ¿Cuándo?": hist(_clave(x.get("cuit_proveedor"), x.get("tipo"), x.get("punto_venta"),
+                                                                x.get("numero")), x["periodo"], x["periodo"]) if hist else ""})
     return sorted(out, key=lambda f: (f["Riesgo"] != "ALTO", f["Período"]), reverse=False)
 
 
@@ -775,7 +781,7 @@ def generar(cuit: str, nombre: str, ruta: str) -> dict | None:
          "de la fecha de inclusión del proveedor o posterior; MEDIO = anterior a la inclusión (defendible). "
          + ("" if ap is not None else "Sin verificar: todavía no se bajó la base APOC."), ap or [],
          ["Período", "Fecha", "Comprobante", "Pto. venta", "Número", "CUIT emisor", "Emisor", "Neto gravado", "IVA",
-          "Total", "En base APOC desde", "Riesgo", "Motivo"],
+          "Total", "En base APOC desde", "Riesgo", "Motivo", "¿Se tomó? ¿Se sacó? ¿Cuándo?"],
          lambda f: ROJO_FUERTE if f["Riesgo"] == "ALTO" else AMARILLO)
     os.makedirs(os.path.join(DATOS, cuit, "conciliacion"), exist_ok=True)
     with open(os.path.join(DATOS, cuit, "conciliacion", "compras_bc_fuera_libro.json"), "w", encoding="utf-8") as f:

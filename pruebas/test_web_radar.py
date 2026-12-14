@@ -241,9 +241,24 @@ escribir(f"{D}/{C2}/libro_iva/{_perA}.json", {"periodo": _perA, "comprobantes_co
     {"cuit": "30999999996", "nombre": "PROVEEDOR APOC DE PRUEBA", "fecha": f"01/{_hoy.month:02d}/{_hoy.year}", "tipo": 1,
      "punto_venta": 3, "numero": 77, "neto": 1000.0, "iva": 210.0, "total": 1210.0}], "comprobantes_ventas": []})
 _hc = cl.get(f"/cliente/{C2}/compras").text
+escribir(f"{D}/{C2}/libro_iva/_presentaciones.json", {_perA: [{"secuencia": 0, "fecha": "2026-01-10"}, {"secuencia": 1, "fecha": "2026-02-10"}]})
+escribir(f"{D}/{C2}/libro_iva/versiones/{_perA}_s0.json", {"comprobantes_compras": [
+    {"cuit": "30999999996", "nombre": "PROVEEDOR APOC DE PRUEBA", "fecha": f"01/{_hoy.month:02d}/{_hoy.year}", "tipo": 1,
+     "punto_venta": 3, "numero": 77, "neto": 1000.0, "iva": 210.0, "total": 1210.0},
+    {"cuit": "30999999996", "nombre": "PROVEEDOR APOC DE PRUEBA", "fecha": f"02/{_hoy.month:02d}/{_hoy.year}", "tipo": 1,
+     "punto_venta": 3, "numero": 78, "neto": 500.0, "iva": 105.0, "total": 605.0}]})
+_x2 = json.load(open(f"{D}/{C2}/libro_iva/{_perA}.json")); _x2["secuencia_portal"] = 1; escribir(f"{D}/{C2}/libro_iva/{_perA}.json", _x2)
+_hc = cl.get(f"/cliente/{C2}/compras").text
 ok("Compras a proveedores de la base APOC" in _hc and "PROVEEDOR APOC DE PRUEBA" in _hc and "ALTO" in _hc,
    "Compras y APOC: detalle de las compras a proveedores de la base APOC")
+ok("SACADO en la rectificativa 1 del 10/02/2026" in _hc and "computado desde la original del 10/01/2026" in _hc,
+   "Compras y APOC: cuál se sacó con rectificativa y cuándo, y cuál sigue computada")
+_hv = cl.get(f"/cliente/{C2}/verificar_reclamo")
+_hv = cl.post(f"/cliente/{C2}/verificar_reclamo", data={"csrf": token(_hv.text), "texto": "30-99999999-6 Factura A 0003-00000078\n30-99999999-6 0003-00000077\n30-11111111-1 0001-00000001"}).text
+ok("SACADO en la rectificativa 1" in _hv and "sigue en la vigente" in _hv and "no está en ningún Libro IVA" in _hv,
+   "Verificar un reclamo: computado, sacado y cuándo, o nunca computado")
 os.remove(f"{D}/{C2}/libro_iva/{_perA}.json"); os.remove(f"{D}/apoc/apoc.json")
+os.remove(f"{D}/{C2}/libro_iva/_presentaciones.json"); shutil.rmtree(f"{D}/{C2}/libro_iva/versiones")
 from openpyxl import Workbook as _WB  # noqa: E402
 _wb = _WB(); _ws = _wb.active; _ws.title = "Registro 1"
 _ws.append(["Identificador de registro", "CUIT", "Identificación del envío", "Período", "Tipo liquidación", "Número de liquidación", "Días base", "Cantidad Registros 04"])

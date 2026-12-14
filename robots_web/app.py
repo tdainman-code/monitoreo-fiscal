@@ -546,6 +546,32 @@ def relacion_excel(cuit):
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
+@app.route("/cliente/<cuit>/verificar_reclamo", methods=["GET", "POST"])
+@requiere_login
+def verificar_reclamo(cuit):
+    """13/12/2026 (Gaby): cuando cae una inspección, pegar los comprobantes que reclama ARCA y ver en segundos si se
+    computaron, si ya se sacaron con una rectificativa y cuándo."""
+    info = _cliente_info(cuit)
+    r, texto = None, ""
+    if request.method == "POST":
+        _controlar_csrf()
+        if request.form.get("accion") == "bajar":
+            pers = sorted(set(request.form.getlist("periodo")))[:24]
+            if pers and pedidos.listo():
+                meses = len({p for p in pers})
+                ult = max(pers)
+                a_, m_ = int(ult[:4]), int(ult[5:])
+                desde = min(pers)
+                n = (a_ - int(desde[:4])) * 12 + m_ - int(desde[5:]) + 1
+                pedidos.encolar(cuit, "libro_iva", session["usuario"], periodo=ult, meses=min(max(n, meses), 60))
+                flash(f"Pedido el Libro IVA de {desde} a {ult} con sus presentaciones anteriores: el robot lo baja en la próxima vuelta.", "ok")
+            return redirect(url_for("verificar_reclamo", cuit=cuit))
+        texto = request.form.get("texto", "")[:20000]
+        r = datos.verificar_reclamo(cuit, texto)
+        usuarios.registrar(session["usuario"], "verificar reclamo", f"{cuit} {len(r['filas'])} comprobante(s)", _ip())
+    return render_template("verificar_reclamo.html", c=info, cuit=cuit, r=r, texto=texto)
+
+
 @app.route("/cliente/<cuit>/<seccion>")
 @requiere_login
 def cliente_seccion(cuit, seccion):
