@@ -4,10 +4,25 @@
 <p class="sutil">Contanos qué agregarías, qué no se entiende o qué dato te parece que está mal. Todo el equipo ve lo que se carga acá.</p>
 <form class="tarjeta" method="post">
   <input type="hidden" name="csrf" value="{{ csrf() }}">
-  <select name="tipo"><option>Idea</option><option>Problema</option><option>Dato que parece mal</option><option>Pregunta</option></select>
+  <select name="tipo"><option>Idea</option><option>Problema</option><option>Dato que parece mal</option><option>Pregunta</option>{% if session.rol == 'admin' %}<option>{{ PENDIENTE_INTERNO }}</option>{% endif %}</select>
   <textarea name="texto" rows="3" placeholder="Escribí acá…" required></textarea>
   <button>Enviar</button>
 </form>
+{% if session.rol == 'admin' %}
+<h2>Pendientes del sistema <span class="sutil">· solo administradores</span></h2>
+{% set abiertos = internos|selectattr('estado', 'in', ['Nueva', 'En curso'])|list %}
+{% for s in abiertos %}<form method="post" class="nota" style="display:flex;gap:8px;align-items:flex-start"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<input type="hidden" name="accion" value="responder"><input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="respuesta" value="{{ s.respuesta or '' }}">
+<button name="estado" value="Hecha" title="Marcar como hecho" class="chico">✔</button>
+<div style="flex:1">{{ s.texto }}<div class="sutil">{{ s.nombre }} · {{ s.fecha[:10] }}{% if s.estado == 'En curso' %} · en curso{% endif %}</div></div>
+<button name="estado" value="En curso" class="chico gris">En curso</button><button name="estado" value="Descartada" class="chico gris">Descartar</button></form>
+{% else %}<p class="sutil">No hay pendientes abiertos.</p>{% endfor %}
+<details><summary>Cargar varios (uno por renglón)</summary><form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="pendientes">
+<textarea name="texto" rows="8" style="width:100%" placeholder="Servidor: …&#10;Schwalb: …"></textarea><button>Cargar</button></form></details>
+{% set cerrados = internos|rejectattr('estado', 'in', ['Nueva', 'En curso'])|list %}
+{% if cerrados %}<details><summary>Hechos o descartados ({{ cerrados|length }})</summary>{% for s in cerrados %}<div class="sutil">{{ '✔' if s.estado == 'Hecha' else '✗' }} {{ s.texto }}</div>{% endfor %}</details>{% endif %}
+<h2>Sugerencias del equipo</h2>
+{% endif %}
 {% for s in filas %}
 <div class="nota"><div class="sutil"><span class="etiqueta">{{ s.tipo }}</span> <b>{{ s.estado }}</b> · {{ s.nombre }} · {{ s.fecha[:16]|replace('T',' ') }}</div>
 <div>{{ s.texto }}</div>

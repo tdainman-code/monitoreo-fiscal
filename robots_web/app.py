@@ -2548,14 +2548,34 @@ def sugerencias():
         if request.form.get("accion") == "responder" and session.get("rol") == "admin":
             usuarios.responder_sugerencia(int(request.form["id"]), request.form.get("estado", "Nueva"),
                                           request.form.get("respuesta", ""))
+        elif request.form.get("accion") == "pendientes" and session.get("rol") == "admin":
+            # 13/12/2026 (Gaby): pendientes internos del sistema, uno por renglón; solo los ven los administradores
+            n = 0
+            for linea in request.form.get("texto", "").splitlines():
+                linea = linea.strip(" -•\t")
+                if len(linea) > 3:
+                    usuarios.agregar_sugerencia(session["usuario"], session["nombre"], PENDIENTE_INTERNO, linea)
+                    n += 1
+            usuarios.registrar(session["usuario"], "pendientes internos", str(n), _ip())
+            flash(f"{n} pendiente(s) cargado(s).", "ok")
         else:
             texto = request.form.get("texto", "").strip()
+            tipo = request.form.get("tipo", "Idea")
+            if tipo == PENDIENTE_INTERNO and session.get("rol") != "admin":
+                tipo = "Idea"
             if texto:
-                usuarios.agregar_sugerencia(session["usuario"], session["nombre"], request.form.get("tipo", "Idea"), texto)
+                usuarios.agregar_sugerencia(session["usuario"], session["nombre"], tipo, texto)
                 usuarios.registrar(session["usuario"], "sugerencia", texto[:60], _ip())
                 flash("¡Gracias! Quedó registrada.", "ok")
         return redirect(url_for("sugerencias"))
-    return render_template("sugerencias.html", filas=usuarios.sugerencias())
+    filas = usuarios.sugerencias()
+    es_admin = session.get("rol") == "admin"
+    internos = [x for x in filas if x["tipo"] == PENDIENTE_INTERNO] if es_admin else []
+    return render_template("sugerencias.html", filas=[x for x in filas if x["tipo"] != PENDIENTE_INTERNO], internos=internos,
+                           PENDIENTE_INTERNO=PENDIENTE_INTERNO)
+
+
+PENDIENTE_INTERNO = "Pendiente interno"      # 13/12/2026: solo administradores
 
 
 @app.route("/informe/<path:ruta>")

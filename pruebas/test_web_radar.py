@@ -2193,6 +2193,11 @@ ok(_cl4.get(f"/cliente/{C}").status_code in (403, 404), "con el área Sueldos: l
 ok(usuarios.areas_de("liq") == {"sueldos"}, "áreas guardadas")
 _hu = cl2.get("/usuarios").text
 ok("Servicios al cliente" in _hu and 'value="sueldos" checked' in _hu, "Usuarios: casillas de áreas")
+_hs = cl2.get("/sugerencias").text
+cl2.post("/sugerencias", data={"csrf": token(_hs), "accion": "pendientes", "texto": "Servidor: destrabar el instalador\nPlanilla: revisar valores"})
+_hs = cl2.get("/sugerencias").text
+ok("Pendientes del sistema" in _hs and "destrabar el instalador" in _hs, "Sugerencias: pendientes internos para los administradores")
+ok("destrabar el instalador" not in _cl4.get("/sugerencias").text, "los pendientes internos no los ve un colaborador")
 
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)
