@@ -213,5 +213,16 @@ ok(_rsr.pendientes_constancia([_c3, _c1, _c2]) == [_c2, _c3],
 _r = _rsr._desde_constancia_guardada(_c2, Exception("Error inesperado"))
 ok(_r and _r["impuestos"] and "guardada el" in _r["aviso"] and _rsr._desde_constancia_guardada(_c3, Exception("x")) is None,
    "si el Sistema Registral no anda, se lee la constancia guardada (hasta 40 días); sin constancia, queda el error")
+# 14/12/2026 (Gaby): con la clave de una persona el Sistema Registral abre en esa persona: se cambia de contribuyente
+_html = """<html><body><div>Sistema registral</div><div id=h>PERSONA 20-23453419-0</div>
+<select onchange="document.getElementById('h').innerText='EMPRESA 30-71234567-8 Estado de la CUIT'">
+<option value=20234534190>20-23453419-0</option><option value=30712345678>30-71234567-8 EMPRESA</option></select></body></html>"""
+with _sp() as _p:
+    _b = _p.chromium.launch(); _pg = _b.new_page(); _pg.set_content(_html)
+    _antes = _rsr._muestra_cuit(_pg, "30712345678")
+    _rsr._elegir_persona(_pg, "30712345678")
+    ok(not _antes and _rsr._muestra_cuit(_pg, "30712345678"),
+       "abre en la persona de la clave: cambia al contribuyente cliente (el CUIT de la lista no cuenta como pantalla del cliente)")
+    _b.close()
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)

@@ -303,6 +303,11 @@ def _elegir_persona(pag, cuit: str) -> None:
             break
         pag.wait_for_timeout(1000)
     if not re.search(r"Eleg[ií] una persona", pag.inner_text("body"), re.I):
+        # 14/12/2026 (Gaby: Belimax entra con la clave de Gaspar Quesada; Systrader con la de Gabriel): ARCA abre
+        # directo en el último contribuyente usado o en la persona de la clave, y la constancia salía de ella. Si la
+        # pantalla no es la del cliente, se cambia de contribuyente (arriba a la derecha).
+        if not _muestra_cuit(pag, cuit):
+            _cambiar_contribuyente(pag, cuit)
         return
     tarjeta = pag.get_by_text(arca.cuit_fmt(cuit), exact=False).locator("visible=true")
     if not tarjeta.count():
@@ -310,6 +315,69 @@ def _elegir_persona(pag, cuit: str) -> None:
     tarjeta.first.click()
     pag.wait_for_load_state("domcontentloaded")
     pag.wait_for_timeout(3000)
+
+
+def _muestra_cuit(pag, cuit: str) -> bool:
+    """True si la pantalla del Sistema Registral es la del cliente (su CUIT aparece en la cabecera o en la página)."""
+    for fr in _en_marcos(pag):
+        try:
+            # sin las listas desplegables (el selector de contribuyente tiene los CUIT de todos los representados)
+            t = re.sub(r"\D", "", fr.evaluate("""() => { let t = document.body.innerText;
+                for (const s of document.querySelectorAll('select')) t = t.split(s.innerText).join(' ');
+                return t; }"""))
+        except Exception:
+            continue
+        if cuit in t:
+            return True
+    return False
+
+
+def _cambiar_contribuyente(pag, cuit: str) -> None:
+    """Arriba a la derecha del Sistema Registral se elige o se cambia el contribuyente representado. Primero el
+    selector de la cabecera (lista o botón «Cambiar»); si no aparece, el inicio con idPersona del cliente."""
+    cf = arca.cuit_fmt(cuit)
+    for fr in _en_marcos(pag):
+        try:
+            sel = fr.locator("select").filter(has=fr.locator(f"option:has-text('{cf}'), option[value*='{cuit}']"))
+            if sel.count():
+                op = sel.first.locator(f"option:has-text('{cf}'), option[value*='{cuit}']").first
+                sel.first.select_option(value=op.get_attribute("value"))
+                pag.wait_for_timeout(4000)
+                if _muestra_cuit(pag, cuit):
+                    return
+        except Exception:
+            pass
+    patron = re.compile(r"cambiar( de)? contribuyente|cambiar|eleg[ií]r contribuyente|contribuyente|representad", re.I)
+    for fr in _en_marcos(pag):
+        try:
+            b = fr.locator("a, button, [role=button], .dropdown-toggle").filter(has_text=patron).locator("visible=true")
+            if not b.count():
+                continue
+            b.first.click()
+            pag.wait_for_timeout(2000)
+            for fr2 in _en_marcos(pag):
+                op = fr2.get_by_text(cf, exact=False).locator("visible=true")
+                if op.count():
+                    op.first.click()
+                    pag.wait_for_load_state("domcontentloaded")
+                    pag.wait_for_timeout(4000)
+                    if _muestra_cuit(pag, cuit):
+                        return
+        except Exception:
+            continue
+    try:
+        pag.goto(URL_INDEX.format(cuit), wait_until="domcontentloaded")
+        pag.wait_for_timeout(4000)
+        if re.search(r"Eleg[ií] una persona", pag.inner_text("body"), re.I):
+            t = pag.get_by_text(cf, exact=False).locator("visible=true")
+            if t.count():
+                t.first.click()
+                pag.wait_for_timeout(4000)
+    except Exception:
+        pass
+    if not _muestra_cuit(pag, cuit):
+        raise arca.SinRepresentado(f"Sistema Registral: no se pudo cambiar al contribuyente {cf} (arriba a la derecha "
+                                   "no aparece entre los representados de esta clave)")
 
 
 def _en_marcos(pag):
