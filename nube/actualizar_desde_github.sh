@@ -239,7 +239,9 @@ git --work-tree="$PRUEBA" checkout -q "$NUEVO" -- . && chown -R robot:robot "$PR
 # solo cambia la web (no robots/ ni nube/): se puede instalar aunque haya una corrida de robots en curso
 SOLO_WEB=no
 if [ "$ACTUAL" != "ninguno" ] && git cat-file -e "$ACTUAL^{commit}" 2>/dev/null; then
-  OTROS=$(git diff --name-only "$ACTUAL" "$NUEVO" | grep -vE '^(robots_web/|pruebas/|docs/)|\.md$' || true)
+  # 14/12/2026: los scripts de nube/ tampoco los prueban las pruebas con navegador; antes un cambio en el instalador
+  # hacía correr las ~25 pruebas de robots (horas con una corrida en marcha) y nada se instalaba en toda la mañana
+  OTROS=$(git diff --name-only "$ACTUAL" "$NUEVO" | grep -vE '^(robots_web/|pruebas/|docs/|nube/)|\.md$' || true)
   [ -z "$OTROS" ] && SOLO_WEB=si
 fi
 # 14/12/2026 (Gaby: "que no vuelva a trabarse"): con la prioridad más baja (nice 19) y una corrida usando los dos
