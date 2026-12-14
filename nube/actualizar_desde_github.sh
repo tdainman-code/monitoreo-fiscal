@@ -268,7 +268,10 @@ SALIDA2=$(R=0
 paso "$CORTO" "terminó de probar"
 if echo "$SALIDA" | grep -q "CODIGO=0" && echo "$SALIDA2" | grep -q "CODIGO=0"; then
   if instalar_desde "$PRUEBA"; then
-    echo "$NUEVO" > /opt/monitoreo/instalado; git checkout -q --detach "$NUEVO"
+    echo "$NUEVO" > /opt/monitoreo/instalado
+    # 14/12/2026: si el checkout fallaba (archivos tocados a mano en el repo), el repo quedaba en una versión vieja y el
+    # instalador seguía corriendo su copia vieja: nada nuevo del instalador se aplicaba. Ahora se fuerza y queda anotado.
+    git checkout -q --detach "$NUEVO" 2>>"$LOG" || { echo "$(date) checkout falló: se fuerza" >> "$LOG"; git checkout -q -f --detach "$NUEVO" 2>>"$LOG"; }
     python3 -c 'import json,sys,datetime; json.dump({"revisado": datetime.datetime.now().isoformat(timespec="seconds"), "instalada": sys.argv[1], "nuevos": []}, open(sys.argv[2], "w"))' \
         "$CORTO" "$PUB/pendientes.json" 2>/dev/null
     publicar "$PUB/pendientes.json"

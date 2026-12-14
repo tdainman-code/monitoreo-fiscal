@@ -973,7 +973,22 @@ def _chequeo_servidor() -> list:
             leer = f"no se lee ({e.strerror})"
         import datetime as _d
         return f"está · {leer} · {_d.datetime.fromtimestamp(st.st_mtime):%d/%m %H:%M} · permisos {oct(st.st_mode)[-3:]}"
-    return [(n, est(r)) for n, r in (
+    def repo():
+        try:
+            with open("/opt/monitoreo/repo/.git/HEAD") as f:
+                head = f.read().strip()
+            if head.startswith("ref:"):
+                with open(os.path.join("/opt/monitoreo/repo/.git", head[5:].strip())) as f:
+                    head = f.read().strip()
+            with open("/opt/monitoreo/instalado") as f:
+                inst = f.read().strip()
+            with open("/opt/monitoreo/repo/nube/actualizar_desde_github.sh", encoding="utf-8", errors="replace") as f:
+                nuevo = "vigilar_web" in f.read()
+            return (f"repo en {head[:7]} · instalada {inst[:7]} · " + ("coinciden" if head == inst else "NO COINCIDEN: el instalador "
+                    "corre una copia vieja de sí mismo") + (" · el script del instalador es el nuevo" if nuevo else " · el script del instalador es VIEJO"))
+        except OSError as e:
+            return f"no se puede ver ({e.strerror})"
+    return [("Instalador: versión de su propio script", repo())] + [(n, est(r)) for n, r in (
         ("Vigilancia cada minuto (cron)", "/etc/cron.d/monitoreo-vigilar"),
         ("Script de vigilancia", "/usr/local/sbin/monitoreo_vigilar_web.sh"),
         ("Web se levanta sola (robots-web)", "/etc/systemd/system/robots-web.service.d/monitoreo.conf"),
