@@ -33,7 +33,7 @@ paso() {   # $1 = versión, $2 = qué está haciendo
 probar() {   # $1 = archivo de prueba, $2 = tope en segundos
   paso "$CORTO" "probando $1"
   echo "$(date) probando $CORTO: $1" >> "$LOG"
-  (cd "$PRUEBA" && timeout -k 30 "$2" nice -n 19 sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
+  (cd "$PRUEBA" && timeout -k 30 "$2" nice -n "${NICE_PRUEBAS:-10}" sudo -u robot env PYTHONPATH="$PRUEBA" HOME=/home/robot \
        /home/robot/venv/bin/python "$1" 2>&1)
   local rc=$?
   [ "$rc" = 124 ] || [ "$rc" = 137 ] && echo "✘ $1: se cortó por tiempo (más de $(( $2 / 60 )) minutos)"
@@ -196,9 +196,22 @@ git --work-tree="$PRUEBA" checkout -q "$NUEVO" -- . && chown -R robot:robot "$PR
 # tiempo, como usuario robot y con prioridad baja (antes solo la primera de la lista; las demás corrían sin tope y una
 # colgada frenaba el instalador por horas). Y queda publicado qué prueba está corriendo y desde cuándo, más el final del
 # registro, para verlo en Más -> Sistema sin entrar a la consola.
+# solo cambia la web (no robots/ ni nube/): se puede instalar aunque haya una corrida de robots en curso
+SOLO_WEB=no
+if [ "$ACTUAL" != "ninguno" ] && git cat-file -e "$ACTUAL^{commit}" 2>/dev/null; then
+  OTROS=$(git diff --name-only "$ACTUAL" "$NUEVO" | grep -vE '^(robots_web/|pruebas/|docs/)|\.md$' || true)
+  [ -z "$OTROS" ] && SOLO_WEB=si
+fi
+# 14/12/2026 (Gaby: "que no vuelva a trabarse"): con la prioridad más baja (nice 19) y una corrida usando los dos
+# procesadores, las pruebas recibían migajas y tardaban horas: las versiones se instalaban recién al terminar la
+# corrida. Ahora: prioridad intermedia (nice 10, la web y los robots siguen primero) y, si la versión solo cambia la
+# web, no se corren las pruebas de los robots con navegador (las más pesadas).
 SALIDA=$(probar pruebas/test_web_radar.py 3600; echo "CODIGO=$?")
+PRUEBAS_WEB="pruebas/test_parte_suelta.py pruebas/test_asientos.py pruebas/test_facturador.py pruebas/test_puesto.py \
+  pruebas/test_sueldos.py pruebas/test_saldos_iibb.py pruebas/test_portal_iva.py pruebas/test_f399.py"
 SALIDA2=$(R=0
-  for t in robots/pruebas/test_agip_simulado.py robots/pruebas/test_observados_pantalla.py pruebas/test_parte_suelta.py \
+  if [ "$SOLO_WEB" = si ]; then LISTA="$PRUEBAS_WEB"; else LISTA=""; fi
+  for t in ${LISTA:-robots/pruebas/test_agip_simulado.py robots/pruebas/test_observados_pantalla.py pruebas/test_parte_suelta.py \
            robots/pruebas/test_cruce_apoc.py robots/pruebas/test_limpieza.py robots/pruebas/test_conciliacion_compras.py \
            robots/pruebas/test_ccma.py robots/pruebas/test_sct_historico.py robots/pruebas/test_mis_retenciones.py \
            robots/pruebas/test_vep_deuda.py robots/pruebas/test_vep_iva90.py robots/pruebas/test_dfe_rutinarias.py \
@@ -207,16 +220,10 @@ SALIDA2=$(R=0
            robots/pruebas/test_arba_retenciones.py robots/pruebas/test_sistema_registral.py robots/pruebas/test_deuda_cierre.py \
            robots/pruebas/test_corridas.py robots/pruebas/test_resumen_mensual.py robots/pruebas/test_bajas.py \
            pruebas/test_asientos.py pruebas/test_facturador.py robots/pruebas/test_dtv.py pruebas/test_puesto.py \
-           pruebas/test_sueldos.py pruebas/test_saldos_iibb.py pruebas/test_portal_iva.py pruebas/test_f399.py; do
+           pruebas/test_sueldos.py pruebas/test_saldos_iibb.py pruebas/test_portal_iva.py pruebas/test_f399.py}; do
     probar "$t" 1200 || { R=1; break; }
   done; echo "CODIGO=$R")
 paso "$CORTO" "terminó de probar"
-# solo cambia la web (no robots/ ni nube/): se puede instalar aunque haya una corrida de robots en curso
-SOLO_WEB=no
-if [ "$ACTUAL" != "ninguno" ] && git cat-file -e "$ACTUAL^{commit}" 2>/dev/null; then
-  OTROS=$(git diff --name-only "$ACTUAL" "$NUEVO" | grep -vE '^(robots_web/|pruebas/|docs/)|\.md$' || true)
-  [ -z "$OTROS" ] && SOLO_WEB=si
-fi
 if echo "$SALIDA" | grep -q "CODIGO=0" && echo "$SALIDA2" | grep -q "CODIGO=0"; then
   if instalar_desde "$PRUEBA"; then
     echo "$NUEVO" > /opt/monitoreo/instalado; git checkout -q --detach "$NUEVO"

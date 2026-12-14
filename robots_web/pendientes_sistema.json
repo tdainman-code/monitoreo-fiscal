@@ -6,6 +6,12 @@
   "hecho": true
  },
  {
+  "id": "srv-cpu",
+  "area": "Servidor",
+  "texto": "Evaluar con Tommy subir el servidor de Vultr de 2 a 4 procesadores: las corridas largas (Repechaje, fin de semana) usan los dos y todo lo demás espera",
+  "hecho": false
+ },
+ {
   "id": "srv-esperando",
   "area": "Servidor",
   "texto": "El cuadro «Esperando para instalarse» de Sistema no se ve: revisarlo con la consola",
