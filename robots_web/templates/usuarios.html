@@ -19,13 +19,16 @@
 </form>
 
 <h2>Usuarios existentes</h2>
-<table class="tabla"><thead><tr><th>Usuario</th><th>Nombre</th><th>Mail (avisos)</th><th>Rol</th><th>Estado</th><th>Último ingreso</th><th>Acciones</th></tr></thead><tbody>
+<p class="sutil">Áreas: Sueldos deja ver, solo dentro de Sueldos, a todos los clientes con empleados (la liquidadora liquida clientes de otros encargados); Puesteros, lo mismo dentro de Puesto. Las demás áreas por ahora solo quedan anotadas. Administradores y supervisores ven todo.</p>
+<table class="tabla"><thead><tr><th>Usuario</th><th>Nombre</th><th>Mail (avisos)</th><th>Rol</th><th>Áreas</th><th>Estado</th><th>Último ingreso</th><th>Acciones</th></tr></thead><tbody>
 {% for u in lista %}
 <tr><td data-l="Usuario">{{ u[0] }}</td><td data-l="Nombre">{{ u[1] }}</td>
 <td data-l="Mail"><form class="en-linea" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="email"><input type="hidden" name="usuario" value="{{ u[0] }}">
   <input name="email" type="email" value="{{ u[5] or '' }}" placeholder="mail@estudio.com" style="width:180px"> <button>Guardar</button></form></td><td data-l="Rol">{% if u[0] != session.usuario %}<form class="en-linea" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="rol"><input type="hidden" name="usuario" value="{{ u[0] }}">
   <select name="rol" onchange="this.form.submit()">{% for r, t in (('colaborador', 'colaborador'), ('supervisor', 'supervisor de atención al cliente'), ('admin', 'administrador')) %}<option value="{{ r }}" {{ 'selected' if u[2] == r }}>{{ t }}</option>{% endfor %}</select></form>
-  {% else %}{{ 'administrador' if u[2] == 'admin' else u[2] }}{% endif %}</td><td data-l="Estado">{{ 'activo' if u[3] else 'baja' }}</td>
+  {% else %}{{ 'administrador' if u[2] == 'admin' else u[2] }}{% endif %}</td>
+<td data-l="Áreas"><form class="en-linea" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="areas"><input type="hidden" name="usuario" value="{{ u[0] }}">
+  {% for k, t in AREAS.items() %}<label style="white-space:nowrap;margin-right:6px"><input type="checkbox" name="area" value="{{ k }}" {{ 'checked' if k in (areas.get(u[0]) or []) }} onchange="this.form.submit()"> {{ t }}</label> {% endfor %}</form></td><td data-l="Estado">{{ 'activo' if u[3] else 'baja' }}</td>
 <td data-l="Último ingreso">{{ (u[4] or '—')[:16]|replace('T',' ') }}</td>
 <td>
   <form class="en-linea" method="post" autocomplete="off">

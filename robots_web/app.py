@@ -368,6 +368,31 @@ def _puede(cuit) -> bool:
     return s is None or cuit in s
 
 
+def _ve_modulo(modulo: str) -> bool:
+    """13/12/2026: el usuario tiene el área que abre este módulo para todos los clientes (o ve todo)."""
+    if _ve_todos():
+        return True
+    if "_areas" not in g:
+        g._areas = usuarios.areas_de(session.get("usuario", ""))
+    return usuarios.MODULO_AREA.get(modulo) in g._areas
+
+
+def _puede_modulo(modulo: str, cuit: str) -> bool:
+    return _puede(cuit) or _ve_modulo(modulo)
+
+
+def _solo_modulo(modulo: str):
+    """Como _solo(), pero para un módulo: None si su área le deja ver todos los clientes."""
+    return None if _ve_modulo(modulo) else _solo()
+
+
+def _cliente_datos(cuit):
+    """Datos del cliente sin controlar la cartera (lo controla el módulo que lo llama, p. ej. Sueldos por área)."""
+    if not datos.CUIT_RE.match(cuit):
+        abort(404)
+    return next((c for c in datos.lista_clientes() if c["cuit"] == cuit), {"cuit": cuit, "razon_social": ""})
+
+
 def _cliente_info(cuit):
     if not datos.CUIT_RE.match(cuit):
         abort(404)
@@ -3252,6 +3277,11 @@ def pantalla_usuarios():
             if not err:
                 usuarios.registrar(session["usuario"], "cambio de contraseña de usuario", u, _ip())
                 flash(f"Contraseña de '{u}' cambiada.", "ok")
+        elif accion == "areas":                  # 13/12/2026: áreas del estudio
+            usuarios.poner_areas(u, request.form.getlist("area"))
+            usuarios.registrar(session["usuario"], "áreas de usuario", f"{u}: {','.join(request.form.getlist('area'))}", _ip())
+            flash(f"Áreas de '{u}' guardadas.", "ok")
+            err = ""
         elif accion == "email":
             err = usuarios.poner_email(u, request.form.get("email", ""))
             if not err:
@@ -3270,7 +3300,7 @@ def pantalla_usuarios():
         if err:
             flash(err, "error")
         return redirect(url_for("pantalla_usuarios"))
-    return render_template("usuarios.html", lista=usuarios.listar())
+    return render_template("usuarios.html", lista=usuarios.listar(), areas=usuarios.areas_todos(), AREAS=usuarios.AREAS)
 
 
 def _sin_cache(resp):

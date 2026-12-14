@@ -13,7 +13,7 @@ def registrar(app, A):
         rs = {c["cuit"]: c for c in A.datos.lista_clientes()}
         filas = []
         for cuit in su.clientes_con_sueldos():
-            if cuit not in rs or not A._puede(cuit):
+            if cuit not in rs or not A._puede_modulo("sueldos", cuit):
                 continue
             c = su.control(cuit)
             ult = next((m for m in reversed(c["meses"]) if m.get("presentado")), {})
@@ -27,7 +27,7 @@ def registrar(app, A):
     @app.route("/sueldos/<cuit>", methods=["GET", "POST"])
     @A.requiere_login
     def sueldos_cliente(cuit):
-        if not A.datos.CUIT_RE.match(cuit or "") or not A._puede(cuit):
+        if not A.datos.CUIT_RE.match(cuit or "") or not A._puede_modulo("sueldos", cuit):
             abort(404)
         if request.method == "POST":
             A._controlar_csrf()
@@ -43,7 +43,7 @@ def registrar(app, A):
                     flash(f"{robot}: {e}", "error")
             flash("Pedidos el F.931 de 12 meses y los pagos de Cuentas Tributarias", "ok")
             return redirect(url_for("sueldos_cliente", cuit=cuit))
-        return render_template("sueldos_cliente.html", c=A._cliente_info(cuit), s=su.control(cuit))
+        return render_template("sueldos_cliente.html", c=A._cliente_datos(cuit), s=su.control(cuit))
 
 
 def registrar_lsd(app, A):
@@ -57,7 +57,7 @@ def registrar_lsd(app, A):
         if request.method == "POST" and request.form.get("accion") == "socio":
             A._controlar_csrf()
             cuit = request.form.get("cuit", "")
-            if not A._puede(cuit):
+            if not A._puede_modulo("sueldos", cuit):
                 abort(404)
             try:
                 su.marcar_socio(cuit, request.form.get("cuil", ""), request.form.get("es") == "1", session["usuario"])
@@ -95,7 +95,7 @@ def registrar_lsd(app, A):
                 d = lsd.combinar(ds) if len(ds) > 1 else ds[0]
                 es_txt = bool(txts)
                 cuit = d["envio"]["cuit"]
-                if cuit and not A._puede(cuit):
+                if cuit and not A._puede_modulo("sueldos", cuit):
                     raise lsd.ErrorLSD("Ese CUIT no está en tu cartera")
                 per = d["envio"]["periodo"]
                 f9 = su.f931(cuit).get(f"{per[:4]}-{per[4:6]}") if cuit and len(per) == 6 else None
@@ -111,7 +111,7 @@ def registrar_lsd(app, A):
                         fh.write(txts[0])
                     r["token"], r["socios_en"] = tok, socios_en
                 r["archivo"] = ", ".join(a.filename for a in archivos)
-                r["cliente"] = (A._cliente_info(cuit) or {}).get("razon_social", "") if cuit else ""
+                r["cliente"] = (A._cliente_datos(cuit) or {}).get("razon_social", "") if cuit else ""
                 A.usuarios.registrar(session["usuario"], "sueldos: revisar LSD", cuit, A._ip())
             except lsd.ErrorLSD as e:
                 flash(str(e), "error")
@@ -136,7 +136,7 @@ def registrar_lsd_descarga(app, A):
             abort(404)
         d = lsd.leer_txt(crudo)
         cuit = d["envio"]["cuit"]
-        if not A._puede(cuit):
+        if not A._puede_modulo("sueldos", cuit):
             abort(404)
         nuevo = lsd.sin_cuils(crudo, su.socios(cuit))
         A.usuarios.registrar(session["usuario"], "sueldos: LSD sin socios", cuit, A._ip())

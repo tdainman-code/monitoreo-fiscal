@@ -11,7 +11,7 @@ from . import puesto as pu
 
 def registrar(app, A):
     def _info(cuit):
-        if not A.datos.CUIT_RE.match(cuit or "") or not A._puede(cuit) or cuit not in pu.puesteros():
+        if not A.datos.CUIT_RE.match(cuit or "") or not A._puede_modulo("puesto", cuit) or cuit not in pu.puesteros():
             abort(404)
         info = dict(A._cliente_info(cuit))
         if not info.get("razon_social"):
@@ -97,7 +97,7 @@ def registrar(app, A):
             A._controlar_csrf()
             c = request.form.get("cuit", "")
             try:
-                if not A._puede(c):
+                if not A._puede_modulo("puesto", c):
                     raise pu.ErrorPuesto("Ese cliente no está en tu cartera")
                 if request.form.get("accion") == "alta":
                     pu.alta(c, session["usuario"])
@@ -109,7 +109,7 @@ def registrar(app, A):
                 if request.form.get("accion") == "anio_todos":
                     n, mal = 0, []
                     for x in pu.puesteros():
-                        if A._puede(x):
+                        if A._puede_modulo("puesto", x):
                             m = _pedir_anio(x)
                             n += 1
                             mal += m
@@ -124,7 +124,7 @@ def registrar(app, A):
             return redirect(url_for("puesto_inicio"))
         rs = {c["cuit"]: c.get("razon_social", "") for c in A.datos.lista_clientes()}
         lista = [{**pu.puestero(c), "cuit": c, "nombre": rs.get(c) or pu.puestero(c).get("razon_social") or c,
-                  "esperando": c not in rs} for c in pu.puesteros() if A._puede(c)]
+                  "esperando": c not in rs} for c in pu.puesteros() if A._puede_modulo("puesto", c)]
         otros = sorted(({"cuit": c, "nombre": n} for c, n in rs.items() if c not in pu.puesteros() and A._puede(c)),
                        key=lambda x: x["nombre"])
         return render_template("puesto_inicio.html", lista=lista, otros=otros)
@@ -200,7 +200,7 @@ def registrar(app, A):
 
     def _puesteros_mios():
         rs = {c["cuit"]: c.get("razon_social", "") for c in A.datos.lista_clientes()}
-        return {c: (rs.get(c) or pu.puestero(c).get("razon_social") or c) for c in pu.puesteros() if A._puede(c)}
+        return {c: (rs.get(c) or pu.puestero(c).get("razon_social") or c) for c in pu.puesteros() if A._puede_modulo("puesto", c)}
 
     @app.route("/puesto/avisos", methods=["GET", "POST"])
     @A.requiere_login

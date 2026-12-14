@@ -52,6 +52,10 @@ def conectar():
         con.execute("ALTER TABLE usuarios ADD COLUMN email TEXT")
     except sqlite3.OperationalError:
         pass
+    try:                                   # áreas del estudio de cada usuario (13/12/2026)
+        con.execute("ALTER TABLE usuarios ADD COLUMN areas TEXT")
+    except sqlite3.OperationalError:
+        pass
     for t in ("descartes", "descartes_items"):     # alertas eliminadas para siempre (25/11/2026)
         try:
             con.execute(f"ALTER TABLE {t} ADD COLUMN siempre INTEGER NOT NULL DEFAULT 0")
@@ -683,6 +687,35 @@ def listar():
     filas = con.execute("SELECT usuario, nombre, rol, activo, ultimo_ingreso, email FROM usuarios ORDER BY usuario").fetchall()
     con.close()
     return filas
+
+
+# 13/12/2026 (Gaby): el estudio se divide en áreas. Un área con módulo propio deja ver, SOLO en ese módulo, a todos los
+# clientes que lo usan (la liquidadora liquida sueldos de clientes de otros encargados). Lo demás de esos clientes no.
+AREAS = {"impuestos": "Impuestos", "sueldos": "Sueldos", "auditoria": "Auditoría",
+         "atencion": "Servicios al cliente", "sistemas": "Sistemas", "puesto": "Puesteros (facturación)"}
+MODULO_AREA = {"sueldos": "sueldos", "puesto": "puesto"}       # módulo -> área que lo abre para todos los clientes
+
+
+def areas_de(usuario: str) -> set:
+    con = conectar()
+    f = con.execute("SELECT areas FROM usuarios WHERE usuario=?", ((usuario or "").strip().lower(),)).fetchone()
+    con.close()
+    return {a for a in str((f or [""])[0] or "").split(",") if a in AREAS}
+
+
+def areas_todos() -> dict:
+    con = conectar()
+    filas = con.execute("SELECT usuario, areas FROM usuarios").fetchall()
+    con.close()
+    return {u: [a for a in str(x or "").split(",") if a in AREAS] for u, x in filas}
+
+
+def poner_areas(usuario: str, areas) -> None:
+    con = conectar()
+    with con:
+        con.execute("UPDATE usuarios SET areas=? WHERE usuario=?",
+                    (",".join(a for a in AREAS if a in set(areas or [])), (usuario or "").strip().lower()))
+    con.close()
 
 
 EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")

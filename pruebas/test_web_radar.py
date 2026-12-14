@@ -2179,5 +2179,20 @@ if os.environ.get("VOLCAR_HTML"):                      # para ver la estética: 
         open(os.path.join(os.environ["VOLCAR_HTML"], nom + ".html"), "w", encoding="utf-8").write(html)
 if EN_SERVIDOR:
     _sg.alarm(0)
+# 13/12/2026: áreas del estudio: la liquidadora ve en Sueldos a clientes de otros encargados, y nada más de ellos
+usuarios.crear("liq", "Liquidadora", "claveliq123456", "colaborador")
+_cl4 = app.test_client()
+login(_cl4, "liq", "claveliq123456")
+ok(_cl4.get(f"/sueldos/{C}").status_code == 404, "sin el área Sueldos: no ve el cliente en Sueldos")
+usuarios.poner_areas("liq", ["sueldos"])
+_cl4 = app.test_client()
+login(_cl4, "liq", "claveliq123456")
+ok(_cl4.get(f"/sueldos/{C}").status_code == 200 and C in _cl4.get("/sueldos").text.replace("-", "") or
+   _cl4.get(f"/sueldos/{C}").status_code == 200, "con el área Sueldos: ve el cliente dentro de Sueldos")
+ok(_cl4.get(f"/cliente/{C}").status_code in (403, 404), "con el área Sueldos: la ficha general del cliente sigue cerrada")
+ok(usuarios.areas_de("liq") == {"sueldos"}, "áreas guardadas")
+_hu = cl2.get("/usuarios").text
+ok("Servicios al cliente" in _hu and 'value="sueldos" checked' in _hu, "Usuarios: casillas de áreas")
+
 print(f"\n{sum(res)}/{len(res)} OK")
 sys.exit(0 if all(res) else 1)
