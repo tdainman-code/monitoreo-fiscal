@@ -2,8 +2,8 @@
  {
   "id": "srv-instalador",
   "area": "Servidor",
-  "texto": "Si el instalador sigue colgado (no aparece «El instalador está trabajando…» en Sistema): Tommy, en la consola de Vultr, systemctl kill / reset-failed / start --no-block monitoreo-actualizar",
-  "hecho": false
+  "texto": "Instalador destrabado: instaló 0437e16 el 14/12 a las 05:17 (al terminar el Repechaje); desde esta versión corre desde una copia y con tope por prueba",
+  "hecho": true
  },
  {
   "id": "srv-esperando",
