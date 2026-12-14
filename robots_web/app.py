@@ -3494,6 +3494,13 @@ def _403(e):
     return render_template("error.html", msg="No tenés permiso para ver esta página."), 403
 
 
+# 14/12/2026: la hoja de estilos lleva su fecha en la dirección, para que el celular no siga con la vieja guardada
+try:
+    app.jinja_env.globals["estilo_v"] = str(int(os.path.getmtime(os.path.join(app.static_folder, "estilo.css"))))
+except OSError:
+    app.jinja_env.globals["estilo_v"] = "1"
+
+
 @app.errorhandler(404)
 def _404(e):
     return render_template("error.html", msg="No se encontró lo pedido."), 404

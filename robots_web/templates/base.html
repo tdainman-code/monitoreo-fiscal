@@ -11,7 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Monitoreo">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='estilo.css', v=estilo_v) }}">
 <title>{% block titulo %}Estudio{% endblock %} · {{ 'Puesto' if (request.endpoint or '').startswith('puesto') else 'Monitoreo fiscal' }}</title>
 </head>
 <body class="{{ 'con-menu' if session.usuario }}">
@@ -77,7 +77,7 @@ body.navegando{cursor:progress}
   <a class="marca" href="{{ url_for('inicio') }}"><span class="logo">MF</span><span>Monitoreo<br><small>fiscal</small></span></a>
   <nav>
     {% set ep = request.endpoint or '' %}
-    <a class="{{ 'activo' if ep in ('inicio', 'cliente', 'cliente_seccion', 'cliente_claves', 'datos_del_cliente') }}" href="{{ url_for('inicio') }}"><i>▦</i><span>Tablero</span></a>
+    <a class="nav-tablero {{ 'activo' if ep in ('inicio', 'cliente', 'cliente_seccion', 'cliente_claves', 'datos_del_cliente') }}" href="{{ url_for('inicio') }}"><i>▦</i><span>Tablero</span></a>
     <a class="{{ 'activo' if ep in ('listado_clientes', 'baja_cliente') }}" href="{{ url_for('listado_clientes') }}"><i>☷</i><span>Clientes</span></a>
     <a class="{{ 'activo' if ep == 'alertas' }}" href="{{ url_for('alertas') }}"><i>⚑</i><span>Alertas del día</span></a>
     <a class="{{ 'activo' if ep == 'revisiones_diarias' }}" href="{{ url_for('revisiones_diarias') }}"><i>✔</i><span>Revisiones</span></a>
@@ -88,7 +88,7 @@ body.navegando{cursor:progress}
     <a class="{{ 'activo' if ep in ('biblioteca_general', 'biblioteca_cliente') }}" href="{{ url_for('biblioteca_general') }}"><i>❐</i><span>Biblioteca</span></a>
     <a class="{{ 'activo' if ep in ('actas_lista', 'actas_cliente', 'acta_ver') }}" href="{{ url_for('actas_lista') }}"><i>📜</i><span>Actas</span></a>
     <a class="{{ 'activo' if ep in ('sueldos_lista', 'sueldos_cliente', 'sueldos_lsd') }}" href="{{ url_for('sueldos_lista') }}"><i>👥</i><span>Sueldos</span></a>
-    <a class="{{ 'activo' if ep not in ('inicio', 'cliente', 'cliente_seccion', 'cliente_claves', 'datos_del_cliente', 'alertas', 'cartera', 'pantalla_avisos', 'pantalla_asientos', 'asientos_inicio', 'biblioteca_general', 'biblioteca_cliente', 'revisiones_diarias', 'listado_clientes', 'baja_cliente', 'proyeccion_iva', 'proyeccion_iva_cliente') }}" href="{{ url_for('mas') }}"><i>⚙</i><span>Más</span></a>
+    <a class="nav-mas {{ 'activo' if ep not in ('inicio', 'cliente', 'cliente_seccion', 'cliente_claves', 'datos_del_cliente', 'alertas', 'cartera', 'pantalla_avisos', 'pantalla_asientos', 'asientos_inicio', 'biblioteca_general', 'biblioteca_cliente', 'revisiones_diarias', 'listado_clientes', 'baja_cliente', 'proyeccion_iva', 'proyeccion_iva_cliente') }}" href="{{ url_for('mas') }}"><i>⚙</i><span>Más</span></a>
   </nav>
   <div class="yo"><a href="{{ url_for('mi_clave') }}" title="Cambiar contraseña"><span class="avatar">{{ (session.nombre or '?')[:1] }}</span>{{ session.nombre }}</a><a class="salir" href="{{ url_for('salir') }}">Salir</a></div>
 </aside>

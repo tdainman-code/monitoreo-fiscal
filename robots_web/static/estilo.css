@@ -149,8 +149,14 @@ a.kpi:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(15,23,42,.10)}
  body.con-menu{padding-left:0;padding-bottom:64px}
  .lateral{inset:auto 0 0 0;width:auto;height:60px;flex-direction:row;padding:6px 8px;align-items:center}
  .lateral .marca,.lateral .yo{display:none}
- .lateral nav{flex-direction:row;justify-content:space-around}
- .lateral nav a{flex-direction:column;gap:2px;font-size:11px;padding:6px 8px}
+ /* 14/12/2026 (Gaby, iPhone: el menú de abajo no deslizaba y no se llegaba a «Más»): se desliza de costado y «Más»
+    queda segundo, siempre a la vista */
+ .lateral nav{flex-direction:row;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+   -webkit-overflow-scrolling:touch;touch-action:pan-x;scrollbar-width:none;min-width:0;width:100%}
+ .lateral nav::-webkit-scrollbar{display:none}
+ .lateral nav a{flex:0 0 auto;flex-direction:column;gap:2px;font-size:11px;padding:6px 8px;min-width:64px;text-align:center}
+ .lateral nav a.nav-mas{order:-1}
+ .lateral nav a.nav-tablero{order:-2}
  .lateral nav a.activo{box-shadow:none}
  main{padding:16px}
  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis.totales{grid-template-columns:repeat(2,minmax(0,1fr))}
