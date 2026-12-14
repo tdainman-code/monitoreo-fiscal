@@ -314,4 +314,18 @@ if __name__ == "__main__":
     for root, _, files in os.walk(rsf.DATOS):
         for f in files:
             print("  archivo:", os.path.relpath(os.path.join(root, f), rsf.DATOS))
+    # 14/12/2026 (captura de Marenoni): Cuentas Tributarias abre en Compensaciones, con "Inicio" en la franja de arriba
+    # de la página principal (no en un marco) y otro "Inicio" en el paso 1 del asistente, que no lleva a ningún lado
+    from playwright.sync_api import sync_playwright as _sp
+    _html = ("<html><body><div class='stepper'><div class='step'><span>Inicio</span></div></div><div class=band>"
+             "<a href='#' onclick=\"document.body.innerHTML='<p>HOME OK</p>';return false\">Inicio</a></div>"
+             "<h1>Compensaciones</h1><p>Tu saldo disponible es: $ 86.183,89</p></body></html>")
+    with _sp() as _p:
+        _b = _p.chromium.launch(); _pg = _b.new_page()
+        _pg.route("https://ctacte.cloud.afip.gob.ar/**", lambda r: r.fulfill(body=_html, content_type="text/html"))
+        _pg.goto("https://ctacte.cloud.afip.gob.ar/contribuyente/externo")
+        _ok = rsf._salir_a_inicio_sct(_pg, 0) and "HOME OK" in _pg.inner_text("body")
+        _b.close()
+    print(("✔" if _ok else "✘"), "SCT en Compensaciones: sale por el «Inicio» de arriba, no por el del asistente")
+    ok = ok and _ok
     sys.exit(0 if ok else 1)

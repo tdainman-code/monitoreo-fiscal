@@ -130,7 +130,10 @@ def _salir_a_inicio_sct(page: Page, intento: int = 0) -> bool:
             r"^\s*CUENTA CORRIENTE\s*$"]
     for patron in pats[intento % len(pats):] + pats[:intento % len(pats)]:
         for f in page.frames:
-            if f is page.main_frame:                 # nunca el "Salir" del portal (cerraría la sesión)
+            # nunca el "Salir" del portal (cerraría la sesión). 14/12/2026 (captura de Marenoni, Compensaciones): la
+            # pestaña es la de Cuentas Tributarias (ctacte.cloud), con la franja "Inicio" en la página principal y no en
+            # un marco: ahí sí se busca, salvo SALIR.
+            if f is page.main_frame and ("ctacte" not in (f.url or "") or "SALIR" in patron):
                 continue
             try:
                 if not re.search(r"Mostrar Consulta|Estado de Cumplimiento|Ingreso de Par[aá]metros|Compensaci[oó]n|"
@@ -142,6 +145,11 @@ def _salir_a_inicio_sct(page: Page, intento: int = 0) -> bool:
                     # 08/12/2026 (captura de Aciar, Ingreso de Parámetros): CANCELAR OPERACIÓN aparece gris (deshabilitado)
                     if b.nth(i).is_disabled() or b.nth(i).evaluate(
                             "e => !!e.closest('[disabled], .disabled, [aria-disabled=true]')"):
+                        continue
+                    # 14/12/2026: en Compensaciones el paso "1 Inicio" del asistente también dice Inicio y no lleva a
+                    # ningún lado: se salta (el bueno es el de la franja de arriba)
+                    if "INICIO" in patron and b.nth(i).evaluate(
+                            "e => !!e.closest('[class*=step], [class*=Step], mat-step, mat-stepper, .wizard, [role=tablist]')"):
                         continue
                     b.nth(i).click(timeout=5000)
                     page.wait_for_timeout(3000)
