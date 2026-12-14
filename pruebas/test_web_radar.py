@@ -1402,6 +1402,11 @@ escribir(os.path.join(D, C3, "sistema_registral", "2026-12-01.json"), {"impuesto
          "domicilios": [{"tipo": "FISCAL", "provincia": "CIUDAD AUTONOMA BUENOS AIRES"}]})
 _f9 = [f for f in _dt6.fallas(C3) if f.get("parte") == "f931"]
 ok(_f9 and _dt6.grupo_falla(_f9[0]) == "delegacion", f"F.931 sin delegar y es empleador: falta delegación ({_f9[:1]})")
+os.remove(os.path.join(D, C3, "sistema_registral", "2026-12-01.json"))
+ok(not [f for f in _dt6.fallas(C3) if f.get("parte") == "f931"],
+   "F.931 de una EMPRESA sin delegar y sin Sistema Registral leído: no se reclama (Gaby 14/12, Belimax)")
+escribir(os.path.join(D, C3, "sistema_registral", "2026-12-01.json"), {"impuestos": [{"codigo": "301", "estado": "ACTIVO"}],
+         "domicilios": [{"tipo": "FISCAL", "provincia": "CIUDAD AUTONOMA BUENOS AIRES"}]})
 for _d9 in ("03", "04"):
     os.remove(os.path.join(D, C3, f"corrida_todo_2026-12-{_d9}_diaria.json"))
 # F.931 (06/12/2026, Asociación Civil): sin F.931 bajados no es "sin empleados" si el robot no pudo entrar

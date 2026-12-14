@@ -1802,7 +1802,9 @@ def fallas(cuit: str) -> list[dict]:
             else:
                 estado["f931"] = (v[0], "SinRepresentado: es empleador (Sistema Registral, 301 activo) y no le delegó "
                                         "'Declaración en línea' al estudio: el F.931 no se puede bajar")
-        elif cuit.startswith(("20", "23", "24", "27")) and re.search(r"SinRepresentado|no figura|no est[aá] entre", v[1], re.I):
+        # 14/12/2026 (Gaby: Belimax y los demás de esos renglones entran con la clave de una persona y no son empleadores):
+        # lo mismo para las empresas, no solo personas humanas
+        elif re.search(r"SinRepresentado|no figura|no est[aá] entre|otra empresa", v[1], re.I):
             # 09/12/2026 (Gaby: "estoy casi seguro que ninguno es empleador"): persona humana que no aparece como empleador
             # en Declaración en línea y sin el Sistema Registral leído todavía: no se reclama (si después el Registral
             # muestra el 301 activo, vuelve como "falta delegar")
