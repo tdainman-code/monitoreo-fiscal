@@ -124,7 +124,21 @@ def registrar(app, A):
                                   for i in range(f399.MAX_DESTINOS)]}
                 try:
                     n = f399.normalizar(d)
-                    contenido, nombre = f399.zip_archivos(n)
+                    comp = None
+                    a = request.files.get("comprobante")
+                    if a and a.filename:
+                        crudo = a.read()[:10_000_000]
+                        try:
+                            from . import carga_libre
+                            leido = f399.leer_f800(crudo, carga_libre.CLAVE_IMAGENES)
+                        except f399.ErrorF399:
+                            leido = {}
+                        dif = f399.controlar_comprobante(n, leido)
+                        if dif and request.form.get("igual") != "1":
+                            raise f399.ErrorF399("El comprobante de pago no coincide con lo cargado: " + "; ".join(dif)
+                                                 + ". Corregí los datos, o tildá «armar igual» si está bien así.")
+                        comp = (a.filename, crudo)
+                    contenido, nombre = f399.zip_archivos(n, comp)
                     A.usuarios.registrar(session["usuario"], "armó F.399", f"{cuit} {n['origen']['impuesto']} {n['origen']['periodo']}", A._ip())
                     return Response(contenido, mimetype="application/zip",
                                     headers={"Content-Disposition": f'attachment; filename="{nombre}"'})

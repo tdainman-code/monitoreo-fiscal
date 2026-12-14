@@ -6,7 +6,7 @@
 <form method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
 {% for k, v in f.items() if k not in ('csrf', 'accion') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <b>1. Leer el comprobante de pago</b>: el PDF del VEP (DDJJ y Pagos → Consulta de VEP → ⋮ → PDF) o el F.800: <input type="file" name="f800" accept=".pdf,image/*"> <button name="accion" value="leer_f800">Leer</button></form>
-<form method="post" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<form method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
 <p><label>Apellido y nombre o denominación <input name="nombre" size="40" value="{{ f.nombre }}"></label>
 <label>Firma <input name="firmante" size="30" value="{{ f.firmante }}" placeholder="igual al titular"></label>
 <label>Carácter <select name="caracter">{% for x in caracteres %}<option {{ 'selected' if f.caracter == x }}>{{ x }}</option>{% endfor %}</select></label></p>
@@ -39,6 +39,9 @@
 {% for i in range(n) %}<tr><td>{{ i + 1 }}</td>
 {% for k, w in [('impuesto', 4), ('concepto', 3), ('subconcepto', 3), ('periodo', 8), ('anticipo', 3), ('importe', 14)] %}<td><input name="d{{ i }}_{{ k }}" size="{{ w }}" value="{{ f['d%d_%s'|format(i, k)] or '' }}"></td>{% endfor %}</tr>{% endfor %}</table>
 <p id="resto" style="position:sticky;bottom:0;background:var(--fondo,#fff);padding:8px 10px;border-top:2px solid #2563eb;font-weight:600;margin:0"></p>
+<p><b>Comprobante de pago para el ZIP</b> (PDF del VEP o F.1931): <input type="file" name="comprobante" accept=".pdf,image/*">
+<label class="sutil"><input type="checkbox" name="igual" value="1"> armar igual si no coincide</label><br>
+<span class="sutil">Se controla contra lo cargado (CUIT, transacción, fecha, importe, impuesto y período) y va dentro del ZIP, listo para adjuntar.</span></p>
 <p><button>⬇ Armar F.399 y Excel</button></p></form>
 <script>
 function num(v) { v = (v || '').toString().trim(); if (v.includes(',')) v = v.replace(/\./g, '').replace(',', '.'); return parseFloat(v) || 0; }

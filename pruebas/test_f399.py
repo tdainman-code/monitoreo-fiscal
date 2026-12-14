@@ -55,7 +55,7 @@ txt = " ".join(str(c.value) for row in ws.iter_rows() for c in row if c.value is
 chk("Saldo a reasignar" in txt and "=SUM(" in txt and "De nuestra consideración" in txt, "Excel con la explicación, controles y descargo")
 z = zipfile.ZipFile(io.BytesIO(f.zip_archivos(d)[0]))
 chk(len(z.namelist()) == 3 and any(n.endswith(".pdf") for n in z.namelist()), f"ZIP: {z.namelist()}")
-chk("Contribuciones SIPA - 10/2026 ítem 351-19-19 $ 300.000,00" in f.descargo(d), "texto del descargo")
+chk("Destino: Contribuciones SIPA, período 10/2026, ítem 351-19-19: $ 300.000,00." in f.descargo(d), f"texto del descargo")
 V = """VEP\nComprobante de Pago\nDatos del VEP:\nNro. VEP: 1111111111\nCUIT: 20-11111111-2\nConcepto: 19 OBLIGACION MENSUAL/ANUAL
 Subconcepto: 19 OBLIGACION MENSUAL/ANUAL\nPeríodo: 2025-11\nASEG.RIESGO DE TRABAJO L 24557\n(312)\n$1.000,00
 Entidad de Pago: BILLETERA\nDebito en cuenta del Banco: BANCO DE PRUEBA S.A.\nNro. de Transacción: 2222222222
@@ -76,6 +76,8 @@ x = dict(BASE, origen=dict(BASE["origen"], determinado="1.000.000,00", saldo="1.
          destinos=[{"impuesto": "10", "concepto": "191", "subconcepto": "191", "periodo": "2026", "anticipo": "7", "importe": 400000},
                    {"impuesto": "30", "concepto": "19", "subconcepto": "19", "periodo": "202611", "importe": "500.000,00"}])
 y = f.normalizar(x)
+chk("Destino: Ganancias sociedades, anticipo 7 del período 2026, ítem 10-191-191: $ 400.000,00." in f.descargo(y),
+    "descargo: anticipo con su número y el nombre del impuesto")
 chk(y["origen"]["importe"] == 900000 and y["destinos"][0]["periodo"] == "2026/00",
     "manda el saldo de Cuentas Tributarias aunque lo pagado sea igual a la DDJJ; anticipo anual AAAA/00")
 error(lambda x: x["origen"].update(saldo="100000", importe="200000"), "saldo de libre disponibilidad", "BAJA mayor que el saldo de CT")
@@ -103,5 +105,11 @@ c = f.leer_comprobante_sct(T1931)
 chk(c and c["transaccion"] == "1234567890" and c["sucursal"] == "1002" and c["banco"] == "BANCO DE PRUEBA S.A."
     and c["impuesto"] == "301" and c["periodo"] == "2025/07" and c["concepto"] == "19" and c["importe"] == "1.000,00",
     f"comprobante de Cuentas Tributarias (F.1931): tique, banco y sucursal (no el tipo de sucursal) ({c})")
+_l = {"cuit": "20-11111111-2", "transaccion": "1234567890", "fecha": "05/01/2026", "importe": "1.000.000,00", "impuesto": "312", "periodo": "2025-11"}
+chk(f.controlar_comprobante(d, _l) == [], "comprobante de pago que coincide con lo cargado")
+chk(any("transacción" in x for x in f.controlar_comprobante(d, dict(_l, transaccion="999"))) and
+    any("período" in x for x in f.controlar_comprobante(d, dict(_l, periodo="2025-10"))), "comprobante que no coincide: avisa qué")
+_z = zipfile.ZipFile(io.BytesIO(f.zip_archivos(d, ("vep.pdf", b"%PDF-1.4 prueba"))[0]))
+chk(any(n.endswith("_comprobante_pago.pdf") for n in _z.namelist()), "el comprobante de pago va dentro del ZIP")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

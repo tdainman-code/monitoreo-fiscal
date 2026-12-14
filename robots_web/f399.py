@@ -149,8 +149,13 @@ def descargo(d: dict) -> str:
               + f". Saldo a reasignar: {_pesos(o['importe'])}."]
     for y in d["destinos"]:
         a2, m2 = y["periodo"].split("/")
-        lineas.append(f"Destino: {NOMBRES_IMP.get(y['impuesto'], 'ítem')} - {m2}/{a2} ítem "
-                      f"{y['impuesto']}-{y['concepto']}-{y['subconcepto']} {_pesos(y['importe'])}.")
+        nom = NOMBRES_IMP.get(y["impuesto"]) or NOMBRES_IMP.get(y["impuesto"].lstrip("0")) or \
+            NOMBRES_IMP.get(y["impuesto"].zfill(3)) or f"Impuesto {y['impuesto']}"
+        cuando = (f"anticipo {y['anticipo']} del período {a2}" if y.get("anticipo") and m2 == "00"
+                  else f"período {a2}" if m2 == "00" else f"período {m2}/{a2}"
+                  + (f", cuota/anticipo {y['anticipo']}" if y.get("anticipo") else ""))
+        lineas.append(f"Destino: {nom}, {cuando}, ítem {y['impuesto']}-{y['concepto']}-{y['subconcepto']}: "
+                      f"{_pesos(y['importe'])}.")
     lineas.append("Se adjuntan el comprobante de pago y el formulario F.399. Saludamos a ustedes atentamente.")
     return "\n".join(lineas)
 
@@ -350,7 +355,30 @@ def leer_f800(contenido: bytes, clave_archivo: str) -> dict:
              "periodo", "anticipo", "importe")}
 
 
-def zip_archivos(d: dict) -> tuple[bytes, str]:
+def controlar_comprobante(d: dict, leido: dict) -> list[str]:
+    """14/12/2026 (Gaby: «que tome el PDF del pago y lo cargue al ZIP, controlando que los datos sean correctos»).
+    Compara lo leído del comprobante (VEP o F.1931) con lo cargado en el formulario. Devuelve las diferencias."""
+    dif = []
+    if leido.get("cuit") and re.sub(r"\D", "", leido["cuit"]) != d["cuit"]:
+        dif.append(f"el comprobante es del CUIT {leido['cuit']}")
+    if leido.get("transaccion") and d["pago"].get("transaccion") and leido["transaccion"] != str(d["pago"]["transaccion"]).strip():
+        dif.append(f"N° de transacción: el comprobante dice {leido['transaccion']}")
+    if leido.get("fecha") and d["pago"].get("fecha") and leido["fecha"] != d["pago"]["fecha"]:
+        dif.append(f"fecha: el comprobante dice {leido['fecha']}")
+    if leido.get("importe") and d["pago"].get("importe") and abs(_n(leido["importe"]) - d["pago"]["importe"]) > TOLERANCIA:
+        dif.append(f"importe pagado: el comprobante dice {_pesos(_n(leido['importe']))}")
+    if leido.get("impuesto") and leido["impuesto"].lstrip("0") != d["origen"]["impuesto"].lstrip("0"):
+        dif.append(f"impuesto: el comprobante es del {leido['impuesto']}")
+    if leido.get("periodo"):
+        try:
+            if _per(leido["periodo"]) != d["origen"]["periodo"]:
+                dif.append(f"período: el comprobante es de {_per(leido['periodo'])}")
+        except ErrorF399:
+            pass
+    return dif
+
+
+def zip_archivos(d: dict, comprobante: tuple[str, bytes] | None = None) -> tuple[bytes, str]:
     import zipfile
     o = d["origen"]
     base = f"F399_{d['cuit']}_{o['impuesto']}_{o['periodo'].replace('/', '-')}"
@@ -364,4 +392,7 @@ def zip_archivos(d: dict) -> tuple[bytes, str]:
                                                    "están en este mismo ZIP.")
         z.writestr(f"{base}_explicacion.xlsx", excel(d))
         z.writestr(f"{base}_descargo.txt", descargo(d))
+        if comprobante:                           # el comprobante de pago, para adjuntarlo en la presentación
+            ext = os.path.splitext(comprobante[0])[1].lower() or ".pdf"
+            z.writestr(f"{base}_comprobante_pago{ext}", comprobante[1])
     return out.getvalue(), base + ".zip"
