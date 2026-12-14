@@ -3,6 +3,7 @@ Monitoreo. Ver puesto.py."""
 from __future__ import annotations
 
 import datetime as dt
+import os
 
 from flask import abort, flash, redirect, render_template, request, session, url_for
 
@@ -180,7 +181,8 @@ def registrar(app, A):
                 flash(str(e), "error")
             return redirect(url_for("puesto_estadistica", cuit=cuit))
         return render_template("puesto_estadistica.html", c=info, e=pu.estadistica(cuit), est=pu.estacionalidad(cuit),
-                               dias=pu.DIAS, meses=pu.MESES, ap=pu.apertura(cuit), rk=pu.ranking(cuit))
+                               dias=pu.DIAS, meses=pu.MESES, ap=pu.apertura(cuit), rk=pu.ranking(cuit),
+                               dtv_ult=pu._leer(os.path.join(pu.datos.DATOS, cuit, "dtv", "_ultima.json"), {}))
 
     @app.route("/puesto/<cuit>/plan")
     @A.requiere_login

@@ -55,7 +55,9 @@ Faltan {{ e.faltan|length }} mes(es) de Libro IVA: {{ e.faltan|join(', ') }}. <b
 <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
 <div class="caja" style="padding:10px;min-width:260px"><b>Compra · DTV (kilos)</b>
 {% if rk.dtv %}<table class="tabla">{% for k, v in rk.dtv %}<tr><td>{{ loop.index }}. {{ k }}</td><td class="num">{{ '{:,.0f}'.format(v.kilos).replace(',', '.') }} kg</td><td class="num sutil">{{ v.dtv }} DTV</td></tr>{% endfor %}</table>
-{% else %}<p class="sutil">Sin DTV bajados (ficha → Bajar DTV).</p>{% endif %}</div>
+{% elif dtv_ult.fecha %}<p class="sutil">Última lectura de SIGDTV: {{ dtv_ult.fecha }} · {{ dtv_ult.en_lista or 0 }} DTV en la lista, {{ dtv_ult.leidos or 0 }} leídos{% if dtv_ult.errores %}, {{ dtv_ult.errores|length }} con error ({{ dtv_ult.errores[0] }}){% endif %}.
+{% if not dtv_ult.en_lista %} SENASA no muestra DTV a su nombre en ese período (¿recibe la mercadería a nombre de otro? ¿falta la delegación de SIGDTV?).{% else %} Ninguno con carga en los últimos {{ rk.dias }} días.{% endif %}</p>
+{% else %}<p class="sutil">Todavía no se leyó SIGDTV para este puestero (lo hace la corrida de SENASA, o ficha → Bajar DTV).</p>{% endif %}</div>
 <div class="caja" style="padding:10px;min-width:260px"><b>Compra · líquido producto (avisos de proveedores)</b>
 {% if rk.lp %}<table class="tabla">{% for k, v in rk.lp %}<tr><td>{{ loop.index }}. {{ k }}</td><td class="num">{{ '%g'|format(v.bultos) }} bultos</td><td class="num">{{ v.importe|pesos }}</td></tr>{% endfor %}</table>
 {% else %}<p class="sutil">Sin avisos cargados.</p>{% endif %}</div>
