@@ -28,7 +28,10 @@ paso() {   # $1 = versión, $2 = qué está haciendo
   python3 -c 'import json,sys,datetime; json.dump({"version": sys.argv[1], "paso": sys.argv[2], "desde": datetime.datetime.now().isoformat(timespec="seconds")}, open(sys.argv[3], "w"), ensure_ascii=False)' \
       "$1" "$2" "$PUB/actualizacion_paso.json" 2>/dev/null
   tail -n 40 "$LOG" > "$PUB/actualizacion_log.txt" 2>/dev/null
-  chmod 644 "$PUB/actualizacion_paso.json" "$PUB/actualizacion_log.txt" 2>/dev/null
+  publicar "$PUB/actualizacion_paso.json" "$PUB/actualizacion_log.txt"
+}
+publicar() {   # 14/12/2026: que la web pueda leer lo que el instalador deja en publico/ (mismo dueño y permisos que version.json)
+  chown robot:robotsweb "$@" 2>/dev/null; chmod 644 "$@" 2>/dev/null
 }
 probar() {   # $1 = archivo de prueba, $2 = tope en segundos
   paso "$CORTO" "probando $1"
@@ -190,7 +193,7 @@ paso "$CORTO" "bajó la versión nueva y arma la prueba"
   | python3 -c 'import json,sys,datetime; l=[x.rstrip("\n").split("\t",2) for x in sys.stdin if x.strip()]
 json.dump({"revisado": datetime.datetime.now().isoformat(timespec="seconds"), "instalada": sys.argv[1][:7],
            "nuevos": [{"commit": c, "fecha": f, "mensaje": m} for c, f, m in l]}, open(sys.argv[2], "w"), ensure_ascii=False)' \
-  "$ACTUAL" "$PUB/pendientes.json" 2>/dev/null && chown robot:robotsweb "$PUB/pendientes.json" 2>/dev/null && chmod 640 "$PUB/pendientes.json" 2>/dev/null
+  "$ACTUAL" "$PUB/pendientes.json" 2>/dev/null; publicar "$PUB/pendientes.json"
 
 # 08/12/2026: el facturador ya no usa lxml (arca_fe usa la librería XML de Python)
 PRUEBA=$(mktemp -d /tmp/monitoreo_prueba.XXXX); chmod 755 "$PRUEBA"
@@ -235,6 +238,7 @@ if echo "$SALIDA" | grep -q "CODIGO=0" && echo "$SALIDA2" | grep -q "CODIGO=0"; 
     echo "$NUEVO" > /opt/monitoreo/instalado; git checkout -q --detach "$NUEVO"
     python3 -c 'import json,sys,datetime; json.dump({"revisado": datetime.datetime.now().isoformat(timespec="seconds"), "instalada": sys.argv[1], "nuevos": []}, open(sys.argv[2], "w"))' \
         "$CORTO" "$PUB/pendientes.json" 2>/dev/null
+    publicar "$PUB/pendientes.json"
     # paquete para la máquina "robots" de la oficina (Gaby 28/11/2026): se baja desde Sistema (solo administradores)
     PQ="$PUB/paquete_oficina"; mkdir -p "$PQ" && rm -f "$PQ"/*.tgz "$PQ"/actualizar_oficina.sh
     if bash /opt/monitoreo/repo/nube/armar_paquete_oficina.sh "$PQ" >/dev/null 2>>"$LOG"; then

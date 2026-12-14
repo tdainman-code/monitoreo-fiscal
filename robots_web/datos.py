@@ -2082,12 +2082,41 @@ def aviso_oficina(hoy: date | None = None) -> dict | None:
 MINUTOS_PRUEBAS = 25            # el servidor revisa GitHub cada 5 minutos y las pruebas tardan unos 20
 
 
+_GH_CACHE: dict = {}
+REPO_GITHUB = "tdainman-code/monitoreo-fiscal"
+
+
+def _pendientes_github(instalado: str) -> list[dict]:
+    """Versiones de la rama main posteriores a la instalada, según GitHub (repositorio público; se guarda 5 minutos)."""
+    import json as _j
+    import urllib.request
+    ahora_ts = datetime.now().timestamp()
+    c = _GH_CACHE.get(instalado)
+    if c and ahora_ts - c[0] < 300:
+        return c[1]
+    out: list = []
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{REPO_GITHUB}/compare/{instalado}...main",
+                                     headers={"User-Agent": "monitoreo", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            d = _j.load(r)
+        for x in reversed(d.get("commits") or []):
+            out.append({"commit": x["sha"][:7], "fecha": (x.get("commit") or {}).get("committer", {}).get("date", ""),
+                        "mensaje": ((x.get("commit") or {}).get("message") or "").splitlines()[0]})
+    except Exception:
+        out = []
+    _GH_CACHE[instalado] = (ahora_ts, out)
+    return out
+
+
 def pendientes_instalar(ahora: datetime | None = None) -> dict | None:
     """Versiones subidas a GitHub que el servidor todavía no instaló, y cuándo se instalarían aproximadamente."""
     ahora = ahora or datetime.now()
     p = _leer(os.path.join(PUBLICO, "pendientes.json")) or {}
     v = _leer(os.path.join(PUBLICO, "version.json")) or {}
     nuevos = [n for n in p.get("nuevos") or [] if n.get("commit")]
+    if not p and v.get("commit"):          # 14/12/2026: si la web no puede leer lo que anota el instalador, pregunta a GitHub
+        nuevos = _pendientes_github(v["commit"])
     if not nuevos or nuevos[0]["commit"] == (v.get("commit") or "")[:7]:
         return None
     cambios = _leer(os.path.join(PUBLICO, "actualizaciones.json")) or []
