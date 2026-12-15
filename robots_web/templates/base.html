@@ -95,6 +95,9 @@ body.navegando{cursor:progress}
 {% endif %}
 <main>
 {% with m = get_flashed_messages(with_categories=true) %}{% for cat, t in m %}<div class="aviso {{ cat }}">{{ t }}</div>{% endfor %}{% endwith %}
+{# Gaby 15/12/2026: en las páginas de un puestero, un «← Volver» a la página anterior (o a su ficha si se entró directo) #}
+{% set _pp = request.path.split('/') %}{% if _pp|length > 3 and _pp[1] == 'puesto' and _pp[2].isdigit() %}
+<p style="margin:0 0 8px"><a href="{{ '/puesto/' ~ _pp[2] }}" onclick="if (history.length > 1) { history.back(); return false; }">← Volver</a></p>{% endif %}
 {% block cuerpo %}{% endblock %}
 </main>
 <script>
