@@ -21,6 +21,7 @@ Los DTV ya cerrados o anulados no se vuelven a abrir; los emitidos o vencidos si
 from __future__ import annotations
 
 import datetime as dt
+import time
 import glob
 import json
 import os
@@ -188,6 +189,9 @@ def rangos_meses(meses: int, hasta_periodo: str | None, hoy: dt.date) -> list[tu
     return [r for r in out if r[0] <= hoy]
 
 
+TOPE_MIN = int(os.environ.get("ROBOTS_DTV_TOPE_MIN", "90"))
+
+
 def _esperar_filas(page, segundos: int = 40) -> int:
     """14/12/2026 (Gaby, Ormart y 20-10919480-9 con 20+ DTV en SIGDTV y el robot leía 0): la tabla arranca en
     «Resultado # 0» y los movimientos llegan unos segundos después de Buscar. Se espera a que aparezcan filas, o a que
@@ -307,7 +311,14 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
         os.makedirs(carpeta, exist_ok=True)
         leidos, errores = 0, list(err_rangos)
         prog = os.path.join(carpeta, "_progreso.json")
+        # 15/12/2026 (Gaby: un pedido de DTV llevaba 553 minutos y frenaba a los demás): tope de tiempo por pedido. Lo
+        # leído queda guardado; al volver a pedirlo sigue con los que faltan (los ya leídos no se vuelven a abrir)
+        tope = time.time() + TOPE_MIN * 60
+        cortado = 0
         for i, x in enumerate(lista):
+            if time.time() > tope:
+                cortado = len(lista) - i
+                break
             if i % 5 == 0:                    # 15/12/2026: la barra de pedidos calcula cuánto falta con esto
                 try:
                     with open(prog, "w", encoding="utf-8") as fh:
@@ -343,7 +354,7 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
             os.remove(prog)
         except OSError:
             pass
-        res = {"fecha": hoy.isoformat(), "en_lista": len(lista), "leidos": leidos, "errores": errores, "lista": lista,
+        res = {"fecha": hoy.isoformat(), "en_lista": len(lista), "leidos": leidos, "errores": errores, "lista": lista, "cortado": cortado,
                "contador_sigdtv": contadores,
                "rangos": [f"{a:%Y-%m-%d}/{b:%Y-%m-%d}" for a, b in (rangos or [])]}
         with open(os.path.join(carpeta, "_ultima.json"), "w", encoding="utf-8") as fh:
@@ -354,7 +365,8 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
         if lista and errores and not leidos and len(errores) >= len(lista):
             raise arca.ErrorRobot(f"SIGDTV: no se pudo abrir ningún DTV ({errores[0]})")
         estado["resultado"] = (f"OK DTV: {len(lista)} en {'los ' + str(len(rangos)) + ' meses' if rangos else 'el último mes'}, "
-                               f"{leidos} leídos ahora" + (f", {len(errores)} con error" if errores else ""))
+                               f"{leidos} leídos ahora" + (f", {len(errores)} con error" if errores else "")
+                               + (f" · cortó a los {TOPE_MIN} min: faltan {cortado}, volver a pedirlo para seguir" if cortado else ""))
         page.close()
         return dict(estado)
     return fn
