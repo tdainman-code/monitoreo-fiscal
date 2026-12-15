@@ -92,6 +92,16 @@ chk(correr.trabajadores_posibles(3, 1961) == 1, "con 2 GB corre de a uno aunque 
 chk(correr.trabajadores_posibles(3, 7940) == 3, "con 8 GB corre 3 a la vez")
 chk(correr.trabajadores_posibles(3, 3900) == 1, "con 4 GB (entran 2): uno para la corrida y uno reservado para pedidos")
 import datetime as _dt
+from robots import pedidos as _pe
+_mem = [{"id": "1", "robot": "dtv", "cuit": "20", "estado": "corriendo", "inicio": "2026-12-15T04:06:00"},
+        {"id": "2", "robot": "vep_deuda", "cuit": "30", "estado": "corriendo", "inicio": "2026-12-15T13:20:00"}]
+_lee, _gua = _pe._estado_leer, _pe._estado_guardar
+_pe._estado_leer, _pe._estado_guardar = (lambda: _mem), (lambda l: None)
+_k = []
+_r = _pe._cortar_colgado(_dt.datetime(2026, 12, 15, 13, 35), matar=lambda: _k.append(1))
+chk(_r and _k == [1] and [x["estado"] for x in _mem] == ["se cortó", "corriendo"],
+    "pedido colgado 9 horas: se corta solo y la fila sigue; el de hace 15 minutos no se toca")
+_pe._estado_leer, _pe._estado_guardar = _lee, _gua
 correr.TRABAJADORES_DIA = 2
 chk(correr.trabajadores_de_dia(6, _dt.datetime(2026, 12, 14, 11)) == 2, "corrida que arranca de día: 2 navegadores (la web primero)")
 chk(correr.trabajadores_de_dia(6, _dt.datetime(2026, 12, 14, 21)) == 6, "de noche: todos")

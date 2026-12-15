@@ -461,7 +461,64 @@ RAPIDOS = {"destrabar", "reporte_revisiones", "mail_cliente", "escalar_borradore
            "facturador_cert", "facturador_aviso", "facturador_emitir", "facturador_mail", "mail_dfe"}
 
 
+COLGADO_MIN = 150          # 15/12/2026 (Gaby: un DTV de 9 horas frenó 8 pedidos): más que esto, el pedido se corta solo
+COLGADO_LARGOS_MIN = 420   # las corridas de todos los clientes (LARGOS) tienen su propio tope de 6 horas
+
+
+def _cortar_colgado(ahora: dt.datetime | None = None, matar=None) -> str:
+    """Un pedido «corriendo» hace más de COLGADO_MIN: se corta el proceso de pedidos (no los rápidos ni este) para que la
+    fila siga sola, sin tocar «Destrabar». Queda anotado «se cortó» con cuánto llevaba. Devuelve qué hizo."""
+    ahora = ahora or dt.datetime.now()
+    lista = _estado_leer()
+    largos = []
+    for x in lista:
+        if x.get("estado") != "corriendo":
+            continue
+        try:
+            ya = (ahora - dt.datetime.fromisoformat(x.get("inicio") or x["actualizado"])).total_seconds() / 60
+        except (KeyError, ValueError, TypeError):
+            continue
+        if ya > (COLGADO_LARGOS_MIN if x.get("robot") in LARGOS else COLGADO_MIN):
+            largos.append((x, ya))
+    if not largos:
+        return ""
+    (matar or _matar_pedidos)()
+    for x, ya in largos:
+        x.update(estado="se cortó", detalle=f"llevaba {round(ya)} min sin terminar: se cortó solo para que sigan los demás "
+                 "pedidos (lo que alcanzó a leer quedó guardado); volver a pedirlo",
+                 actualizado=ahora.isoformat(timespec="seconds"))
+    _estado_guardar(lista)
+    return f"cortados {len(largos)}"
+
+
+def _matar_pedidos() -> None:
+    """Corta los procesos «robots.pedidos» de la fila normal (no los «rapidos», ni este) con sus navegadores."""
+    import signal
+    yo = os.getpid()
+    procs = _procesos_robot()
+    hijos: dict[int, list[int]] = {}
+    for pid, pp, _ in procs:
+        hijos.setdefault(pp, []).append(pid)
+    pend = [pid for pid, _, cmd in procs if pid != yo and re.search(r"robots[./]pedidos", cmd) and "rapidos" not in cmd]
+    matar = set()
+    while pend:
+        x = pend.pop()
+        if x in matar or x == yo:
+            continue
+        matar.add(x)
+        pend.extend(hijos.get(x, []))
+    for pid in matar:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+
 def procesar_rapidos() -> int:
+    try:
+        _cortar_colgado()
+    except Exception:
+        pass
     lista = [(r, p) for r, p in pendientes() if p["robot"] in RAPIDOS and not _no_es_hora(p)]
     _procesar_avisos(lista)
     return len(lista)
