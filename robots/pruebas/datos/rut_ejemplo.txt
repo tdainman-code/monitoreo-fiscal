@@ -1,0 +1,46 @@
+ARCA REGISTRO ÚNICO TRIBUTARIO
+PEREZ JUAN EJEMPLO [20-11111111-2]
+CAMBIAR REPRESENTADO
+Inicio
+PEREZ JUAN EJEMPLO
+Desde este servicio, podés declarar y modificar tus domicilios e inscribirte en impuestos y actividades.
+Domicilios
+Tipo domicilio nacional: FISCAL
+CALLE FALSA 123 (1706), HAEDO, BUENOS AIRES
+Tipo domicilio provincial: JURISDICCIÓN SEDE
+Tipo domicilio nacional: REAL
+CALLE FALSA 123 (1706), HAEDO, BUENOS AIRES
+Tipo domicilio provincial: PRINCIPAL DE ACTIVIDADES
+MODIFICAR DATOS
+Jurisdicción
+BUENOS AIRES
+Inicio de jurisdicción: 06/2012
+Jurisdicción Sede
+CIUDAD AUTONOMA BUENOS AIRES
+Inicio de jurisdicción: 06/2012
+Actividades
+Actividad nacional:
+16291 - SERVICIOS PARA EL CONTROL DE PLAGAS, BAÑOS PARASITICIDAS, ETC. (PRINCIPAL)
+Inicio de actividad: 11/2013
+Actividad provincial:
+16291 - SERVICIOS PARA EL CONTROL DE PLAGAS, BAÑOS PARASITICIDAS, ETC.
+(Art. 2 - 11/2018)
+Actividad nacional:
+813000 - SERVICIOS DE JARDINERÍA Y MANTENIMIENTO DE ESPACIOS VERDES
+Inicio de actividad: 06/2015
+Impuestos
+GANANCIAS PERSONAS FISICAS
+Período: 10/2009
+IVA
+Período: 10/2009
+IMPTO.S/BIENES PERSONALES
+Período: 01/2013
+APORTES SEG.SOCIAL AUTONOMOS
+Período: 01/2021
+IIBB CONVENIO MULTILATERAL
+Período: 06/2012
+CONSTANCIAS
+MODIFICAR DATOS
+Puntos de venta
+Punto de venta 00004
+Nombre de fantasia: FUSION
