@@ -286,7 +286,9 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
         base = re.match(r"(https?://[^#]+)", page.url)
         base = base[1] if base else "https://aps2.senasa.gov.ar/sigdtv/home.jsp"
         lista, links, err_rangos = [], {}, []
-        for r in (rangos or [None]):
+        # 15/12/2026 (Belvedere: «0 en el último mes» y en SIGDTV hay decenas por semana): sin rango, las fechas que trae
+        # la pantalla para el robot no son las de una persona; se ponen siempre: los últimos 35 días
+        for r in (rangos or [(hoy - dt.timedelta(days=35), hoy)]):
             try:
                 l_, k_ = buscar(page, base, r)
                 lista += l_
