@@ -126,6 +126,23 @@ def _boton(fr, patron: str, espera_ms: int = 60_000):
     return b.first
 
 
+def _marco_con(page, patron: str, segundos: int = 60):
+    """El marco (de cualquier pestaña del navegador) que muestra el texto; None si no aparece en `segundos`."""
+    rx = re.compile(patron, re.I)
+    for _ in range(segundos):
+        for pg in list(page.context.pages):
+            for f in pg.frames:
+                try:
+                    if f.is_detached():
+                        continue
+                    if rx.search(f.evaluate("() => document.body ? document.body.innerText : ''") or ""):
+                        return f
+                except Exception:
+                    continue
+        page.wait_for_timeout(1000)
+    return None
+
+
 def elegir_medio(fr, medio: str) -> None:
     patron, orden, _ = MEDIOS[medio]
     fr.get_by_text(re.compile(r"Seleccionar medio de pago", re.I)).first.wait_for(state="visible", timeout=60_000)
@@ -178,6 +195,9 @@ def generar_en_sct(page, fr, cuit: str, conceptos: list[dict], medio: str) -> di
     m_tot = re.search(r"Total\s*\$\s*[\d.]+,\d{2}", texto, re.I)
     total_conf = _importe(m_tot[0]) if m_tot else None
     _boton(fr, r"GENERAR\s+VEP").click()
+    # 15/12/2026 (3 VEP de Guido: «waiting for Seleccionar medio de pago» y «Frame was detached»): la pantalla de medios
+    # de pago ya no siempre aparece en el mismo marco: se busca en todos los marcos y pestañas
+    fr = _marco_con(page, r"Seleccionar medio de pago", 60) or fr
     elegir_medio(fr, medio)
     cartel = fr.get_by_text(re.compile(r"Quer[eé]s enviar el VEP a", re.I)).first
     cartel.wait_for(state="visible", timeout=30_000)
