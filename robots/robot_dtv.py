@@ -227,6 +227,11 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
             _esperar_filas(page)
         except Exception:
             pass
+        try:
+            m = re.search(r"Resultado\s*#\s*(\d+)", page.inner_text("body"), re.I)
+            contadores.append(int(m[1]) if m else -1)
+        except Exception:
+            contadores.append(-1)
         lista, links = [], {}
         for _ in range(30):                                   # páginas
             lista += leer_lista(page.evaluate(JS_FILAS))
@@ -252,6 +257,8 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
             except Exception:
                 break
         return lista, links
+
+    contadores: list[int] = []         # lo que dice «Resultado # N» después de cada búsqueda (-1: no se vio)
 
     def buscar_numero(page, base, numero, rango):
         """La búsqueda con el campo «# Movimiento» (Numero DTV): queda un solo renglón, el del DTV."""
@@ -282,6 +289,16 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
                 if not rangos:
                     raise
                 err_rangos.append(f"{r[0]:%m/%Y}: {type(e).__name__}: {str(e)[:100]}")
+        if not lista:
+            # 14/12/2026 (Belvedere: 0 DTV y en SIGDTV hay cientos): queda la pantalla para «ver pantalla»
+            try:
+                os.makedirs(os.path.join(DATOS, cuit, "capturas"), exist_ok=True)
+                page.screenshot(path=os.path.join(DATOS, cuit, "capturas",
+                                                  f"error_dtv_vacio_{dt.datetime.now():%Y%m%d-%H%M%S}.png"), full_page=True)
+            except Exception:
+                pass
+            if any(c > 0 for c in contadores):
+                raise arca.ErrorRobot(f"SIGDTV dice que hay {max(contadores)} movimientos pero el robot no pudo leer la tabla")
         vistos = {}
         for x in lista:
             vistos[x["numero"]] = x
@@ -316,6 +333,7 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
             except Exception as e:                                  # un DTV que no abre no frena a los demás
                 errores.append(f"{x['numero']}: {type(e).__name__}: {str(e)[:120]}")
         res = {"fecha": hoy.isoformat(), "en_lista": len(lista), "leidos": leidos, "errores": errores, "lista": lista,
+               "contador_sigdtv": contadores,
                "rangos": [f"{a:%Y-%m-%d}/{b:%Y-%m-%d}" for a, b in (rangos or [])]}
         with open(os.path.join(carpeta, "_ultima.json"), "w", encoding="utf-8") as fh:
             json.dump(res, fh, ensure_ascii=False, indent=1)
