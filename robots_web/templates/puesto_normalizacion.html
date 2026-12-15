@@ -19,6 +19,8 @@
 <p class="sutil">Solo mide: no propone ni emite facturas entre puesteros. Últimos 12 meses cerrados. Facturado contra acreditaciones: tope de ±{{ (banda * 100)|int }} %.
 {% if not c %}Por puestero: abrí su ficha → Normalización.{% else %}<a href="{{ url_for('puesto_normalizacion_total') }}">Ver el total de todos los puesteros</a>{% endif %}</p>
 
+<p class="no-imprimir"><a class="boton" href="{{ url_for('puesto_normalizacion_excel', cuit=c.cuit) if c else url_for('puesto_normalizacion_excel') }}">⬇ Excel</a>
+<button type="button" class="gris" onclick="window.print()">🖨 Imprimir / PDF</button></p>
 {{ grafico(r.meses) }}
 
 <h2>Ventas</h2>

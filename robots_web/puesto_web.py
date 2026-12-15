@@ -177,6 +177,27 @@ def registrar(app, A):
         from . import puesto_normalizacion as pn
         return render_template("puesto_normalizacion.html", c=None, r=pn.total(), banda=pn.BANDA_ACREDITACIONES)
 
+    @app.route("/puesto/normalizacion.xlsx")
+    @app.route("/puesto/<cuit>/normalizacion.xlsx")
+    @A.requiere_login
+    def puesto_normalizacion_excel(cuit=None):
+        from io import BytesIO
+
+        from flask import send_file
+        from . import puesto_normalizacion as pn
+        if cuit:
+            _info(cuit)
+        if not A._ve_todos():
+            abort(403)
+        if cuit:
+            r = pn.puestero(cuit)
+            r["nombres"] = {x["cuit"]: x.get("razon_social") or x["cuit"] for x in A.datos.lista_clientes()}
+        else:
+            r = pn.total()
+        return send_file(BytesIO(pn.excel(r, cuit)), as_attachment=True,
+                         download_name=f"normalizacion_{cuit or 'puesteros'}_{dt.date.today().isoformat()}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
     @app.route("/puesto/<cuit>/normalizacion")
     @A.requiere_login
     def puesto_normalizacion(cuit):

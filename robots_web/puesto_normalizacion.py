@@ -167,3 +167,73 @@ def total(hasta: dt.date | None = None, meses: int = 12) -> dict:
         s["dtv_pct_documentado"] = round(s["dtv_kilos_documentados"] / s["dtv_kilos"], 4) if s["dtv_kilos"] else None
         filas[per] = s
     return {"meses": filas, "puesteros": por, "matriz": matriz, "nombres": nombres}
+
+
+def excel(r: dict, cuit: str | None = None) -> bytes:
+    """Gaby 15/12/2026: bajar a Excel la normalización (ventas entre clientes puesteros, mes a mes, productores)."""
+    from io import BytesIO
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    wb = Workbook()
+    neg, fondo = Font(bold=True, name="Arial"), PatternFill("solid", fgColor="DBEAFE")
+    money, pct = '#,##0.00;-#,##0.00;"-"', '0.0%;-0.0%;"-"'
+
+    def hoja(ws, titulos, filas, formatos=None):
+        ws.append(titulos)
+        for c in ws[1]:
+            c.font, c.fill = neg, fondo
+        for f in filas:
+            ws.append(f)
+        for i, fmt in (formatos or {}).items():
+            for row in ws.iter_rows(min_row=2, min_col=i, max_col=i):
+                for c in row:
+                    c.number_format = fmt
+        for col in ws.columns:
+            ws.column_dimensions[col[0].column_letter].width = max(12, min(45, max(len(str(c.value or "")) for c in col) + 2))
+        ws.freeze_panes = "B2"
+
+    ws = wb.active
+    ws.title = "Ventas por mes"
+    hoja(ws, ["Mes", "Consumidor final", "Terceros identificados", "Clientes del estudio (no puesteros)", "Otros puesteros",
+              "Total facturado", "% CF", "% otros puesteros"] + (["Acreditaciones", "Dif. vs acreditaciones"] if cuit else []),
+         [[k, m["ventas"]["cf"], m["ventas"]["terceros"], m["ventas"]["clientes"], m["ventas"]["puesteros"], m["facturado"],
+           m["ventas_pct"]["cf"], m["ventas_pct"]["puesteros"]] + ([m["acreditaciones"], m.get("acred_dif")] if cuit else [])
+          for k, m in r["meses"].items()],
+         {2: money, 3: money, 4: money, 5: money, 6: money, 7: pct, 8: pct, 9: money, 10: pct})
+    ws = wb.create_sheet("Compras por mes")
+    hoja(ws, ["Mes", "Kilos DTV", "Kilos con LP o factura", "% documentado", "LP a inscriptos (A)", "LP a no inscriptos (B)",
+              "Compras a otros puesteros", "Otras compras de mercadería"],
+         [[k, m["dtv_kilos"], m["dtv_kilos_documentados"], m.get("dtv_pct_documentado"), m["compras"]["lp_a"], m["compras"]["lp_b"],
+           m["compras"]["puesteros"], m["compras"]["otras"]] for k, m in r["meses"].items()],
+         {2: "#,##0", 3: "#,##0", 4: pct, 5: money, 6: money, 7: money, 8: money})
+    if cuit:
+        ws = wb.create_sheet("Productores")
+        hoja(ws, ["Productor / propietario", "Kilos", "DTV", "% documentado", "Estado"],
+             [[p["productor"], p["kilos"], p["dtv"], p["pct_documentado"], p["estado"]] for p in r["productores"]], {2: "#,##0", 4: pct})
+        ws = wb.create_sheet("Ventas a otros puesteros")
+        nombres = r.get("nombres") or {}
+        hoja(ws, ["Le factura a (puestero)", "CUIT", "Importe 12 meses"],
+             [[nombres.get(c, c), c, v] for c, v in r["matriz"].items()], {3: money})
+    else:
+        ws = wb.create_sheet("Ventas entre puesteros")
+        nombres = r.get("nombres") or {}
+        comps = sorted({c for cs in r["matriz"].values() for c in cs})
+        hoja(ws, ["Vende ↓ / Compra →"] + [nombres.get(c, c) for c in comps],
+             [[nombres.get(v, v)] + [cs.get(c) for c in comps] for v, cs in r["matriz"].items()],
+             {i + 2: money for i in range(len(comps))})
+        ws = wb.create_sheet("Por puestero")
+        filas = []
+        for p in r["puesteros"]:
+            f = sum(m["facturado"] for m in p["meses"].values())
+            kg = sum(m["dtv_kilos"] for m in p["meses"].values())
+            kd = sum(m["dtv_kilos_documentados"] for m in p["meses"].values())
+            cf = sum(m["ventas"]["cf"] for m in p["meses"].values())
+            pu_ = sum(m["ventas"]["puesteros"] for m in p["meses"].values())
+            filas.append([p["razon_social"] or p["cuit"], p["cuit"], f, cf / f if f else None, pu_ / f if f else None, kg,
+                          kd / kg if kg else None])
+        hoja(ws, ["Puestero", "CUIT", "Facturado 12 meses", "% CF", "% a otros puesteros", "Kilos DTV", "% kilos documentados"],
+             filas, {3: money, 4: pct, 5: pct, 6: "#,##0", 7: pct})
+    b = BytesIO()
+    wb.save(b)
+    return b.getvalue()

@@ -342,6 +342,11 @@ chk(_m["dtv_kilos"] == 1000 and _m["dtv_pct_documentado"] == 0.9 and _m["compras
     f"kilos de DTV con su LP: 90 % ({_m['dtv_pct_documentado']})")
 chk([p["estado"] for p in _rn["productores"]] == ["documentado", "sin documentar"] and _rn["matriz"] == {_OTRO: 500.0},
     "productores por volumen (documentado / sin documentar) y matriz entre puesteros")
+_x = pn.excel({**_rn, "nombres": {_OTRO: "OTRO PUESTERO"}}, _CN)
+import io as _io, openpyxl as _ox
+_wb = _ox.load_workbook(_io.BytesIO(_x))
+chk("Ventas a otros puesteros" in _wb.sheetnames and _wb["Ventas a otros puesteros"]["A2"].value == "OTRO PUESTERO",
+    "normalización: Excel con ventas a otros puesteros")
 pu.baja(_CN); pu.baja(_OTRO)
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
