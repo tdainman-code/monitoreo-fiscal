@@ -123,6 +123,14 @@ def duraciones(est: list[dict] | None = None) -> dict:
     return out
 
 
+def _leer_json(ruta: str):
+    try:
+        with open(ruta, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
 def estimacion(ahora: dt.datetime | None = None) -> dict:
     ahora = ahora or dt.datetime.now()
     pend = [p for p in pendientes() if p.get("robot") not in CARRIL_RAPIDO_PED]
@@ -130,19 +138,31 @@ def estimacion(ahora: dt.datetime | None = None) -> dict:
     dur = duraciones(est)
     corriendo = [x for x in est if x.get("estado") == "corriendo"][:1]
     resto = 0.0
+    largo, detalle = False, ""
     for x in corriendo:
         d = dur.get(x["robot"], MIN_DEFECTO.get(x["robot"], 3))
         try:
             ya = (ahora - dt.datetime.fromisoformat(x.get("inicio") or x["actualizado"])).total_seconds() / 60
         except (KeyError, ValueError, TypeError):
             ya = 0
-        resto += max(d - ya, 0.5)
+        # 15/12/2026 (Gaby: "hace 20 minutos que faltan los mismos 4 y se corre la hora"): el DTV de muchos meses avisa
+        # cuántos DTV lleva; con eso se calcula lo que falta. Si no hay avance y ya pasó lo habitual, no se inventa
+        pr = _leer_json(os.path.join(datos.DATOS, x.get("cuit") or "", "dtv", "_progreso.json")) if x["robot"] == "dtv" else None
+        if pr and pr.get("hechos") and pr.get("total") and ya > 0:
+            resto += ya / pr["hechos"] * max(pr["total"] - pr["hechos"], 0)
+            detalle = f"{pr['hechos']}/{pr['total']} DTV"
+        elif ya > d:
+            largo = True
+            detalle = f"hace {round(ya)} min, más de lo habitual"
+        else:
+            resto += max(d - ya, 0.5)
     for p in pend:
         resto += dur.get(p["robot"], MIN_DEFECTO.get(p["robot"], 3))
     corrida = datos.corrida_en_curso()
     fin_ped = (ahora + dt.timedelta(minutes=resto)) if (pend or corriendo) else None
     return {"pendientes": len(pend), "corriendo": [{"robot": ROBOTS.get(x["robot"], x["robot"]), "cuit": x["cuit"]} for x in corriendo],
             "minutos": round(resto), "termina": fin_ped.strftime("%H:%M") if fin_ped else "",
+            "sin_estimar": largo, "detalle": detalle,
             "corrida": ({"nombre": corrida.get("nombre"), "hechos": corrida.get("hechos"), "total": corrida.get("total"),
                          "termina": str(corrida.get("termina_aprox") or corrida.get("termina_a_mas_tardar") or "")[11:16]}
                         if corrida else None)}

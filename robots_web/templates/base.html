@@ -33,7 +33,8 @@ background:#334155;color:#fff;border:0;border-radius:99px;cursor:pointer}#en-cur
     const partes = [];
     if (e.corrida) partes.push(`⏳ ${e.corrida.nombre}: ${e.corrida.hechos || 0}/${e.corrida.total || '?'} clientes` + (e.corrida.termina ? ` · termina ~${e.corrida.termina}` : ''));
     const n = e.pendientes + e.corriendo.length;
-    if (n) partes.push(`🤖 Pedidos: ${e.corriendo.length ? 'corriendo ' + e.corriendo.map(x => x.robot).join(', ') + ' · ' : ''}${e.pendientes} en espera · faltan ~${e.minutos} min (termina ~${e.termina})`);
+    if (n) partes.push(`🤖 Pedidos: ${e.corriendo.length ? 'corriendo ' + e.corriendo.map(x => x.robot).join(', ') + (e.detalle ? ' (' + e.detalle + ')' : '') + ' · ' : ''}${e.pendientes} en espera · ` +
+      (e.sin_estimar ? (e.pendientes ? `los que esperan, ~${e.minutos} min después de que termine` : 'sin hora estimada') : `faltan ~${e.minutos} min (termina ~${e.termina})`));
     const habia = leer('ec-habia') === '1', hay = partes.length > 0;
     if (hay) { caja.hidden = false; caja.classList.remove('listo'); txt.textContent = partes.join('   |   '); bt.hidden = false; }
     else if (habia) { caja.hidden = false; caja.classList.add('listo'); txt.textContent = '✅ Terminaron las corridas y los pedidos'; bt.hidden = true;

@@ -306,7 +306,14 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
         carpeta = os.path.join(DATOS, cuit, "dtv")
         os.makedirs(carpeta, exist_ok=True)
         leidos, errores = 0, list(err_rangos)
-        for x in lista:
+        prog = os.path.join(carpeta, "_progreso.json")
+        for i, x in enumerate(lista):
+            if i % 5 == 0:                    # 15/12/2026: la barra de pedidos calcula cuánto falta con esto
+                try:
+                    with open(prog, "w", encoding="utf-8") as fh:
+                        json.dump({"hechos": i, "total": len(lista), "hora": dt.datetime.now().isoformat(timespec="seconds")}, fh)
+                except OSError:
+                    pass
             if leidos >= maximo or _ya_leido(cuit, x["numero"], hoy):
                 continue
             try:
@@ -332,6 +339,10 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
                 leidos += 1
             except Exception as e:                                  # un DTV que no abre no frena a los demás
                 errores.append(f"{x['numero']}: {type(e).__name__}: {str(e)[:120]}")
+        try:
+            os.remove(prog)
+        except OSError:
+            pass
         res = {"fecha": hoy.isoformat(), "en_lista": len(lista), "leidos": leidos, "errores": errores, "lista": lista,
                "contador_sigdtv": contadores,
                "rangos": [f"{a:%Y-%m-%d}/{b:%Y-%m-%d}" for a, b in (rangos or [])]}
