@@ -14,8 +14,8 @@
   {
     "id": "srv-cortes-diag",
     "area": "Servidor",
-    "texto": "Cortes de acceso (14/12): mirar en Sistema el «Diagnóstico del servidor» (memoria, reinicios, falta de memoria) y las «Caídas de la web» y confirmar la causa",
-    "hecho": false
+    "texto": "Cortes de acceso: causa confirmada con el diagnóstico (15/12): la web se reiniciaba en cada instalación (14 veces en 3 días, hasta 34 instalaciones en un día); memoria de sobra y sin procesos matados. Desde el 15/12 se recarga en caliente",
+    "hecho": true
   },
   {
     "id": "srv-monitor-externo",

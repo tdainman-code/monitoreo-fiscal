@@ -34,7 +34,8 @@ OUT="$PUB/diagnostico.txt"
   grep " instalada " "$LOG" 2>/dev/null | awk '{print $1, $2, $3}' | uniq -c | tail -7 || true
   echo
   echo "== Navegadores de los robots ahora"
-  echo "$(pgrep -c -f 'chrom' 2>/dev/null || echo 0) procesos de navegador · $(pgrep -c -f 'robots.correr' 2>/dev/null || echo 0) de corridas"
+  NAV=$(pgrep -c -f 'chrom' 2>/dev/null); COR=$(pgrep -c -f 'robots.correr' 2>/dev/null)
+  echo "${NAV:-0} procesos de navegador · ${COR:-0} de corridas"
   echo
   echo "== Disco"
   df -h / /var/lib 2>/dev/null | sort -u
