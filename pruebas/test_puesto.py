@@ -314,5 +314,34 @@ chk(_i9 and _i9[0]["nivel"] == "info" and "477110" in _i9[0]["texto"],
 chk(pu.es_frutas_verduras("12490") and pu.es_frutas_verduras("472160") and not pu.es_frutas_verduras("492280"),
     "códigos de frutas y verduras contra el resto")
 pu.baja(_C9)
+# 15/12/2026 Normalización (solo mide)
+from robots_web import puesto_normalizacion as pn
+_CN, _OTRO, _CLI = "20000000108", "20000000116", "30711111118"
+pu.alta(_CN, "prueba", "PUESTERO NORMA"); pu.alta(_OTRO, "prueba", "OTRO PUESTERO")
+_hn = dt.date(2026, 12, 15)
+os.makedirs(os.path.join(datos.DATOS, _CN, "libro_iva"), exist_ok=True)
+json.dump({"comprobantes_ventas": [
+    {"tipo": 6, "punto_venta": 1, "numero": 1, "total": 1000, "neto": 905, "iva": 95, "cuit": "0", "fecha": "10/11/2026"},
+    {"tipo": 1, "punto_venta": 1, "numero": 2, "total": 500, "neto": 452, "iva": 48, "cuit": _OTRO, "fecha": "11/11/2026"},
+    {"tipo": 1, "punto_venta": 1, "numero": 3, "total": 300, "neto": 271, "iva": 29, "cuit": _CLI, "fecha": "12/11/2026"},
+    {"tipo": 1, "punto_venta": 1, "numero": 4, "total": 200, "neto": 181, "iva": 19, "cuit": "30999999995", "fecha": "12/11/2026"}],
+    "comprobantes_compras": [{"tipo": 60, "punto_venta": 2, "numero": 7, "total": 800, "neto": 724, "iva": 76, "cuit": "20333333335",
+                              "nombre": "PRODUCTOR UNO SRL", "fecha": "13/11/2026"}]},
+    open(os.path.join(datos.DATOS, _CN, "libro_iva", "2026-11.json"), "w"))
+os.makedirs(os.path.join(datos.DATOS, _CN, "dtv"), exist_ok=True)
+for _n, _prop, _kg in (("0000000001-1", "PRODUCTOR UNO S R L", 900), ("0000000002-2", "SIN PAPELES SA", 100)):
+    json.dump({"numero": _n, "carga": "2026-11-05", "estado": "Emitido", "propietario": _prop, "kilos": _kg,
+               "procedencia": {"titular": _prop}}, open(os.path.join(datos.DATOS, _CN, "dtv", f"{_n}.json"), "w"))
+pu.agregar_acreditaciones(_CN, [{"fecha": "2026-11-20", "cuenta": "x", "importe": 1500}], "prueba")
+_rn = pn.puestero(_CN, _hn, 12, clientes={_CLI, _CN, _OTRO}, puesteros={_CN, _OTRO})
+_m = _rn["meses"]["2026-11"]
+chk(_m["ventas"] == {"cf": 1000, "terceros": 200, "clientes": 300, "puesteros": 500} and _m["facturado"] == 2000,
+    f"normalización: ventas a CF / terceros / clientes del estudio / otros puesteros ({_m['ventas']})")
+chk(_m["acred_fuera"] and round(_m["acred_dif"], 4) == 0.3333, "facturado vs acreditaciones fuera de la banda del 10 %")
+chk(_m["dtv_kilos"] == 1000 and _m["dtv_pct_documentado"] == 0.9 and _m["compras"]["lp_a"] == 800,
+    f"kilos de DTV con su LP: 90 % ({_m['dtv_pct_documentado']})")
+chk([p["estado"] for p in _rn["productores"]] == ["documentado", "sin documentar"] and _rn["matriz"] == {_OTRO: 500.0},
+    "productores por volumen (documentado / sin documentar) y matriz entre puesteros")
+pu.baja(_CN); pu.baja(_OTRO)
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

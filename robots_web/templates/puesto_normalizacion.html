@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% block titulo %}Normalización{% if c %} · {{ c.razon_social }}{% endif %}{% endblock %}
+{% block cuerpo %}
+{% macro pc(x) %}{{ '%.1f'|format(x * 100) ~ ' %' if x is not none else '—' }}{% endmacro %}
+{% macro grafico(meses) %}{# 12 meses: % consumidor final, % a otros puesteros, % de kilos de DTV documentados #}
+{% set ks = meses|list %}{% set n = ks|length %}
+<svg viewBox="0 0 640 200" style="width:100%;max-width:760px;height:auto" role="img" aria-label="Porcentajes de 12 meses">
+  <line x1="40" y1="170" x2="630" y2="170" stroke="#cbd5e1"/><line x1="40" y1="20" x2="40" y2="170" stroke="#cbd5e1"/>
+  {% for t in [0, 0.5, 1] %}<text x="34" y="{{ 170 - t * 150 + 4 }}" font-size="10" text-anchor="end" fill="#64748b">{{ (t * 100)|int }}%</text>
+  <line x1="40" y1="{{ 170 - t * 150 }}" x2="630" y2="{{ 170 - t * 150 }}" stroke="#f1f5f9"/>{% endfor %}
+  {% for serie, color in [('cf', '#2563eb'), ('puesteros', '#d97706'), ('doc', '#16a34a')] %}
+  <polyline fill="none" stroke="{{ color }}" stroke-width="2" points="{% for k in ks %}{% set m = meses[k] %}{% set v = (m.dtv_pct_documentado if serie == 'doc' else m.ventas_pct[serie]) %}{% if v is not none %}{{ 40 + (loop.index0 * 590 / ((n - 1) or 1)) }},{{ 170 - v * 150 }} {% endif %}{% endfor %}"/>
+  {% endfor %}
+  {% for k in ks %}<text x="{{ 40 + (loop.index0 * 590 / ((n - 1) or 1)) }}" y="186" font-size="9" text-anchor="middle" fill="#64748b">{{ k[5:] }}/{{ k[2:4] }}</text>{% endfor %}
+</svg>
+<p class="sutil"><span style="color:#2563eb">■</span> ventas a consumidor final · <span style="color:#d97706">■</span> ventas a otros puesteros · <span style="color:#16a34a">■</span> kilos de DTV con su LP o factura</p>
+{% endmacro %}
+
+{% if c %}<h1>📏 Normalización · {{ c.razon_social }}</h1>{% else %}<h1>📏 Normalización · todos los puesteros</h1>{% endif %}
+<p class="sutil">Solo mide: no propone ni emite facturas entre puesteros. Últimos 12 meses cerrados. Facturado contra acreditaciones: tope de ±{{ (banda * 100)|int }} %.
+{% if not c %}Por puestero: abrí su ficha → Normalización.{% else %}<a href="{{ url_for('puesto_normalizacion_total') }}">Ver el total de todos los puesteros</a>{% endif %}</p>
+
+{{ grafico(r.meses) }}
+
+<h2>Ventas</h2>
+<table class="tabla"><thead><tr><th>Mes</th><th class="num">Consumidor final</th><th class="num">Terceros identificados (no clientes)</th><th class="num">Clientes del estudio (no puesteros)</th><th class="num">Otros puesteros</th><th class="num">Total facturado</th>{% if c %}<th class="num">Acreditaciones</th><th></th>{% endif %}</tr></thead><tbody>
+{% for k, m in r.meses.items() %}<tr><td>{{ k }}</td>
+{% for a in ['cf', 'terceros', 'clientes', 'puesteros'] %}<td class="num">{{ m.ventas[a]|pesos }}<br><span class="sutil">{{ pc(m.ventas_pct[a]) }}</span></td>{% endfor %}
+<td class="num"><b>{{ m.facturado|pesos }}</b></td>
+{% if c %}<td class="num">{{ m.acreditaciones|pesos if m.acreditaciones else '—' }}</td>
+<td>{% if m.acred_fuera %}<span style="color:#b91c1c">⚠ {{ pc(m.acred_dif) }} contra acreditaciones</span>{% elif m.acred_dif is not none %}<span style="color:#15803d">✓ {{ pc(m.acred_dif) }}</span>{% elif not m.hay_libro %}<span class="sutil">sin Libro IVA</span>{% endif %}</td>{% endif %}
+</tr>{% endfor %}</tbody></table>
+
+<h2>Compras</h2>
+<table class="tabla"><thead><tr><th>Mes</th><th class="num">Mercadería según DTV (kg)</th><th class="num">LP a productores inscriptos (A)</th><th class="num">LP a monotributistas / no inscriptos (B)</th><th class="num">Compras a otros puesteros</th><th class="num">Otras compras de mercadería</th><th class="num">% de kilos con LP o factura</th></tr></thead><tbody>
+{% for k, m in r.meses.items() %}<tr><td>{{ k }}</td><td class="num">{{ '{:,.0f}'.format(m.dtv_kilos).replace(',', '.') if m.dtv_kilos else '—' }}</td>
+<td class="num">{{ m.compras.lp_a|pesos }}</td><td class="num">{{ m.compras.lp_b|pesos }}</td><td class="num">{{ m.compras.puesteros|pesos }}</td><td class="num">{{ m.compras.otras|pesos }}</td>
+<td class="num">{% if m.dtv_pct_documentado is none %}—{% elif m.dtv_pct_documentado < 0.9 %}<span style="color:#b91c1c">{{ pc(m.dtv_pct_documentado) }}</span>{% else %}{{ pc(m.dtv_pct_documentado) }}{% endif %}</td></tr>{% endfor %}</tbody></table>
+
+{% if c %}
+<h2>Productores por volumen (DTV de 12 meses)</h2>
+{% if r.productores %}<table class="tabla"><thead><tr><th>Productor / propietario</th><th class="num">Kilos</th><th class="num">DTV</th><th class="num">% documentado</th><th>Estado</th></tr></thead><tbody>
+{% for p in r.productores %}<tr><td>{{ p.productor }}</td><td class="num">{{ '{:,.0f}'.format(p.kilos).replace(',', '.') }}</td><td class="num">{{ p.dtv }}</td><td class="num">{{ pc(p.pct_documentado) }}</td>
+<td>{% if p.estado == 'documentado' %}<span style="color:#15803d">documentado</span>{% else %}<span style="color:#b91c1c">sin documentar</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="sutil">Sin DTV leídos con kilos.</p>{% endif %}
+{% if r.matriz %}<h2>Le factura a otros puesteros del estudio (12 meses)</h2>
+<table class="tabla"><tbody>{% for comp, imp in r.matriz.items() %}<tr><td>{{ nombres.get(comp, comp) }}</td><td class="num">{{ imp|pesos }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+{% else %}
+<h2>Quién le factura a quién entre puesteros (12 meses)</h2>
+{% set compradores = [] %}{% for v, cs in r.matriz.items() %}{% for cmp in cs %}{% if cmp not in compradores %}{% set _ = compradores.append(cmp) %}{% endif %}{% endfor %}{% endfor %}
+{% if r.matriz %}<div style="overflow-x:auto"><table class="tabla"><thead><tr><th>Vende ↓ / Compra →</th>{% for cmp in compradores %}<th class="num">{{ r.nombres.get(cmp, cmp) }}</th>{% endfor %}</tr></thead><tbody>
+{% for v, cs in r.matriz.items() %}<tr><td>{{ r.nombres.get(v, v) }}</td>{% for cmp in compradores %}<td class="num">{{ cs[cmp]|pesos if cs.get(cmp) else '' }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="sutil">En los Libros IVA no hay ventas entre puesteros cargados.</p>{% endif %}
+<h2>Por puestero</h2>
+<table class="tabla"><thead><tr><th>Puestero</th><th class="num">Facturado 12 meses</th><th class="num">% consumidor final</th><th class="num">% a otros puesteros</th><th class="num">Kilos DTV</th><th class="num">% kilos documentados</th></tr></thead><tbody>
+{% for p in r.puesteros %}{% set f = p.meses.values()|sum(attribute='facturado') %}{% set kg = p.meses.values()|sum(attribute='dtv_kilos') %}{% set kd = p.meses.values()|sum(attribute='dtv_kilos_documentados') %}
+{% set cf = p.meses.values()|map(attribute='ventas')|map(attribute='cf')|sum %}{% set pu_ = p.meses.values()|map(attribute='ventas')|map(attribute='puesteros')|sum %}
+<tr><td><a href="{{ url_for('puesto_normalizacion', cuit=p.cuit) }}">{{ p.razon_social or p.cuit }}</a></td><td class="num">{{ f|pesos }}</td>
+<td class="num">{{ pc(cf / f) if f else '—' }}</td><td class="num">{{ pc(pu_ / f) if f else '—' }}</td>
+<td class="num">{{ '{:,.0f}'.format(kg).replace(',', '.') if kg else '—' }}</td><td class="num">{{ pc(kd / kg) if kg else '—' }}</td></tr>{% endfor %}</tbody></table>
+{% endif %}
+{% endblock %}

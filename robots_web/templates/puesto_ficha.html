@@ -2,7 +2,7 @@
 {% block cuerpo %}
 <p><a href="{{ url_for('puesto_inicio') }}">← Puesteros</a></p>
 <h1>{{ c.razon_social or c.cuit }}</h1>
-<p><a class="boton" href="{{ url_for('puesto_estadistica', cuit=c.cuit) }}">📊 Estadística</a> <a class="boton" href="{{ url_for('puesto_plan', cuit=c.cuit) }}">📅 Plan del mes</a>
+<p><a class="boton" href="{{ url_for('puesto_estadistica', cuit=c.cuit) }}">📊 Estadística</a> <a class="boton" href="{{ url_for('puesto_plan', cuit=c.cuit) }}">📅 Plan del mes</a>{% if session.get('rol') in ('admin', 'supervisor') %} <a class="boton gris" href="{{ url_for('puesto_normalizacion', cuit=c.cuit) }}">📏 Normalización</a>{% endif %}
 <a class="boton gris" href="{{ url_for('puesto_claves', cuit=c.cuit) }}">🔐 Claves</a> <a class="boton gris" href="{{ url_for('cliente', cuit=c.cuit) }}">Ver en el Monitoreo →</a></p>
 <h2>Del Monitoreo</h2>
 {% if mon %}<div class="caja" style="padding:10px">

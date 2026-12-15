@@ -168,6 +168,25 @@ def registrar(app, A):
                                com_libro=pu.comision_libro_iva(cuit), controles=pu.controles(cuit),
                                inscripcion=pu.inscripcion_otras_actividades(cuit))
 
+    @app.route("/puesto/normalizacion")
+    @A.requiere_login
+    def puesto_normalizacion_total():
+        """Gaby 15/12/2026: solo el estudio (administradores y supervisores). Solo mide."""
+        if not A._ve_todos():
+            abort(403)
+        from . import puesto_normalizacion as pn
+        return render_template("puesto_normalizacion.html", c=None, r=pn.total(), banda=pn.BANDA_ACREDITACIONES)
+
+    @app.route("/puesto/<cuit>/normalizacion")
+    @A.requiere_login
+    def puesto_normalizacion(cuit):
+        info = _info(cuit)
+        if not A._ve_todos():
+            abort(403)
+        from . import puesto_normalizacion as pn
+        return render_template("puesto_normalizacion.html", c=info, r=pn.puestero(cuit), banda=pn.BANDA_ACREDITACIONES,
+                               nombres={x["cuit"]: x.get("razon_social") or x["cuit"] for x in A.datos.lista_clientes()})
+
     @app.route("/puesto/<cuit>/estadistica", methods=["GET", "POST"])
     @A.requiere_login
     def puesto_estadistica(cuit):
