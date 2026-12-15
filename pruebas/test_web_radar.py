@@ -1383,11 +1383,13 @@ ok([x["robot"] for x in pedidos.pendientes()] == ["destrabar"], "destrabar: qued
 _muertos = []
 _orig_pr, _orig_kill = rp._procesos_robot, os.kill
 rp._procesos_robot = lambda: [(900001, 1, "python -m robots.correr iva_ddjj --todos"), (900002, 900001, "/chrome --headless"),
-                              (900003, 1, "python -m robots.pedidos"), (900004, 1, "bash")]
+                              (900003, 1, "python -m robots.pedidos"), (900004, 1, "bash"),
+                              (900005, 1, "python -m robots.pedidos rapidos")]
 os.kill = lambda pid, sig: _muertos.append(pid)
 rp.procesar_rapidos()  # 08/12/2026: destrabar va por el proceso de pedidos rápidos
 os.kill, rp._procesos_robot = _orig_kill, _orig_pr
-ok(sorted(_muertos) == [900001, 900002], "destrabar: corta la corrida suelta y su navegador, nada más")
+ok(sorted(_muertos) == [900001, 900002, 900003],
+   "destrabar: corta la corrida suelta, su navegador y el proceso de pedidos colgado (15/12); no los rápidos ni otra cosa")
 ok(cl.post("/sistema/destrabar", data={"csrf": token(_sis)}).status_code in (302, 403) and
    not [x for x in pedidos.pendientes() if x["robot"] == "destrabar"], "destrabar: solo administradores")
 # ARBA con domicilio en Provincia de Buenos Aires (06/12/2026, Alimentaria Sustentable)

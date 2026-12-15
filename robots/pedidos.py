@@ -313,7 +313,7 @@ def destrabar() -> str:
     # 15/12/2026 (Gaby: destrabó y el DTV de 9 horas siguió «corriendo» con 8 pedidos atrás): los pedidos corren dentro
     # de «robots.pedidos», no de «robots.correr», y ese proceso tenía tomado el candado de la fila. También se corta.
     raices = [pid for pid, _, cmd in procs if pid not in mios
-              and re.search(r"robots[./]correr|robots[./]pedidos|test_web_radar|leer_todos", cmd)]
+              and re.search(r"robots[./]correr|robots[./]pedidos|test_web_radar|leer_todos", cmd) and "rapidos" not in cmd]
     matar = set()
     pend = list(raices)
     while pend:
