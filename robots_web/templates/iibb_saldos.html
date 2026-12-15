@@ -1,7 +1,12 @@
 {% extends "base.html" %}{% block titulo %}IIBB: saldos a favor{% endblock %}
 {% block cuerpo %}
 {% macro fila(f, n) %}<tr><td>{{ n }}</td><td><a href="{{ url_for('cliente', cuit=f.cuit) }}">{{ f.nombre }}</a><br><small class="sutil">{{ f.encargado }}</small></td>
-<td>{{ f.jurisdiccion }}</td><td class="num"><b>{{ f.saldo|pesos }}</b></td><td>{{ f.periodo }}</td><td>{{ f.desde }} <small class="sutil">({{ f.meses }} m)</small></td>
+<td>{{ f.jurisdiccion }}</td><td class="num"><b>{{ f.saldo|pesos }}</b> <small class="sutil">DDJJ</small>
+{% if f.org_estado == 'coincide' %}<br><small style="color:#15803d">organismo {{ f.org_saldo|pesos }} ✓</small>
+{% elif f.org_estado == 'no_coincide' %}<br><small style="color:#b91c1c">⚠ organismo {{ f.org_saldo|pesos }}{{ ' · juicios' if f.org_juicios }}</small>
+{% elif f.org_estado == 'sin_clave' %}<br><small style="color:#b91c1c">sin clave: sin verificar</small>
+{% elif f.org_estado == 'no_anda' %}<br><small style="color:#b91c1c">no anda la clave: sin verificar</small>
+{% else %}<br><small class="sutil">sin verificar en el organismo</small>{% endif %}</td><td>{{ f.periodo }}</td><td>{{ f.desde }} <small class="sutil">({{ f.meses }} m)</small></td>
 <td class="num" style="color:{{ '#b91c1c' if f.variacion and f.variacion > 0 else '#15803d' }}">{{ ('+' if f.variacion > 0 else '') ~ (f.variacion|pesos) if f.variacion is not none else '—' }}</td>
 <td class="num">{{ f.determinado_prom|pesos }}</td><td class="num">{{ f.deducciones_prom|pesos }}</td>
 <td class="num">{{ ('%.1f meses'|format(f.cubre_meses)) if f.cubre_meses is not none else 'sin impuesto' }}</td>
@@ -16,7 +21,7 @@
 <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
 <div class="kpi"><span class="sutil">Saldo a favor total</span><b>{{ total|pesos }}</b><small>{{ n_clientes }} clientes · {{ filas|length }} jurisdicciones</small></div></div>
 {% if vista == 'cliente' and clientes %}<table class="tabla"><tr><th>#</th><th>Cliente</th><th class="num">Saldo a favor total</th><th class="num">Jurisdicciones</th><th>Estructurales</th><th>La de más saldo</th></tr>
-{% for c in clientes %}<tr><td>{{ loop.index }}</td><td><a href="{{ url_for('cliente', cuit=c.cuit) }}"><b>{{ c.nombre }}</b></a><br><small class="sutil">{{ c.encargado }}</small></td>
+{% for c in clientes %}<tr><td>{{ loop.index }}</td><td><a href="{{ url_for('cliente', cuit=c.cuit) }}"><b>{{ c.nombre }}</b></a><br><small class="sutil">{{ c.encargado }}</small>{% if c.no_coinciden %}<br><small style="color:#b91c1c">⚠ {{ c.no_coinciden }} no coincide(n) con el organismo</small>{% endif %}</td>
 <td class="num"><b>{{ c.saldo|pesos }}</b></td><td class="num">{{ c.jurisdicciones|length }}</td><td>{% if c.estructurales %}<span style="color:#b91c1c">{{ c.estructurales }}</span>{% else %}—{% endif %}</td>
 <td>{{ c.jurisdicciones[0].jurisdiccion }} <small class="sutil">{{ c.jurisdicciones[0].saldo|pesos }}</small></td></tr>
 <tr><td></td><td colspan="5"><details><summary>Ver las {{ c.jurisdicciones|length }} jurisdicciones con saldo a favor</summary>

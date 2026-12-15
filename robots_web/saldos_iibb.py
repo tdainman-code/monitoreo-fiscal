@@ -121,12 +121,27 @@ def ranking(clientes: list[dict]) -> list[dict]:
             a = analizar(serie)
             if a:
                 filas.append({"cuit": cuit, "nombre": c.get("razon_social") or cuit, "encargado": c.get("encargado") or "",
-                              "jurisdiccion": datos.JUR_CM.get(j, j), "fuente": "Convenio", **a})
+                              "jurisdiccion": datos.JUR_CM.get(j, j), "codigo": j, "fuente": "Convenio", **a})
         a = analizar(serie_arba(cuit))
         if a:
             filas.append({"cuit": cuit, "nombre": c.get("razon_social") or cuit, "encargado": c.get("encargado") or "",
                           "jurisdiccion": "Buenos Aires (local)", "fuente": "ARBA", **a})
+    for f in filas:                                    # Gaby 15/12/2026 (Gamparts): el que vale es el del organismo
+        f.update(organismo(f["cuit"], "902" if f["fuente"] == "ARBA" else f.get("codigo") or "", f["saldo"]))
     return sorted(filas, key=lambda f: -f["saldo"])
+
+
+def organismo(cuit: str, jur: str, saldo_ddjj: float) -> dict:
+    """Saldo según el organismo (ARBA cuenta corriente / AGIP CCT) para comparar con el de la DDJJ."""
+    from . import saldo_iibb_org as so
+    if jur not in so.ORGANISMOS:
+        return {"org_estado": "sin_portal", "org_saldo": None}
+    o = so._organismo(cuit, jur)
+    if not o:
+        return {"org_estado": "no_anda" if so._error(cuit, jur) else "sin_clave", "org_saldo": None}
+    tol = max(so.TOLERANCIA_PESOS, so.TOLERANCIA_PCT * max(abs(saldo_ddjj), abs(o["saldo"])))
+    return {"org_estado": "coincide" if abs(saldo_ddjj - o["saldo"]) <= tol else "no_coincide", "org_saldo": o["saldo"],
+            "org_juicios": o.get("juicios")}
 
 
 def por_cliente(filas: list[dict]) -> list[dict]:
@@ -139,6 +154,7 @@ def por_cliente(filas: list[dict]) -> list[dict]:
         c["saldo"] = round(c["saldo"] + f["saldo"], 2)
         c["jurisdicciones"].append(f)
         c["estructurales"] += 1 if f.get("estructural") else 0
+        c["no_coinciden"] = c.get("no_coinciden", 0) + (1 if f.get("org_estado") == "no_coincide" else 0)
     for c in g.values():
         c["jurisdicciones"].sort(key=lambda f: -f["saldo"])
     return sorted(g.values(), key=lambda c: -c["saldo"])
