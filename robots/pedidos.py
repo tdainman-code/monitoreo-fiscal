@@ -527,7 +527,16 @@ def procesar_rapidos() -> int:
     return len(lista)
 
 
+def antes_de_la_diaria(ahora: dt.datetime | None = None) -> bool:
+    """15/12/2026: la diaria de las 20:00 (lun-vie) no corrió el 12 ni el 14 porque un pedido largo tenía el candado
+    toda la noche. De 19:50 a 20:05 la fila de pedidos no arranca nada nuevo: la diaria toma el candado primero."""
+    ahora = ahora or dt.datetime.now()
+    return ahora.weekday() < 5 and (19 * 60 + 50) <= ahora.hour * 60 + ahora.minute < (20 * 60 + 5)
+
+
 def procesar() -> int:
+    if antes_de_la_diaria():
+        return 0
     lista = _procesar_avisos([(r, p) for r, p in pendientes() if not _no_es_hora(p) and p["robot"] not in RAPIDOS])
     if en_descanso():                                       # 10/12/2026: pausa entre tandas: solo lo pedido a mano
         lista = [(r, p) for r, p in lista if not p.get("reintento")]

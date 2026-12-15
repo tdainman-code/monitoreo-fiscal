@@ -102,6 +102,8 @@ _r = _pe._cortar_colgado(_dt.datetime(2026, 12, 15, 13, 35), matar=lambda: _k.ap
 chk(_r and _k == [1] and [x["estado"] for x in _mem] == ["se cortó", "corriendo"],
     "pedido colgado 9 horas: se corta solo y la fila sigue; el de hace 15 minutos no se toca")
 _pe._estado_leer, _pe._estado_guardar = _lee, _gua
+chk(_pe.antes_de_la_diaria(_dt.datetime(2026, 12, 14, 19, 55)) and not _pe.antes_de_la_diaria(_dt.datetime(2026, 12, 14, 20, 10))
+    and not _pe.antes_de_la_diaria(_dt.datetime(2026, 12, 19, 19, 55)), "de 19:50 a 20:05 (lun-vie) los pedidos le dejan lugar a la diaria")
 correr.TRABAJADORES_DIA = 2
 chk(correr.trabajadores_de_dia(6, _dt.datetime(2026, 12, 14, 11)) == 2, "corrida que arranca de día: 2 navegadores (la web primero)")
 chk(correr.trabajadores_de_dia(6, _dt.datetime(2026, 12, 14, 21)) == 6, "de noche: todos")
