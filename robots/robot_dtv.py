@@ -149,6 +149,8 @@ def _ya_leido(cuit: str, num: str, hoy: dt.date) -> bool:
             d = json.load(fh)
     except (OSError, ValueError):
         return False
+    if not d.get("carga_detalle"):          # 15/12/2026: leído sin el detalle de carga (antes no esperaba la tabla): de nuevo
+        return False
     if (d.get("estado") or "").lower() in ESTADOS_FINALES:
         return True
     if any((c.get("arribo") or {}).get("total") for c in d.get("carga_detalle") or []):
@@ -315,6 +317,7 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
         # leído queda guardado; al volver a pedirlo sigue con los que faltan (los ya leídos no se vuelven a abrir)
         tope = time.time() + TOPE_MIN * 60
         cortado = 0
+        sin_carga_captura: list = []
         for i, x in enumerate(lista):
             if time.time() > tope:
                 cortado = len(lista) - i
@@ -339,7 +342,23 @@ def paso(cuit: str, estado: dict, hoy: dt.date | None = None, maximo: int = 150,
                     page.get_by_text(x["numero"], exact=True).first.click(timeout=15_000)
                 page.get_by_text(re.compile(r"DETALLES DE CARGA", re.I)).first.wait_for(timeout=30_000)
                 arca.pausa(0.8, 1.5)
-                d = leer_detalle(page.inner_text("body"), page.evaluate(JS_FILAS))
+                # 15/12/2026 (Gaby: 46 de 46 DTV sin productos ni kilos): el título está antes que los renglones; se
+                # espera a que llegue algún renglón de carga (hasta 20 s)
+                filas = page.evaluate(JS_FILAS)
+                for _ in range(20):
+                    if leer_carga(filas):
+                        break
+                    page.wait_for_timeout(1000)
+                    filas = page.evaluate(JS_FILAS)
+                d = leer_detalle(page.inner_text("body"), filas)
+                if not d.get("carga_detalle") and not sin_carga_captura:
+                    sin_carga_captura.append(x["numero"])         # una pantalla para ver qué tiene (ver pantalla)
+                    try:
+                        os.makedirs(os.path.join(DATOS, cuit, "capturas"), exist_ok=True)
+                        page.screenshot(path=os.path.join(DATOS, cuit, "capturas",
+                                        f"error_dtv_sin_carga_{dt.datetime.now():%Y%m%d-%H%M%S}.png"), full_page=True)
+                    except Exception:
+                        pass
                 if d["numero"] and d["numero"] != x["numero"]:
                     raise arca.ErrorRobot(f"abrió el DTV {d['numero']} en lugar del {x['numero']}")
                 d.update({"numero": x["numero"], "estado": d["estado"] or x["estado"], "emision": x["emision"],
