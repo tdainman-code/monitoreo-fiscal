@@ -26,7 +26,8 @@
 <h2 id="dtv">Mercadería recibida (DTV de SENASA, últimos {{ dtv.dias }} días)</h2>
 <div class="caja" style="padding:10px">
 <form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="bajar_dtv">
-<button>🚚 Bajar DTV del último mes</button></form>
+🚚 Bajar DTV de <select name="meses"><option value="1">el último mes</option><option value="3" selected>3 meses</option><option value="6">6 meses</option><option value="12">12 meses</option></select>
+<button>Bajar DTV</button></form>
 <form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="bajar_anio">
 <button class="gris">📥 Bajar el año (Libro IVA, Mis Comprobantes y DTV)</button></form>
 <span class="sutil">{% if dtv.ultima %}Última lectura: {{ dtv.ultima }}{% else %}Todavía no se bajaron (el robot entra al SIGDTV con la clave fiscal del puestero).{% endif %}</span>

@@ -200,6 +200,26 @@ ok(all(cl.get(u).status_code == 200 for u in (f"/puesto/{C2}", f"/puesto/{C2}/es
    "puesto: ficha, estadística, plan y referencia del mercado")
 r_dtv = cl.post(f"/puesto/{C2}", data={"csrf": token(cl.get(f"/puesto/{C2}").text), "accion": "bajar_dtv"})
 ok(r_dtv.status_code == 302 and "Mercadería recibida" in cl.get(f"/puesto/{C2}").text, "puesto: botón Bajar DTV y bloque de mercadería recibida")
+from robots_web import pedidos as _wp  # noqa: E402
+_pp = [x for x in _wp.pendientes() if x.get("robot") == "dtv" and x.get("cuit") == C2]
+_guard = {}                                              # los DTV de C2 que ya esperan (no se pide dos veces)
+for _f in os.listdir(_wp.PEDIDOS):
+    try:
+        _j = json.load(open(os.path.join(_wp.PEDIDOS, _f)))
+    except (ValueError, OSError):
+        continue
+    if _j.get("robot") == "dtv" and _j.get("cuit") == C2:
+        _guard[_f] = open(os.path.join(_wp.PEDIDOS, _f)).read()
+        os.remove(os.path.join(_wp.PEDIDOS, _f))
+_antes = set(os.listdir(_wp.PEDIDOS))
+cl.post(f"/puesto/{C2}", data={"csrf": token(cl.get(f"/puesto/{C2}").text), "accion": "bajar_dtv", "meses": "3"})
+_nuevos = set(os.listdir(_wp.PEDIDOS)) - _antes
+_p3 = [x for x in _wp.pendientes() if x.get("robot") == "dtv" and x.get("cuit") == C2 and x.get("meses") == 3]
+ok(_pp and _p3, f"puesto: DTV de 3 meses ({_p3[:1]})")
+for _f in _nuevos:
+    os.remove(os.path.join(_wp.PEDIDOS, _f))
+for _f, _t in _guard.items():
+    open(os.path.join(_wp.PEDIDOS, _f), "w").write(_t)
 import io as _io  # noqa: E402
 _av = "Tropical de Prueba\n\nCliente:  PUESTERO INVENTADO\nFec.Env.;Descripcion;Cantidad;Precio;Nu.Guia\n29/11/2026;BANANA ECUADOR CAJA 20 KG;10;20000;0017-00000001\n"
 r_av = cl.post("/puesto/avisos", data={"csrf": token(cl.get("/puesto/avisos").text), "accion": "leer",

@@ -142,11 +142,23 @@ def registrar(app, A):
                       "error" if mal else "ok")
                 return redirect(url_for("puesto_ficha", cuit=cuit))
             if request.form.get("accion") == "bajar_dtv":          # 12/12/2026: SIGDTV (SENASA) con la clave fiscal
-                try:
-                    A.pedidos.encolar(cuit, "dtv", session["usuario"])
-                    flash("Pedidos los DTV del último mes: los baja el robot en la próxima tanda de pedidos", "ok")
+                try:                                       # 15/12/2026 (Gaby): elegir de cuántos meses
+                    meses = int(request.form.get("meses") or 1)
+                    meses = meses if meses in (1, 3, 6, 12) else 1
+                    if meses == 1:
+                        A.pedidos.encolar(cuit, "dtv", session["usuario"])
+                    else:
+                        A.pedidos.encolar(cuit, "dtv", session["usuario"], periodo=dt.date.today().strftime("%Y-%m"), meses=meses)
+                    flash(f"Pedidos los DTV de {'el último mes' if meses == 1 else f'los últimos {meses} meses'}: los baja el "
+                          "robot en la próxima tanda de pedidos (cada pedido corta a los 90 min; si falta, pedirlo otra vez y "
+                          "sigue desde donde quedó)", "ok")
                 except A.pedidos.ErrorPedido as e:
                     flash(str(e), "error")
+                volver = request.form.get("volver") or ""        # 15/12/2026: también desde la lista y la estadística
+                if volver == "inicio":
+                    return redirect(url_for("puesto_inicio"))
+                if volver == "estadistica":
+                    return redirect(url_for("puesto_estadistica", cuit=cuit) + "#dtv")
                 return redirect(url_for("puesto_ficha", cuit=cuit) + "#dtv")
             try:
                 pu.guardar_ficha(cuit, request.form.to_dict())

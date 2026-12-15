@@ -54,6 +54,9 @@ Faltan {{ e.faltan|length }} mes(es) de Libro IVA: {{ e.faltan|join(', ') }}. <b
 <h2 id="ranking">Qué compra y qué vende (últimos {{ rk.dias }} días)</h2>
 <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
 <div class="caja" style="padding:10px;min-width:260px"><b>Compra · DTV (kilos)</b>
+<div id="dtv" style="margin:4px 0 8px"><form method="post" action="{{ url_for('puesto_ficha', cuit=c.cuit) }}" style="display:inline-flex;gap:4px;align-items:center"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="bajar_dtv"><input type="hidden" name="volver" value="estadistica">
+<select name="meses" title="De cuántos meses"><option value="1">último mes</option><option value="3" selected>3 meses</option><option value="6">6 meses</option><option value="12">12 meses</option></select><button class="gris">🚚 Bajar DTV</button></form></div>
+
 {% if rk.dtv %}<table class="tabla">{% for k, v in rk.dtv %}<tr><td>{{ loop.index }}. {{ k }}</td><td class="num">{{ '{:,.0f}'.format(v.kilos).replace(',', '.') }} kg</td><td class="num sutil">{{ v.dtv }} DTV</td></tr>{% endfor %}</table>
 {% elif dtv_ult.fecha %}<p class="sutil">Última lectura de SIGDTV: {{ dtv_ult.fecha }} · {{ dtv_ult.en_lista or 0 }} DTV en la lista, {{ dtv_ult.leidos or 0 }} leídos{% if dtv_ult.errores %}, {{ dtv_ult.errores|length }} con error ({{ dtv_ult.errores[0] }}){% endif %}.
 {% if not dtv_ult.en_lista %} SENASA no muestra DTV a su nombre en ese período (¿recibe la mercadería a nombre de otro? ¿falta la delegación de SIGDTV?).{% else %} Ninguno con carga en los últimos {{ rk.dias }} días.{% endif %}
