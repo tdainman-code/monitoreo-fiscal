@@ -482,7 +482,10 @@ def _cortar_colgado(ahora: dt.datetime | None = None, matar=None) -> str:
             largos.append((x, ya))
     if not largos:
         return ""
-    (matar or _matar_pedidos)()
+    if matar:
+        matar()
+    elif os.path.realpath(PUBLICO).startswith("/var/lib/robots"):   # solo en el servidor de verdad, nunca en una prueba
+        _matar_pedidos()
     for x, ya in largos:
         x.update(estado="se cortó", detalle=f"llevaba {round(ya)} min sin terminar: se cortó solo para que sigan los demás "
                  "pedidos (lo que alcanzó a leer quedó guardado); volver a pedirlo",

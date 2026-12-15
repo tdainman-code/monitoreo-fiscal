@@ -108,7 +108,10 @@ escribir(f"{R}/publico/clientes.json", [{"cuit": C, "razon_social": "GONCALVES V
 open(f"{R}/ejecuciones.jsonl", "w").write(json.dumps({"fecha": "2026-11-15T21:31:00", "robot": "todo", "cuit": C,
                                                       "estado": "OK", "alertas": 29}) + "\n")
 os.environ.update(ROBOTS_RAIZ=R, ROBOTS_WEB_DATOS=os.path.join(R, "web"), ROBOTS_WEB_HTTP="1", ROBOTS_BANDEJA=BANDEJA,
-                  ROBOTS_DATOS=D, ROBOTS_PUBLICO=os.path.join(R, "publico"))
+                  ROBOTS_DATOS=D, ROBOTS_PUBLICO=os.path.join(R, "publico"),
+                  # 15/12/2026: candados propios desde el principio (en el servidor un pedido real colgado tenía los de
+                  # /tmp y la prueba se quedaba esperando: «se cortó por tiempo, más de 60 minutos»)
+                  ROBOTS_CANDADOS_ARCA=os.path.join(R, "candados_arca"), ROBOTS_CANDADO=os.path.join(R, "candado.lock"))
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
