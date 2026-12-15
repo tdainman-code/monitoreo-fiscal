@@ -139,8 +139,7 @@ def organismo(cuit: str, jur: str, saldo_ddjj: float) -> dict:
     o = so._organismo(cuit, jur)
     if not o:
         return {"org_estado": "no_anda" if so._error(cuit, jur) else "sin_clave", "org_saldo": None}
-    tol = max(so.TOLERANCIA_PESOS, so.TOLERANCIA_PCT * max(abs(saldo_ddjj), abs(o["saldo"])))
-    return {"org_estado": "coincide" if abs(saldo_ddjj - o["saldo"]) <= tol else "no_coincide", "org_saldo": o["saldo"],
+    return {"org_estado": "no_coincide" if so.difiere(saldo_ddjj, o["saldo"]) else "coincide", "org_saldo": o["saldo"],
             "org_juicios": o.get("juicios")}
 
 

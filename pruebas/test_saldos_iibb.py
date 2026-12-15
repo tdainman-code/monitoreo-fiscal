@@ -57,5 +57,7 @@ _e = {f["jur"]: f["estado"] for f in _so.comparar(_c)["filas"]}
 chk(_e == {"901": "coincide", "902": "no_coincide", "904": "sin_portal"}, f"organismo vs DDJJ: coincide / no coincide / sin portal ({_e})")
 _a = _so.avisos(_c)
 chk(len(_a) == 1 and "juicio" in _a[0]["texto"] and "no coincide" in _a[0]["texto"], "aviso al encargado: no coincide, con juicios")
+chk(_so.difiere(7668510.62, 7607700.98) and not _so.difiere(1558214.04, 1558214.00),
+    "Gun Part: CABA DDJJ 7.668.510,62 vs AGIP 7.607.700,98 no coincide; Buenos Aires 1.558.214,04 vs ARBA 1.558.214,00 sí")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

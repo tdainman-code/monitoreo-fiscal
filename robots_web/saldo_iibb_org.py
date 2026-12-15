@@ -22,6 +22,15 @@ ORGANISMOS = {"902": ("ARBA", "ARBA"), "901": ("AGIP", "AGIP")}      # jurisdicc
 ROBOT = {"902": "arba_dfe", "901": "agip"}
 
 
+def difiere(ddjj: float, org: float) -> bool:
+    """Gaby 15/12/2026: no coinciden si la diferencia pasa los $25.000 o el 2 % (Gun Part: DDJJ 7.668.510,62 contra AGIP
+    7.607.700,98: $60.809 de diferencia, 0,8 % → no coincide). Menos de $1.000 nunca es diferencia (redondeos)."""
+    dif = abs(ddjj - org)
+    if dif < 1000:
+        return False
+    return dif > TOLERANCIA_PESOS or dif > TOLERANCIA_PCT * max(abs(ddjj), abs(org))
+
+
 def _leer(ruta):
     try:
         with open(ruta, encoding="utf-8") as f:
@@ -110,8 +119,7 @@ def comparar(cuit: str) -> dict:
             continue
         d0, o0 = d or 0.0, o["saldo"]
         dif = round(d0 - o0, 2)
-        tol = max(TOLERANCIA_PESOS, TOLERANCIA_PCT * max(abs(d0), abs(o0)))
-        ok = abs(dif) <= tol
+        ok = not difiere(d0, o0)
         texto = "coincide" if ok else (
             f"El saldo a favor de la DDJJ ({_pesos(d0)}) no coincide con el del organismo ({_pesos(o0)}). Si el "
             "organismo compensó o imputó ese saldo, la DDJJ lo está arrastrando mal: corregir en la próxima DDJJ.")
