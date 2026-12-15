@@ -54,6 +54,8 @@ $TAG corridas pedidas desde la web
 * * * * * cd \$HOME/app && flock -n /tmp/robots_pedidos.lock $OOM xvfb-run -a $PY -m robots.pedidos >> \$HOME/logs/pedidos.log 2>&1 $TAG
 $TAG pedidos que no usan el navegador: certificado y facturas por web service, mails, destrabar (08/12/2026)
 * * * * * cd \$HOME/app && flock -n /tmp/robots_pedidos_rapidos.lock $PY -m robots.pedidos rapidos >> \$HOME/logs/pedidos_rapidos.log 2>&1 $TAG
+$TAG pedidos colgados (mas de 2 h 30): se cortan solos para que la fila siga (15/12/2026)
+*/5 * * * * cd \$HOME/app && flock -n /tmp/robots_pedidos_vigilar.lock $PY -m robots.pedidos vigilar >> \$HOME/logs/pedidos_vigilar.log 2>&1 $TAG
 $TAG avisos de cuotas impagas (4 y 15 dias) y cola de mails
 */30 * * * * cd \$HOME/app && $PY -m robots.avisos evaluar >> \$HOME/logs/avisos.log 2>&1 $TAG
 $TAG biblioteca mensual (Mis Comprobantes, Portal IVA, DDJJ IVA): si el disco pasa del 85%, se borra lo anterior a 12 meses

@@ -502,7 +502,8 @@ def _matar_pedidos() -> None:
     hijos: dict[int, list[int]] = {}
     for pid, pp, _ in procs:
         hijos.setdefault(pp, []).append(pid)
-    pend = [pid for pid, _, cmd in procs if pid != yo and re.search(r"robots[./]pedidos", cmd) and "rapidos" not in cmd]
+    pend = [pid for pid, _, cmd in procs if pid != yo and re.search(r"robots[./]pedidos", cmd)
+            and "rapidos" not in cmd and "vigilar" not in cmd]
     matar = set()
     while pend:
         x = pend.pop()
@@ -693,7 +694,9 @@ def _correr_lista(lista, rapido: bool = False) -> int:
 
 if __name__ == "__main__":
     import sys as _sys
-    if len(_sys.argv) > 1 and _sys.argv[1] == "rapidos":
+    if len(_sys.argv) > 1 and _sys.argv[1] == "vigilar":         # 15/12/2026: aparte, por si se cuelga un rápido
+        print(_cortar_colgado() or "sin pedidos colgados")
+    elif len(_sys.argv) > 1 and _sys.argv[1] == "rapidos":
         print(f"{procesar_rapidos()} pedido(s) rápido(s) procesado(s)")
     else:
         print(f"{procesar()} pedido(s) procesado(s)")
