@@ -208,6 +208,13 @@ def revisiones(cuit: str, cm: dict | None, scth: dict | None, agip: dict | None 
             clave = f"{org}:{cuit}:" + re.sub(r"[^\w.:-]", "", (a["tipo"].split(":")[1] + ":" + "".join(re.findall(r"\d", a["texto"]))[:24]))[:58]
             out.append({"clave": clave, "tema": a["tipo"], "id_sec": "historica",
                         "texto": a["texto"], "importe": None, "a_favor": None, "visto": vis.get(clave)})
+    try:                                               # IIBB: saldo a favor DDJJ contra organismo (Gaby 15/12/2026)
+        from . import saldo_iibb_org
+        for a in saldo_iibb_org.avisos(cuit):
+            out.append({"clave": a["clave"], "tema": a["tema"], "id_sec": "iibb", "texto": a["texto"],
+                        "importe": None, "a_favor": None, "visto": vis.get(a["clave"])})
+    except Exception:
+        pass
     if scth and scth.get("saldos_recuperar"):          # pagos mal hechos: reimputar con el F.399 (Gaby 19/11/2026)
         sr = scth["saldos_recuperar"]
         clave = f"sld:{cuit}:{round(scth.get('saldos_recuperar_total') or 0)}:{len(sr)}"

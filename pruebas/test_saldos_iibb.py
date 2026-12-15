@@ -44,5 +44,18 @@ chk(a["saldo"] == 1780 and a["desde"] == "2025-11" and a["variacion"] == 720 and
     and "SIRCREB" in a["sugerencia"], "A: estructural por SIRCREB, creció en 12 meses, qué pedir")
 chk(not b["estructural"] and b["variacion"] < 0 and "consumiendo" in b["sugerencia"], "B: saldo que se va consumiendo")
 chk(all(f["jurisdiccion"] != "CABA" or f["nombre"] != "A SA" for f in r), "sin saldo a favor no entra al ranking")
+# 15/12/2026 (Gaby, caso Gamparts): saldo del organismo contra el de la DDJJ
+from robots_web import saldo_iibb_org as _so
+_c = "30711111118"; _b = os.path.join(datos.DATOS, _c)
+for _d in ("sifere", "arba_dfe/2026-12-14", "agip/2026-12-14"):
+    os.makedirs(os.path.join(_b, _d), exist_ok=True)
+json.dump({"jurisdicciones": {"902": {"liquidacion": {"favor_contribuyente": 500000}}, "901": {"liquidacion": {"favor_contribuyente": 120000}},
+           "904": {"liquidacion": {"favor_contribuyente": 30000}}}}, open(os.path.join(_b, "sifere", "2026-11.json"), "w"))
+json.dump({"fecha": "2026-12-14", "cuenta": {"saldo_favor_total": 80000, "juicios": True}}, open(os.path.join(_b, "arba_dfe/2026-12-14/resultado.json"), "w"))
+json.dump({"fecha": "2026-12-14", "cct": {"saldo_favor": 119000, "saldo_deudor": 0}}, open(os.path.join(_b, "agip/2026-12-14/resultado.json"), "w"))
+_e = {f["jur"]: f["estado"] for f in _so.comparar(_c)["filas"]}
+chk(_e == {"901": "coincide", "902": "no_coincide", "904": "sin_portal"}, f"organismo vs DDJJ: coincide / no coincide / sin portal ({_e})")
+_a = _so.avisos(_c)
+chk(len(_a) == 1 and "juicio" in _a[0]["texto"] and "no coincide" in _a[0]["texto"], "aviso al encargado: no coincide, con juicios")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

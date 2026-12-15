@@ -15,6 +15,7 @@ from functools import wraps
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for)
 
 from . import analisis, asientos, claves, datos, pedidos, usuarios
+from . import saldo_iibb_org as _saldo_iibb_org  # noqa: E402  (15/12/2026: saldo IIBB organismo vs DDJJ)
 
 app = Flask(__name__)
 
@@ -2364,7 +2365,7 @@ def biblioteca_cliente(cuit):
     capturas = sorted(glob.glob(os.path.join(datos.DATOS, cuit, "capturas", "*.png")), key=os.path.getmtime, reverse=True)[:12]
     capturas = [{"nombre": os.path.basename(x), "fecha": datetime.fromtimestamp(os.path.getmtime(x)).strftime("%d/%m %H:%M")}
                 for x in capturas]
-    return render_template("biblioteca_cliente.html", c=info, meses=meses, fuentes=bib.FUENTES, elegidas=elegidas, diag=diag,
+    return render_template("biblioteca_cliente.html", saldo_iibb=_saldo_iibb_org.comparar(cuit), c=info, meses=meses, fuentes=bib.FUENTES, elegidas=elegidas, diag=diag,
                            capturas=capturas, conciliaciones=bib.conciliaciones(cuit), guardados=bib.meses_guardados(cuit),
                            convenio=bib.convenio_meses(cuit), constancias=bib.constancias(cuit), texto_robot=bib.TEXTO_ROBOT,
                            por_defecto=not isinstance(dc.get("importables"), list), estados=bib.ESTADOS)

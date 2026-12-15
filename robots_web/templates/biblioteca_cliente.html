@@ -4,6 +4,16 @@
 <h1>Biblioteca de archivos</h1>
 <p class="sutil">Retenciones, percepciones y más · AGIP · ARCA · ARBA · Otros — siempre los 2 últimos meses</p>
 <p><a class="boton gris chico" href="{{ url_for('cm05_cliente', cuit=c.cuit) }}">📑 CM05: papeles de trabajo (ingresos y gastos por jurisdicción)</a></p>
+{% if saldo_iibb and saldo_iibb.filas %}<section class="mes-bib"><h2>IIBB: saldo a favor según el organismo y según la DDJJ</h2>
+<p class="sutil">El que vale es el del organismo (ARBA: cuenta corriente · AGIP: Cuenta Corriente Tributaria). DDJJ: {{ saldo_iibb.fuente_ddjj or '—' }}.</p>
+<table class="tabla"><thead><tr><th>Jurisdicción</th><th class="num">Según el organismo</th><th class="num">Según la DDJJ</th><th class="num">Diferencia</th><th></th></tr></thead><tbody>
+{% for f in saldo_iibb.filas %}<tr>
+<td>{{ f.jur }} {{ f.nombre }}</td>
+<td class="num">{% if f.organismo is not none %}{{ f.organismo|pesos }}{% if f.fecha_organismo %}<br><span class="sutil">al {{ f.fecha_organismo }}</span>{% endif %}{% elif f.estado == 'sin_portal' %}<span class="sutil">sin verificar en el organismo</span>{% else %}<span style="color:#b91c1c">{{ 'No anda la clave' if f.estado == 'no_anda' else 'Sin clave cargada' }}</span><br><a class="boton chico" href="{{ url_for('cliente_claves', cuit=c.cuit) }}">Cargar la clave</a>{% endif %}</td>
+<td class="num">{{ f.ddjj|pesos if f.ddjj is not none else '—' }}{% if f.organismo is none %}<br><span class="sutil">sin verificar en el organismo</span>{% endif %}</td>
+<td class="num">{{ f.diferencia|pesos if f.diferencia is not none else '' }}</td>
+<td>{% if f.estado == 'coincide' %}<span style="color:#15803d">✓ coincide</span>{% elif f.estado == 'no_coincide' %}<span style="color:#b91c1c">⚠ {{ f.texto }}</span>{% elif f.estado in ('no_anda', 'sin_clave') %}<span class="sutil">{{ f.texto }}</span>{% endif %}</td>
+</tr>{% endfor %}</tbody></table></section>{% endif %}
 {% if diag %}<section class="mes-bib"><h2>Diagnóstico por listado</h2>
 <table class="tabla"><thead><tr><th>Listado</th><th>Último intento</th><th>Resultado</th><th>Pasos</th><th></th></tr></thead><tbody>
 {% for d in diag %}<tr><td>{{ d.nombre }}</td><td class="sutil" data-l="Último intento">{{ d.fecha or '—' }}</td>
