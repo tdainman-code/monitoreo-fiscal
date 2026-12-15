@@ -32,8 +32,8 @@
   {
     "id": "srv-esperando",
     "area": "Servidor",
-    "texto": "El cuadro «Esperando para instalarse» de Sistema no se ve: revisarlo con la consola",
-    "hecho": false
+    "texto": "El cuadro «Esperando para instalarse» de Sistema ya se ve (15/12: el instalador corría una copia vieja de sí mismo)",
+    "hecho": true
   },
   {
     "id": "srv-ia",
@@ -141,6 +141,36 @@
     "id": "otros",
     "area": "Otros",
     "texto": "Alertas de deuda por cliente (Mariela), personal doméstico, exclusión de IVA de importadores, repositorio de actas, CM05 con un caso real",
+    "hecho": false
+  },
+  {
+    "id": "srv-vultr-usuario",
+    "area": "Servidor",
+    "texto": "Tommy: usuario propio de Vultr para Gaby (solo «Manage Servers») para usar la consola sin depender de él",
+    "hecho": false
+  },
+  {
+    "id": "srv-dominio",
+    "area": "Servidor",
+    "texto": "Opcional: nombre propio para la web (p. ej. monitoreo.estudiomancovsky.com.ar) para no depender de sslip.io / nip.io",
+    "hecho": false
+  },
+  {
+    "id": "srv-diaria-1512",
+    "area": "Servidor",
+    "texto": "Revisar el 16/12 a la mañana que la corrida diaria del 15/12 haya corrido (no corrió el 12 ni el 14)",
+    "hecho": false
+  },
+  {
+    "id": "vep-reintentar",
+    "area": "Facturador",
+    "texto": "VEP de deuda de Guido (3 clientes): volver a pedirlos cuando esté la versión 1f9891e (medios de pago en otro marco)",
+    "hecho": false
+  },
+  {
+    "id": "dtv-repedir",
+    "area": "Puesteros",
+    "texto": "Volver a pedir DTV de los puesteros leídos con el robot viejo (Belvedere, Ormart y el resto) para que tengan kilos",
     "hecho": false
   }
 ]
