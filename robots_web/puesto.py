@@ -75,34 +75,58 @@ def pv_otras(cuit: str) -> set[int]:
     return {int(x) for x in (puestero(cuit).get("pv_otras") or []) if str(x).isdigit()}
 
 
-def inscripcion_otras_actividades(cuit: str, meses: int = 12, hasta: dt.date | None = None) -> list[str]:
-    """Gaby 13/12/2026: si el puestero factura al 21 % (fletes…) o tiene puntos de venta de otras actividades, que la
-    actividad esté inscripta en ARCA (Sistema Registral / constancia) y en Convenio (SIFERE). Transporte = NAES 49xxxx."""
+# Gaby 15/12/2026: el control no es «transporte»: es frutas y verduras contra el resto. Un puestero puede tener con el
+# mismo CUIT fletes, una tienda de ropa, etc. Actividades de frutas y verduras (NAES F-883): cultivo de hortalizas y
+# frutas (011, 012), intermediación/consignación de productos agropecuarios (4610), venta al por mayor de alimentos
+# (4631) y venta al por menor de alimentos (4721).
+FRUTAS_VERDURAS = ("011", "012", "4610", "4631", "4721")
+
+
+def es_frutas_verduras(codigo: str) -> bool:
+    return str(codigo or "").lstrip("0").zfill(6).startswith(FRUTAS_VERDURAS)
+
+
+def inscripcion_otras_actividades(cuit: str, meses: int = 12, hasta: dt.date | None = None) -> list[dict]:
+    """Si el puestero factura al 21 % o desde puntos de venta de otras actividades, que tenga inscripta alguna actividad
+    que no sea de frutas y verduras, en ARCA (Sistema Registral / constancia) y en Convenio (SIFERE). Devuelve
+    [{"nivel": "alerta"|"info", "texto"}]: alerta si no tiene ninguna otra inscripta; info con cuáles tiene, para revisar
+    que sea la que factura."""
     hasta = hasta or dt.date.today()
-    hay21, n21 = False, 0
-    otras = pv_otras(cuit)
+    n21 = 0
+    otras_pv = pv_otras(cuit)
     for k in range(meses, 0, -1):
         d = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{_per(hasta.year, hasta.month, -k)}.json"), None) or {}
         for c in d.get("comprobantes_ventas") or []:
             neto, iva = float(c.get("neto") or 0), float(c.get("iva") or 0)
-            if (neto and abs(iva / neto - 0.21) < 0.005) or int(c.get("punto_venta") or 0) in otras:
-                hay21, n21 = True, n21 + 1
-    if not hay21:
+            if (neto and abs(iva / neto - 0.21) < 0.005) or int(c.get("punto_venta") or 0) in otras_pv:
+                n21 += 1
+    if not n21:
         return []
+    que = f"factura otra actividad ({n21} comprobante(s) al 21 % o de otro punto de venta en {meses} meses)"
     al = []
     sr = _leer(datos._ultimo(os.path.join(datos.DATOS, cuit, "sistema_registral", "*.json")) or "", None)
-    cods = [str(a.get("codigo") or "") for a in (sr or {}).get("actividades") or []]
-    if sr is None:
-        al.append(f"factura otra actividad ({n21} comprobante(s) al 21 % o de otro punto de venta en {meses} meses): falta "
-                  "leer el Sistema Registral para ver si la actividad está inscripta en ARCA")
-    elif not any(c.startswith("49") for c in cods):
-        al.append(f"factura otra actividad ({n21} comprobante(s) al 21 % o de otro punto de venta en {meses} meses) y en ARCA "
-                  f"no tiene inscripta ninguna actividad de transporte (49xxxx): actividades {', '.join(cods) or 'sin datos'}")
+    acts = [(str(a.get("codigo") or ""), str(a.get("descripcion") or "")) for a in (sr or {}).get("actividades") or []]
+    if sr is None or not acts:
+        al.append({"nivel": "alerta", "texto": f"{que}: falta leer las actividades inscriptas en ARCA (Sistema Registral o "
+                                                "constancia) para ver si tiene otra además de frutas y verduras"})
+    else:
+        otras = [f"{c} {d}".strip() for c, d in acts if not es_frutas_verduras(c)]
+        if not otras:
+            al.append({"nivel": "alerta", "texto": f"{que} y en ARCA solo tiene inscriptas actividades de frutas y verduras "
+                                                   f"({', '.join(c for c, _ in acts)})"})
+        else:
+            al.append({"nivel": "info", "texto": f"{que}; en ARCA tiene inscriptas otras actividades: {'; '.join(otras)}. "
+                                                 "Revisar que sea la que factura"})
     sif = _leer(datos._ultimo(os.path.join(datos.DATOS, cuit, "sifere", "[0-9][0-9][0-9][0-9]-[0-9][0-9].json")) or "", None)
     if sif:
-        cs = [str(a.get("codigo") or "") for v in (sif.get("jurisdicciones") or {}).values() for a in (v or {}).get("actividades") or []]
-        if cs and not any(c.startswith("49") for c in cs):
-            al.append("en la DJ de Convenio (SIFERE) no declara actividad de transporte (49xxxx): " + ", ".join(sorted(set(cs))))
+        cs = sorted({str(a.get("codigo") or "") for v in (sif.get("jurisdicciones") or {}).values()
+                     for a in (v or {}).get("actividades") or []} - {""})
+        if cs and all(es_frutas_verduras(c) for c in cs):
+            al.append({"nivel": "alerta", "texto": "en la DJ de Convenio (SIFERE) solo declara actividades de frutas y "
+                                                   "verduras: " + ", ".join(cs)})
+        elif cs:
+            al.append({"nivel": "info", "texto": "en la DJ de Convenio (SIFERE) declara además: " +
+                                                 ", ".join(c for c in cs if not es_frutas_verduras(c))})
     return al
 
 

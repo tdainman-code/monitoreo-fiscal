@@ -12,7 +12,7 @@
 {% else %}<p class="sutil">Sin alertas.</p>{% endif %}</div>
 {% else %}<p class="sutil">Todavía no hay datos del Monitoreo para este CUIT (el robot lo da de alta cuando comprueba la clave).</p>{% endif %}
 <h2 id="controles">Controles mensuales (Libros IVA y DJ de Ingresos Brutos)</h2>
-{% for t in inscripcion %}<p style="color:#b91c1c">⛔ Inscripción: {{ t }}</p>{% endfor %}
+{% for t in inscripcion %}{% if t.nivel == 'alerta' %}<p style="color:#b91c1c">⛔ Inscripción: {{ t.texto }}</p>{% else %}<p class="sutil">ℹ Inscripción: {{ t.texto }}</p>{% endif %}{% endfor %}
 <div class="caja" style="padding:10px">
 {% macro m0(v) %}{{ '{:,.0f}'.format(v).replace(',', '.') if v is not none else '—' }}{% endmacro %}
 {% if controles %}<p class="sutil">Criterio del estudio: LP entero en compras y la comisión en ventas. Base de IIBB del consignatario = ventas − LP en compras.</p>

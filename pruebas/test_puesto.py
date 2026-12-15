@@ -302,11 +302,17 @@ _hoy9 = dt.date.today(); _p9 = pu._per(_hoy9.year, _hoy9.month, -1)
 os.makedirs(os.path.join(datos.DATOS, _C9, "libro_iva"), exist_ok=True)
 json.dump(_d9, open(os.path.join(datos.DATOS, _C9, "libro_iva", f"{_p9}.json"), "w"))
 os.makedirs(os.path.join(datos.DATOS, _C9, "sistema_registral"), exist_ok=True)
-json.dump({"actividades": [{"codigo": "462120"}]}, open(os.path.join(datos.DATOS, _C9, "sistema_registral", "2026-12-01.json"), "w"))
+json.dump({"actividades": [{"codigo": "463140"}, {"codigo": "461019"}]}, open(os.path.join(datos.DATOS, _C9, "sistema_registral", "2026-12-01.json"), "w"))
 _i9 = pu.inscripcion_otras_actividades(_C9)
-chk(_i9 and "transporte" in _i9[0], f"factura fletes sin actividad de transporte inscripta: alerta ({_i9})")
-json.dump({"actividades": [{"codigo": "462120"}, {"codigo": "492280"}]}, open(os.path.join(datos.DATOS, _C9, "sistema_registral", "2026-12-02.json"), "w"))
-chk(pu.inscripcion_otras_actividades(_C9) == [], "con la actividad de transporte inscripta: sin alerta")
+chk(_i9 and _i9[0]["nivel"] == "alerta" and "solo tiene inscriptas actividades de frutas y verduras" in _i9[0]["texto"],
+    f"factura al 21 % y solo tiene frutas y verduras inscriptas: alerta ({_i9})")
+json.dump({"actividades": [{"codigo": "463140"}, {"codigo": "477110", "descripcion": "VENTA AL POR MENOR DE ROPA"}]},
+          open(os.path.join(datos.DATOS, _C9, "sistema_registral", "2026-12-02.json"), "w"))
+_i9 = pu.inscripcion_otras_actividades(_C9)
+chk(_i9 and _i9[0]["nivel"] == "info" and "477110" in _i9[0]["texto"],
+    f"con otra actividad inscripta (tienda de ropa): solo mención, no alerta ({_i9})")
+chk(pu.es_frutas_verduras("12490") and pu.es_frutas_verduras("472160") and not pu.es_frutas_verduras("492280"),
+    "códigos de frutas y verduras contra el resto")
 pu.baja(_C9)
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
