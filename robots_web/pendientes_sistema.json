@@ -20,8 +20,8 @@
   {
     "id": "srv-monitor-externo",
     "area": "Servidor",
-    "texto": "Tommy: monitor externo gratuito (UptimeRobot o similar) que pruebe la web cada minuto y avise a Gabriel por mail/WhatsApp",
-    "hecho": false
+    "texto": "Monitor externo UptimeRobot armado por Gaby (15/12): prueba /login cada 5 min y avisa por mail",
+    "hecho": true
   },
   {
     "id": "srv-informes-pesados",
