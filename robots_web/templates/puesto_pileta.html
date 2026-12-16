@@ -1,0 +1,85 @@
+{% extends "base.html" %}{% block titulo %}Bordes de la pileta{% if c %} · {{ c.razon_social }}{% endif %}{% endblock %}
+{% block cuerpo %}
+
+{% if c %}<h1>🏊 Bordes de la pileta · {{ c.razon_social }}</h1>{% else %}<h1>🏊 Bordes de la pileta · todos los puesteros</h1>{% endif %}
+<p class="sutil">Mide cuánta plata entra, cuánto compra y cuánto vende cada mes, contra lo facturado. <b>No emite nada.</b>
+Las acreditaciones son un <b>piso</b>: salen de las retenciones SIRCREB / SIRCUPA, y hay acreditaciones que no sufren retención (cuentas propias, préstamos…).
+<a href="{{ url_for('puesto_precios') }}">Precios de referencia</a>{% if c %} · <a href="{{ url_for('puesto_ficha', cuit=c.cuit) }}">margen del puestero en la ficha</a>{% endif %}</p>
+
+{% if c %}
+{% set m = r.meses %}
+{% set ks = m|list %}
+{% set P = r.propuesta %}
+<h2>Propuesta para el plan de {{ P.periodo }}</h2>
+<div class="caja" style="padding:12px">
+<table class="tabla"><tbody>
+<tr><td>Compras valorizadas al día (DTV-e × precio de referencia, o LP)</td><td class="num">{{ P.compras_al_dia.total|pesos }}</td></tr>
+<tr><td>Proyectadas al mes</td><td class="num">{{ P.compras_proyectadas|pesos }}</td></tr>
+<tr><td>Venta estimada del mes (+ {{ '%g'|format(r.margen * 100) }} % de margen)</td><td class="num">{{ P.venta_estimada|pesos }}</td></tr>
+<tr><td>Acreditaciones del último mes con dato{% if P.acreditaciones_ref.periodo %} ({{ P.acreditaciones_ref.periodo }}){% endif %}</td><td class="num">{{ P.acreditaciones_ref.total|pesos }}</td></tr>
+<tr><td><b>Base</b> (la mayor de las dos)</td><td class="num"><b>{{ P.base|pesos }}</b></td></tr>
+<tr><td>Reserva para compradores habituales (retiros que se facturan por semana o por mes)</td><td class="num">− {{ P.reserva.total|pesos }}</td></tr>
+<tr><td><b>Meta propuesta a consumidor final</b></td><td class="num"><b>{{ P.meta_cf|pesos }}</b></td></tr>
+</tbody></table>
+{% if P.compras_al_dia.kg_sin_precio %}<p style="color:#b45309">⚠ {{ '{:,.0f}'.format(P.compras_al_dia.kg_sin_precio).replace(',', '.') }} kg de este mes sin precio de referencia: no suman. Cargá los precios.</p>{% endif %}
+{% if P.confirmada %}<p style="color:#15803d">✓ Confirmada: {{ P.confirmada.monto|pesos }} por {{ P.confirmada.por }} el {{ P.confirmada.fecha }}. El plan del mes y la facturación nocturna usan esta meta.</p>
+<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="anular"><input type="hidden" name="periodo" value="{{ P.periodo }}"><button class="gris">Anular la meta confirmada</button></form>{% endif %}
+<form method="post" style="margin-top:8px"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="confirmar"><input type="hidden" name="periodo" value="{{ P.periodo }}">
+<label>Meta a consumidor final de {{ P.periodo }} $ <input name="monto" value="{{ '%.2f'|format(P.confirmada.monto if P.confirmada else P.meta_cf) }}" style="width:140px"></label>
+<button>{{ 'Cambiar la meta' if P.confirmada else 'Confirmar la meta (Liz)' }}</button></form>
+<p class="sutil">Hasta que se confirma, el plan del mes sigue con su estimación de siempre. Confirmada, la facturación nocturna reparte esta meta (menos lo ya facturado a consumidor final) en los días que quedan.</p>
+{% if P.reserva.compradores %}<details><summary>Compradores habituales reservados ({{ P.reserva.compradores|length }})</summary>
+<table class="tabla"><thead><tr><th>CUIT</th><th class="num">Promedio mensual (3 meses)</th><th class="num">Ya facturado este mes</th><th class="num">Reserva</th></tr></thead><tbody>
+{% for x in P.reserva.compradores %}<tr><td>{{ x.cuit }}</td><td class="num">{{ x.promedio|pesos }}</td><td class="num">{{ x.ya|pesos }}</td><td class="num">{{ x.reserva|pesos }}</td></tr>{% endfor %}</tbody></table></details>{% endif %}
+</div>
+
+<h2>12 meses</h2>
+{% set ns2 = namespace(mx=1) %}{% for k in ks %}{% for v in [m[k].venta_estimada, m[k].facturado, m[k].acreditaciones.total, m[k].compras.total] %}{% if v > ns2.mx %}{% set ns2.mx = v %}{% endif %}{% endfor %}{% endfor %}
+<svg viewBox="0 0 640 200" style="width:100%;max-width:760px;height:auto" role="img" aria-label="12 meses: venta estimada, facturado, acreditaciones y compras">
+  <line x1="60" y1="170" x2="630" y2="170" stroke="#cbd5e1"/><line x1="60" y1="20" x2="60" y2="170" stroke="#cbd5e1"/>
+  {% for t in [0, 0.5, 1] %}<text x="54" y="{{ 170 - t * 150 + 4 }}" font-size="10" text-anchor="end" fill="#64748b">{{ '{:,.1f}'.format(ns2.mx * t / 1000000) }} M</text>
+  <line x1="60" y1="{{ 170 - t * 150 }}" x2="630" y2="{{ 170 - t * 150 }}" stroke="#f1f5f9"/>{% endfor %}
+  {% for s, color in [('est', '#7c3aed'), ('fact', '#2563eb'), ('acr', '#16a34a'), ('comp', '#d97706')] %}
+  <polyline fill="none" stroke="{{ color }}" stroke-width="2" points="{% for k in ks %}{% set v = m[k].venta_estimada if s == 'est' else (m[k].facturado if s == 'fact' else (m[k].acreditaciones.total if s == 'acr' else m[k].compras.total)) %}{% if v %}{{ 60 + (loop.index0 * 570 / ((ks|length - 1) or 1)) }},{{ 170 - v / ns2.mx * 150 }} {% endif %}{% endfor %}"/>
+  {% endfor %}
+  {% for k in ks %}<text x="{{ 60 + (loop.index0 * 570 / ((ks|length - 1) or 1)) }}" y="186" font-size="9" text-anchor="middle" fill="#64748b">{{ k[5:] }}/{{ k[2:4] }}</text>{% endfor %}
+</svg>
+<p class="sutil"><span style="color:#7c3aed">■</span> venta estimada · <span style="color:#2563eb">■</span> ventas facturadas · <span style="color:#16a34a">■</span> acreditaciones (piso) · <span style="color:#d97706">■</span> compras valorizadas</p>
+
+<h3>Acreditaciones (desagiadas de las retenciones)</h3>
+<table class="tabla"><thead><tr><th>Mes</th><th class="num">Alícuota SIRCREB</th><th class="num">Bancos (SIRCREB)</th><th class="num">Mercado Pago y billeteras (SIRCUPA)</th><th class="num">Impuesto al cheque</th><th class="num">Cargadas a mano</th><th class="num">Total (piso)</th></tr></thead><tbody>
+{% for k in ks %}{% set a = m[k].acreditaciones %}<tr><td>{{ k }}</td><td class="num">{{ '%g %%'|format(a.alicuota) if a.alicuota else ('sin dato' if not a.hay_dato else '—') }}</td>
+<td class="num">{{ a.bancos.acreditado|pesos if a.bancos.acreditado else '—' }}<br><span class="sutil">retenido {{ a.bancos.retenido|pesos }}</span></td>
+<td class="num">{{ a.billeteras.acreditado|pesos if a.billeteras.acreditado else '—' }}<br><span class="sutil">retenido {{ a.billeteras.retenido|pesos }}</span></td>
+<td class="num sutil">pendiente</td><td class="num">{{ a.manual|pesos if a.manual else '—' }}</td><td class="num"><b>{{ a.total|pesos if a.total else '—' }}</b></td></tr>{% endfor %}</tbody></table>
+<p class="sutil">Acreditado = retenido ÷ alícuota del padrón de ese mes. Las cuentas CVU (Mercado Pago y billeteras) son SIRCUPA. El impuesto al cheque queda pendiente: el Monitoreo todavía no baja esa percepción. Entre lo del padrón y lo cargado a mano se toma lo mayor.</p>
+
+<h3>Compras, venta estimada y facturado</h3>
+<table class="tabla"><thead><tr><th>Mes</th><th class="num">Kg DTV-e</th><th class="num">Valor con LP</th><th class="num">Valor con precio de referencia</th><th class="num">Compras valorizadas</th><th class="num">Venta estimada</th><th class="num">Consumidor final</th><th class="num">Terceros identificados</th><th class="num">Resto (clientes y puesteros)</th><th class="num">Total facturado</th><th class="num">Diferencia a documentar a CF</th></tr></thead><tbody>
+{% for k in ks %}{% set x = m[k] %}<tr><td>{{ k }}</td><td class="num">{{ '{:,.0f}'.format(x.compras.kilos).replace(',', '.') if x.compras.kilos else '—' }}{% if x.compras.kg_sin_precio %}<br><span style="color:#b45309" title="kilos sin precio de referencia">{{ '{:,.0f}'.format(x.compras.kg_sin_precio).replace(',', '.') }} sin precio</span>{% endif %}</td>
+<td class="num">{{ x.compras.valor_lp|pesos }}</td><td class="num">{{ x.compras.valor_ref|pesos }}</td><td class="num"><b>{{ x.compras.total|pesos }}</b></td>
+<td class="num">{{ x.venta_estimada|pesos }}</td><td class="num">{{ x.ventas.cf|pesos }}</td><td class="num">{{ x.ventas.terceros|pesos }}</td><td class="num">{{ x.resto|pesos }}</td><td class="num">{{ x.facturado|pesos }}</td>
+<td class="num">{% if x.diferencia_cf %}<span style="color:#b91c1c">{{ x.diferencia_cf|pesos }}</span>{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table>
+<p class="sutil">Diferencia a documentar = la mayor entre (acreditaciones − facturado) y (venta estimada − facturado).</p>
+
+{% else %}
+{% set ks = total.meses %}{% set T = total.total %}
+{% set ns2 = namespace(mx=1) %}{% for k in ks %}{% for v in [T[k].venta_estimada, T[k].facturado, T[k].acreditado, T[k].compras] %}{% if v > ns2.mx %}{% set ns2.mx = v %}{% endif %}{% endfor %}{% endfor %}
+<svg viewBox="0 0 640 200" style="width:100%;max-width:760px;height:auto" role="img" aria-label="12 meses, todos los puesteros">
+  <line x1="60" y1="170" x2="630" y2="170" stroke="#cbd5e1"/>
+  {% for t in [0, 0.5, 1] %}<text x="54" y="{{ 170 - t * 150 + 4 }}" font-size="10" text-anchor="end" fill="#64748b">{{ '{:,.1f}'.format(ns2.mx * t / 1000000) }} M</text>
+  <line x1="60" y1="{{ 170 - t * 150 }}" x2="630" y2="{{ 170 - t * 150 }}" stroke="#f1f5f9"/>{% endfor %}
+  {% for s, color in [('venta_estimada', '#7c3aed'), ('facturado', '#2563eb'), ('acreditado', '#16a34a'), ('compras', '#d97706')] %}
+  <polyline fill="none" stroke="{{ color }}" stroke-width="2" points="{% for k in ks %}{% set v = T[k][s] %}{% if v %}{{ 60 + (loop.index0 * 570 / ((ks|length - 1) or 1)) }},{{ 170 - v / ns2.mx * 150 }} {% endif %}{% endfor %}"/>
+  {% endfor %}
+  {% for k in ks %}<text x="{{ 60 + (loop.index0 * 570 / ((ks|length - 1) or 1)) }}" y="186" font-size="9" text-anchor="middle" fill="#64748b">{{ k[5:] }}/{{ k[2:4] }}</text>{% endfor %}
+</svg>
+<p class="sutil"><span style="color:#7c3aed">■</span> venta estimada · <span style="color:#2563eb">■</span> ventas facturadas · <span style="color:#16a34a">■</span> acreditaciones (piso) · <span style="color:#d97706">■</span> compras valorizadas</p>
+<table class="tabla"><thead><tr><th>Mes</th><th class="num">Acreditaciones (piso)</th><th class="num">Compras valorizadas</th><th class="num">Venta estimada</th><th class="num">Consumidor final</th><th class="num">Terceros</th><th class="num">Resto</th><th class="num">Total facturado</th><th class="num">Diferencia a documentar a CF</th></tr></thead><tbody>
+{% for k in ks %}{% set x = T[k] %}<tr><td>{{ k }}</td><td class="num">{{ x.acreditado|pesos }}</td><td class="num">{{ x.compras|pesos }}</td><td class="num">{{ x.venta_estimada|pesos }}</td><td class="num">{{ x.cf|pesos }}</td><td class="num">{{ x.terceros|pesos }}</td><td class="num">{{ x.resto|pesos }}</td><td class="num">{{ x.facturado|pesos }}</td><td class="num">{{ x.diferencia_cf|pesos }}</td></tr>{% endfor %}</tbody></table>
+<h2>Por puestero</h2>
+<table class="tabla"><thead><tr><th>Puestero</th><th class="num">Diferencia a documentar (12 meses)</th><th class="num">Meta propuesta {{ (total.puesteros[0].propuesta.periodo if total.puesteros else '') }}</th><th>Confirmada</th></tr></thead><tbody>
+{% for p in total.puesteros %}<tr><td><a href="{{ url_for('puesto_pileta', cuit=p.cuit) }}">{{ p.razon_social or p.cuit }}</a></td><td class="num">{{ p.meses.values()|sum(attribute='diferencia_cf')|pesos }}</td>
+<td class="num">{{ p.propuesta.meta_cf|pesos }}</td><td>{% if p.propuesta.confirmada %}<span style="color:#15803d">✓ {{ p.propuesta.confirmada.monto|pesos }}</span>{% else %}<span class="sutil">sin confirmar</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
+{% endif %}
+{% endblock %}

@@ -142,7 +142,7 @@ def puestero(cuit: str) -> dict:
     for k, v in (("consignatario", True), ("camara_frio", False), ("mercado", ""), ("puesto", ""), ("productos", {}),
                  ("comision", None), ("nocturna", "no"), ("nocturna_tope", None), ("nocturna_iva", "10.5"),
                  ("nocturna_concepto", ""), ("merma", None), ("margen", None), ("pesos_dia", None), ("cf_min", None),
-                 ("cf_max", None), ("pv_otras", [])):
+                 ("cf_max", None), ("pv_otras", []), ("margen_pileta", None), ("meta_cf", {})):
         d.setdefault(k, v)
     return d
 
@@ -202,7 +202,7 @@ def guardar_ficha(cuit: str, form: dict) -> None:
         d["nocturna_iva"] = form.get("nocturna_iva") if form.get("nocturna_iva") in ("10.5", "21", "exento") else "10.5"
         d["nocturna_concepto"] = str(form.get("nocturna_concepto") or "").strip()[:120]
     if "merma" in form:                        # 13/12/2026: parámetros de la previsión a consumidor final
-        for k in ("merma", "margen"):
+        for k in ("merma", "margen") + (("margen_pileta",) if "margen_pileta" in form else ()):
             v = _pct(form.get(k))
             if v is not None and not 0 <= v < 1:
                 raise ErrorPuesto(f"{k.capitalize()} inválida")
@@ -248,6 +248,14 @@ def guardar_ficha(cuit: str, form: dict) -> None:
                 raise ErrorPuesto(f"{p['producto']}: precio inválido")
             if x["precio_unidad"] <= 0:
                 raise ErrorPuesto(f"{p['producto']}: precio inválido")
+        t = str(form.get(f"p{i}-kgb") or "").replace(",", ".").strip()
+        if t:                                     # 16/12/2026 (Gaby): kilos por bulto, para pasar de kilos a bultos
+            try:
+                x["kg_bulto"] = float(t)
+            except ValueError:
+                raise ErrorPuesto(f"{p['producto']}: kilos por bulto inválidos")
+            if not 0 < x["kg_bulto"] < 2000:
+                raise ErrorPuesto(f"{p['producto']}: kilos por bulto inválidos")
         for k, campo in (("merma", "merma"), ("baja_hora", "baja"), ("tolerancia", "tol")):
             v = _pct(form.get(f"p{i}-{campo}"))
             if v is not None and abs(v - p[k]) > 1e-9:
@@ -458,6 +466,7 @@ def plan_mes(cuit: str, anio: int, mes: int, hoy: dt.date | None = None) -> dict
     Solo calcula: no emite."""
     hoy = hoy or dt.date.today()
     p = puestero(cuit)
+    meta_ok = (p.get("meta_cf") or {}).get(f"{anio}-{mes:02d}")   # 16/12/2026: meta confirmada (Bordes de la pileta)
     merma = p.get("merma") if p.get("merma") is not None else 0.05
     margen = p.get("margen") if p.get("margen") is not None else 0.20
     pesos_dow = p.get("pesos_dia") if isinstance(p.get("pesos_dia"), list) and len(p.get("pesos_dia")) == 7 else PESOS_DIA
@@ -483,6 +492,8 @@ def plan_mes(cuit: str, anio: int, mes: int, hoy: dt.date | None = None) -> dict
         compras = sum(a["compras"] for a in ultimos) / len(ultimos)
         lp_share = sum(a["lp"] for a in ultimos) / max(1, sum(a["compras"] for a in ultimos))
         origen = "promedio de los últimos meses (falta el mismo mes del año anterior)"
+    elif meta_ok and meta_ok.get("monto") is not None:
+        compras, lp_share, origen = 0.0, 0.0, ""
     else:
         return {"meta": None, "dias": [], "detalle": det, "pesos_dow": pesos_dow,
                 "motivo": "faltan los Libros IVA (compras) para estimar lo que entra"}
@@ -506,6 +517,9 @@ def plan_mes(cuit: str, anio: int, mes: int, hoy: dt.date | None = None) -> dict
         ratio = (sum(a["identificados"] for a in base) / sum(a["compras"] for a in base)) if base else 0.0
         ident = compras * ratio
     cf_mes = max(0.0, venta - ident)
+    if meta_ok and meta_ok.get("monto") is not None:
+        cf_mes = float(meta_ok["monto"])
+        origen = f"meta confirmada por {meta_ok.get('por') or '?'} el {meta_ok.get('fecha') or '?'} (Bordes de la pileta)"
     det.update({"compras": round(compras, 2), "origen": origen, "venta": round(venta, 2), "identificados": round(ident, 2),
                 "cf_mes": round(cf_mes, 2), "cf_real": real["cf"] if real else None})
     # reparto por día; en el mes en curso, lo que falta hacia adelante

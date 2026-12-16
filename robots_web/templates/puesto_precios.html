@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block titulo %}Precios de referencia{% endblock %}
+{% block cuerpo %}
+<h1>💲 Precios de referencia (Mercado Central)</h1>
+<p class="sutil">Precio mayorista en $/kg por producto y semana. Se usa en «Bordes de la pileta» para valorizar los kilos de los DTV-e que no tienen líquido producto. Se guarda el histórico: cada carga agrega o pisa las semanas que trae.</p>
+<form method="post" enctype="multipart/form-data" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<p>Excel o CSV con tres columnas: <b>Producto</b> · <b>Fecha</b> (o Semana) · <b>$/kg</b>. El nombre del producto se busca dentro del producto del DTV-e (por ejemplo «Tomate» sirve para «TOMATE - CONSUMO»).</p>
+<input type="file" name="archivo" accept=".xlsx,.csv" required> <button>Cargar</button></form>
+{% if d.actualizado %}<p class="sutil">Última carga: {{ d.actualizado.fecha }} por {{ d.actualizado.por }} ({{ d.actualizado.archivo }}).</p>{% endif %}
+{% if d.productos %}<table class="tabla"><thead><tr><th>Producto</th><th>Última semana</th><th class="num">$/kg</th><th class="num">Semanas guardadas</th></tr></thead><tbody>
+{% for k, x in d.productos|dictsort %}{% set ult = (x.semanas|dictsort|last) %}<tr><td>{{ x.nombre }}</td><td>{{ ult[0] }}</td><td class="num">{{ ult[1]|pesos }}</td><td class="num">{{ x.semanas|length }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p>Todavía no hay precios cargados.</p>{% endif %}
+{% endblock %}

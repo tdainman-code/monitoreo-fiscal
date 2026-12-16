@@ -386,6 +386,61 @@ _pr = [x for x in _r if x[0] == "PUESTERO NORMA"]
 chk(pp._pct_real(_pc["meses"]["2026-11"]) == 0.75, "% venta real: CF + terceros + clientes del estudio (1.500 de 2.000), sin otros puesteros")
 chk([x[1] for x in _pr] == ["SIN PAPELES SA", "PRODUCTOR UNO S R L"] and _pr[0][11] == "no" and _pr[0][2] == "20444444446",
     "por puestero: primero el no documentado (aunque tenga menos kilos), con el CUIT que dio el LP de otro puestero")
+# 16/12/2026 Bordes de la pileta (solo mide; la meta la confirma Liz)
+from robots_web import puesto_pileta as pl
+_CP = "20000000124"
+pu.alta(_CP, "prueba", "PUESTERO PILETA")
+_b = os.path.join(datos.DATOS, _CP, "biblioteca", "2026-11", "sircreb")
+os.makedirs(_b, exist_ok=True)
+json.dump({"fecha": "2026-12-10", "filas": [], "inclusion": {"alicuota": 1.8},
+           "detalle": {"alicuota": 1.8, "agentes": [
+               {"agente": "30500001735", "razon_social": "BANCO UNO S.A.", "cbu": "0070056620000009128695", "importe": 18000},
+               {"agente": "30703088534", "razon_social": "MERCADOLIBRE S.R.L.", "cbu": "0000003100012345678901", "importe": 9000}]}},
+          open(os.path.join(_b, "2026-12-10.json"), "w"))
+_ac = pl.acreditaciones_mes(_CP, "2026-11")
+chk(_ac["bancos"]["acreditado"] == 1000000 and _ac["billeteras"]["acreditado"] == 500000 and _ac["total"] == 1500000
+    and _ac["cheque"] is None, f"acreditaciones: retenido / alícuota del mes, CBU bancos y CVU billeteras ({_ac['padron']})")
+_csv = "Producto;Fecha;$/kg\nTomate;2026-11-02;1.000\nPapa;03/11/2026;500\nTomate;2026-12-07;1.200\n".encode()
+chk(pl.cargar_precios(_csv, "precios.csv", "prueba") == 3 and pl.precio_kg("TOMATE - CONSUMO", dt.date(2026, 11, 20)) == 1000
+    and pl.precio_kg("TOMATE", dt.date(2026, 12, 10)) == 1200 and pl.precio_kg("ZAPALLO", dt.date(2026, 11, 20)) is None,
+    "precios de referencia: carga CSV, semana anterior más cercana, producto dentro del nombre del DTV-e")
+os.makedirs(os.path.join(datos.DATOS, _CP, "dtv"), exist_ok=True)
+for _n, _f, _prop, _det in (("0000000011-1", "2026-11-05", "QUINTA SIN PAPELES", [("TOMATE - CONSUMO", 1000)]),
+                             ("0000000012-2", "2026-11-12", "PRODUCTOR CON LP", [("PAPA - CONSUMO", 2000), ("ZAPALLO", 100)]),
+                             ("0000000013-3", "2026-12-03", "QUINTA SIN PAPELES", [("TOMATE", 500)])):
+    json.dump({"numero": _n, "carga": _f, "estado": "Emitido", "propietario": _prop, "kilos": sum(k for _, k in _det),
+               "carga_detalle": [{"producto": p_, "envio": {"total": k}} for p_, k in _det]},
+              open(os.path.join(datos.DATOS, _CP, "dtv", f"{_n}.json"), "w"))
+os.makedirs(os.path.join(datos.DATOS, _CP, "libro_iva"), exist_ok=True)
+json.dump({"comprobantes_ventas": [
+    {"tipo": 6, "punto_venta": 2, "numero": 1, "cuit": "", "total": 400000},
+    {"tipo": 1, "punto_venta": 2, "numero": 2, "cuit": "30777777775", "total": 300000}],
+    "comprobantes_compras": [{"tipo": 60, "punto_venta": 1, "numero": 9, "cuit": "20555555556", "nombre": "PRODUCTOR CON LP", "total": 800000}]},
+    open(os.path.join(datos.DATOS, _CP, "libro_iva", "2026-11.json"), "w"))
+for _p in ("2026-09", "2026-10"):
+    json.dump({"comprobantes_ventas": [{"tipo": 1, "punto_venta": 2, "numero": 3, "cuit": "30777777775", "total": 300000}],
+               "comprobantes_compras": []}, open(os.path.join(datos.DATOS, _CP, "libro_iva", f"{_p}.json"), "w"))
+_hoy = dt.date(2026, 12, 11)
+_pr = pl.puestero(_CP, _hoy)
+_m = _pr["meses"]["2026-11"]
+chk(_m["compras"]["valor_ref"] == 1000000 and _m["compras"]["valor_lp"] == 800000 and _m["compras"]["total"] == 1800000
+    and _m["compras"]["kg_sin_precio"] == 100,
+    f"compras valorizadas: kg × precio de referencia; con LP, el valor real del LP; sin precio no suma ({_m['compras']})")
+chk(_m["venta_estimada"] == 1890000 and _m["facturado"] == 700000 and _m["diferencia_cf"] == 1190000,
+    f"venta estimada (+5 %) y diferencia = la mayor entre acreditaciones y venta estimada, menos lo facturado ({_m['diferencia_cf']})")
+_P = _pr["propuesta"]
+chk(_P["compras_al_dia"]["valor_ref"] == 500000 and _P["compras_proyectadas"] == round(500000 * 31 / 10, 2)
+    and _P["acreditaciones_ref"] == {"periodo": "2026-11", "total": 1500000} and _P["reserva"]["total"] == 300000
+    and _P["meta_cf"] == round(max(_P["venta_estimada"], 1500000) - 300000, 2),
+    f"propuesta del mes: proyección, acreditaciones del último mes y reserva de compradores habituales ({_P['meta_cf']})")
+pl.confirmar(_CP, "2026-12", 1234567.0, "liz")
+_pl = pu.plan_mes(_CP, 2026, 12, _hoy)
+chk(_pl["meta"] == 1234567.0 and "meta confirmada por liz" in _pl["detalle"]["origen"], "plan del mes: usa la meta confirmada")
+pl.anular(_CP, "2026-12")
+chk(pu.plan_mes(_CP, 2026, 12, _hoy).get("meta") != 1234567.0, "anulada, el plan vuelve a su estimación")
+_wb = pl.total(_hoy)
+chk(_wb["total"]["2026-11"]["acreditado"] >= 1500000, "vista total de todos los puesteros")
+pu.baja(_CP)
 pu.baja(_CN); pu.baja(_OTRO)
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

@@ -1009,6 +1009,18 @@ ok(C3 in _pu.puesteros(), "un colaborador no puede sacar a alguien de Puesto")
 _rb = cl2.post("/puesto", data={"csrf": token(_hp), "accion": "baja", "cuit": C3}, follow_redirects=True)
 ok(C3 not in _pu.puesteros() and "Sigue como cliente del Monitoreo" in _rb.text
    and C3 in {x["cuit"] for x in datos.lista_clientes()}, "sacar de Puesto: deja de ser puestero y sigue como cliente")
+# 16/12/2026 Bordes de la pileta
+_rpi = cl2.get(f"/puesto/{C2}/pileta")
+ok(_rpi.status_code == 200 and "Bordes de la pileta" in _rpi.text and "PISO" in _rpi.text.upper(), "Puesto: bordes de la pileta del puestero")
+ok(cl2.get("/puesto/pileta").status_code == 200 and cl.get("/puesto/pileta").status_code == 403, "bordes de la pileta: vista total solo el estudio")
+cl2.post(f"/puesto/{C2}/pileta", data={"csrf": token(_rpi.text), "accion": "confirmar", "periodo": "2026-12", "monto": "1.500.000,50"})
+ok((_pu.puestero(C2).get("meta_cf") or {}).get("2026-12", {}).get("monto") == 1500000.5, "bordes de la pileta: Liz confirma la meta del mes")
+cl2.post(f"/puesto/{C2}/pileta", data={"csrf": token(_rpi.text), "accion": "anular", "periodo": "2026-12"})
+ok("2026-12" not in (_pu.puestero(C2).get("meta_cf") or {}), "bordes de la pileta: se anula la meta confirmada")
+_rpr = cl2.post("/puesto/precios", data={"csrf": token(cl2.get("/puesto/precios").text),
+                                          "archivo": (_io.BytesIO("Producto;Fecha;$/kg\nPapa;2026-12-07;450\n".encode()), "p.csv")},
+                content_type="multipart/form-data", follow_redirects=True)
+ok("Cargados 1 precios" in _rpr.text and "Papa" in _rpr.text, "precios de referencia: carga de CSV")
 os.remove(f"{R}/publico/caidas.jsonl"); os.remove(f"{R}/publico/diagnostico.txt")
 ok("pidió corrida agip" in cl2.get("/actividad").text, "el admin ve quién pidió corridas")
 escribir(f"{R}/publico/actualizaciones.json", [{"fecha": "2026-11-17T13:00:00", "estado": "rechazada: fallaron las pruebas",

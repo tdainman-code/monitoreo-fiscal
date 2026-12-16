@@ -236,6 +236,71 @@ def registrar(app, A):
         return render_template("puesto_normalizacion.html", c=info, r=pn.puestero(cuit), banda=pn.BANDA_ACREDITACIONES,
                                nombres={x["cuit"]: x.get("razon_social") or x["cuit"] for x in A.datos.lista_clientes()})
 
+    # ------------------------------------------------------------ 16/12/2026 (Gaby): bordes de la pileta
+    def _ve_pileta(cuit=None):
+        if A._ve_todos():
+            return True
+        return A._puede_modulo("puesto", cuit) if cuit else any(A._puede_modulo("puesto", c) for c in pu.puesteros())
+
+    @app.route("/puesto/<cuit>/pileta", methods=["GET", "POST"])
+    @A.requiere_login
+    def puesto_pileta(cuit):
+        info = _info(cuit)
+        if not _ve_pileta(cuit):
+            abort(403)
+        from . import puesto_pileta as pl
+        if request.method == "POST":
+            A._controlar_csrf()
+            per = request.form.get("periodo", "")
+            try:
+                if request.form.get("accion") == "confirmar":
+                    t = str(request.form.get("monto") or "").replace(".", "").replace(",", ".").replace("$", "").strip()
+                    try:
+                        monto = float(t)
+                    except ValueError:
+                        raise pu.ErrorPuesto("Monto inválido")
+                    pl.confirmar(cuit, per, monto, session["usuario"])
+                    A.usuarios.registrar(session["usuario"], f"puesto: meta a consumidor final {per} confirmada ($ {monto:,.2f})", cuit, A._ip())
+                    flash("Meta confirmada: el plan del mes y la facturación nocturna la usan desde ahora", "ok")
+                elif request.form.get("accion") == "anular":
+                    pl.anular(cuit, per)
+                    A.usuarios.registrar(session["usuario"], f"puesto: meta a consumidor final {per} anulada", cuit, A._ip())
+                    flash("Meta anulada: el plan vuelve a su estimación", "ok")
+            except pu.ErrorPuesto as e:
+                flash(str(e), "error")
+            return redirect(url_for("puesto_pileta", cuit=cuit))
+        return render_template("puesto_pileta.html", c=info, r=pl.puestero(cuit), total=None)
+
+    @app.route("/puesto/pileta")
+    @A.requiere_login
+    def puesto_pileta_total():
+        if not A._ve_todos():
+            abort(403)
+        from . import puesto_pileta as pl
+        return render_template("puesto_pileta.html", c=None, r=None, total=pl.total())
+
+    @app.route("/puesto/precios", methods=["GET", "POST"])
+    @A.requiere_login
+    def puesto_precios():
+        if not _ve_pileta():
+            abort(403)
+        from . import puesto_pileta as pl
+        if request.method == "POST":
+            A._controlar_csrf()
+            f = request.files.get("archivo")
+            try:
+                if not f or not f.filename:
+                    raise pu.ErrorPuesto("Elegí el archivo")
+                n = pl.cargar_precios(f.read(), f.filename, session["usuario"])
+                A.usuarios.registrar(session["usuario"], f"puesto: precios de referencia ({n})", "", A._ip())
+                flash(f"Cargados {n} precios de referencia", "ok")
+            except pu.ErrorPuesto as e:
+                flash(str(e), "error")
+            except Exception as e:
+                flash(f"No se pudo leer el archivo ({type(e).__name__})", "error")
+            return redirect(url_for("puesto_precios"))
+        return render_template("puesto_precios.html", d=pl.precios())
+
     @app.route("/puesto/<cuit>/estadistica", methods=["GET", "POST"])
     @A.requiere_login
     def puesto_estadistica(cuit):

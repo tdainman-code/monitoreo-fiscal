@@ -2,7 +2,7 @@
 {% block cuerpo %}
 <p><a href="{{ url_for('puesto_inicio') }}">← Puesteros</a></p>
 <h1>{{ c.razon_social or c.cuit }}</h1>
-<p><a class="boton" href="{{ url_for('puesto_estadistica', cuit=c.cuit) }}">📊 Estadística</a> <a class="boton" href="{{ url_for('puesto_plan', cuit=c.cuit) }}">📅 Plan del mes</a>{% if session.get('rol') in ('admin', 'supervisor') %} <a class="boton gris" href="{{ url_for('puesto_normalizacion', cuit=c.cuit) }}">📏 Normalización</a>{% endif %}
+<p><a class="boton" href="{{ url_for('puesto_estadistica', cuit=c.cuit) }}">📊 Estadística</a> <a class="boton" href="{{ url_for('puesto_plan', cuit=c.cuit) }}">📅 Plan del mes</a> <a class="boton" href="{{ url_for('puesto_pileta', cuit=c.cuit) }}">🏊 Bordes de la pileta</a>{% if session.get('rol') in ('admin', 'supervisor') %} <a class="boton gris" href="{{ url_for('puesto_normalizacion', cuit=c.cuit) }}">📏 Normalización</a>{% endif %}
 <a class="boton gris" href="{{ url_for('puesto_claves', cuit=c.cuit) }}">🔐 Claves</a> <a class="boton gris" href="{{ url_for('cliente', cuit=c.cuit) }}">Ver en el Monitoreo →</a></p>
 <h2>Del Monitoreo</h2>
 {% if mon %}<div class="caja" style="padding:10px">
@@ -59,6 +59,7 @@
 <p class="sutil">Lo que entra se vende (salvo la merma): venta = (LP + compras propias × (1 + margen)) × (1 − merma). Consumidor final = venta − lo facturado a identificados. <a href="{{ url_for('puesto_plan', cuit=c.cuit) }}">Ver el plan del mes</a></p>
 <label>Merma % <input name="merma" value="{{ '%g' % (p.merma * 100) if p.merma is not none else '' }}" placeholder="5" style="width:55px"></label>
 <label>Margen sobre compras propias % <input name="margen" value="{{ '%g' % (p.margen * 100) if p.margen is not none else '' }}" placeholder="20" style="width:55px"></label>
+<label title="Bordes de la pileta: venta estimada = compras valorizadas + este margen">Margen del puestero (bordes de la pileta) % <input name="margen_pileta" value="{{ '%g' % (p.margen_pileta * 100) if p.margen_pileta is not none else '' }}" placeholder="5" style="width:55px"></label>
 <label>Importe por factura a CF: de $ <input name="cf_min" value="{{ '%.0f' % p.cf_min if p.cf_min else '' }}" style="width:90px" placeholder="(real)"></label>
 <label>a $ <input name="cf_max" value="{{ '%.0f' % p.cf_max if p.cf_max else '' }}" style="width:90px"></label>
 <p>Peso de cada día (1 = día promedio):
@@ -75,9 +76,9 @@
 </div>
 <h2>Productos</h2>
 <p class="sutil">Valores de la planilla de parámetros (vida útil sin frío, merma, baja de precio por hora, tolerancia). Se pueden cambiar para este puestero{% if p.camara_frio %}: <b>tiene cámara de frío, cargá la vida útil en frío de lo que guarda ahí</b>{% endif %}. Lo cambiado queda en negrita.</p>
-<table class="tabla"><tr><th>Usa</th><th>Producto</th><th>Grupo</th><th>Unidad mayorista</th><th>Vida útil (h)</th><th>Merma %</th><th>Baja por hora %</th><th>Tolerancia %</th><th>Precio por unidad $</th><th>Observaciones</th></tr>
+<table class="tabla"><tr><th>Usa</th><th>Producto</th><th>Grupo</th><th>Unidad mayorista</th><th>Kg por bulto</th><th>Vida útil (h)</th><th>Merma %</th><th>Baja por hora %</th><th>Tolerancia %</th><th>Precio por unidad $</th><th>Observaciones</th></tr>
 {% for x in productos %}{% set i = loop.index0 %}<tr>
-<td><input type="checkbox" name="p{{ i }}-usa" {{ 'checked' if x.usa }}></td><td>{{ x.producto }}</td><td>{{ x.grupo }}</td><td><input name="p{{ i }}-unidad" value="{{ x.unidad }}" style="width:90px;{{ 'font-weight:700' if 'unidad' in x.cambiado }}"></td>
+<td><input type="checkbox" name="p{{ i }}-usa" {{ 'checked' if x.usa }}></td><td>{{ x.producto }}</td><td>{{ x.grupo }}</td><td><input name="p{{ i }}-unidad" value="{{ x.unidad }}" style="width:90px;{{ 'font-weight:700' if 'unidad' in x.cambiado }}"></td><td><input name="p{{ i }}-kgb" value="{{ '%g'|format(x.kg_bulto) if x.kg_bulto else '' }}" style="width:55px"></td>
 <td><input name="p{{ i }}-vida" value="{{ '%g'|format(x.vida_util_horas) }}" style="width:70px;{{ 'font-weight:700' if 'vida_util_horas' in x.cambiado }}"></td>
 <td><input name="p{{ i }}-merma" value="{{ '%g'|format(x.merma * 100) }}" style="width:55px;{{ 'font-weight:700' if 'merma' in x.cambiado }}"></td>
 <td><input name="p{{ i }}-baja" value="{{ '%g'|format(x.baja_hora * 100) }}" style="width:55px;{{ 'font-weight:700' if 'baja_hora' in x.cambiado }}"></td>
