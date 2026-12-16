@@ -18,7 +18,8 @@
 <a class="boton gris" href="{{ url_for('puesto_ficha', cuit=x.cuit) }}">Ficha</a>
 <a class="boton gris" href="{{ url_for('puesto_claves', cuit=x.cuit) }}">🔐 Claves</a>
 <form method="post" action="{{ url_for('puesto_ficha', cuit=x.cuit) }}" style="display:inline-flex;gap:4px;align-items:center"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="bajar_dtv"><input type="hidden" name="volver" value="inicio">
-<select name="meses" title="De cuántos meses"><option value="1">último mes</option><option value="3" selected>3 meses</option><option value="6">6 meses</option><option value="12">12 meses</option></select><button class="gris">🚚 Bajar DTV</button></form></p></div>{% endfor %}</div>
+<select name="meses" title="De cuántos meses"><option value="1">último mes</option><option value="3" selected>3 meses</option><option value="6">6 meses</option><option value="12">12 meses</option></select><button class="gris">🚚 Bajar DTV</button></form>
+{% if session.get('rol') == 'admin' %}<form method="post" style="display:inline" onsubmit="return confirm('¿Sacar a {{ x.nombre|e }} de Puesto? Sigue como cliente del Monitoreo, con sus datos y claves.')"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="baja"><input type="hidden" name="cuit" value="{{ x.cuit }}"><button class="gris" title="No es puestero: lo saca de esta lista">✖ Sacar de Puesto</button></form>{% endif %}</p></div>{% endfor %}</div>
 {% else %}<p>Todavía no hay puesteros cargados.</p>{% endif %}
 <h2>Agregar un puestero</h2>
 <p><a class="boton" href="{{ url_for('puesto_nuevo') }}">➕ Puestero nuevo (CUIT y claves)</a> <span class="sutil">Las claves van a la misma bóveda del Monitoreo y queda dado de alta en los dos.</span></p>

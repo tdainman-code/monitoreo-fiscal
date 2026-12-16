@@ -1000,6 +1000,15 @@ _rp = cl2.get("/puesto/productores.xlsx")
 ok(_rp.status_code == 200 and _rp.data[:2] == b"PK" and cl.get("/puesto/productores.xlsx").status_code == 403
    and "Excel de productores y cobertura" in cl2.get("/puesto").text,
    "Puesto: Excel de productores y cobertura (botón en Puesto, solo el estudio)")
+cl2.post("/puesto", data={"csrf": token(cl2.get("/puesto").text), "accion": "alta", "cuit": C3})
+_hp = cl2.get("/puesto").text
+ok(C3 in _pu.puesteros() and "Sacar de Puesto" in _hp and "Sacar de Puesto" not in cl.get("/puesto").text,
+   "Puesto: botón «Sacar de Puesto» (solo admin)")
+cl.post("/puesto", data={"csrf": token(cl.get("/puesto").text), "accion": "baja", "cuit": C3})
+ok(C3 in _pu.puesteros(), "un colaborador no puede sacar a alguien de Puesto")
+_rb = cl2.post("/puesto", data={"csrf": token(_hp), "accion": "baja", "cuit": C3}, follow_redirects=True)
+ok(C3 not in _pu.puesteros() and "Sigue como cliente del Monitoreo" in _rb.text
+   and C3 in {x["cuit"] for x in datos.lista_clientes()}, "sacar de Puesto: deja de ser puestero y sigue como cliente")
 os.remove(f"{R}/publico/caidas.jsonl"); os.remove(f"{R}/publico/diagnostico.txt")
 ok("pidió corrida agip" in cl2.get("/actividad").text, "el admin ve quién pidió corridas")
 escribir(f"{R}/publico/actualizaciones.json", [{"fecha": "2026-11-17T13:00:00", "estado": "rechazada: fallaron las pruebas",

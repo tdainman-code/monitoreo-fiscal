@@ -119,7 +119,9 @@ def registrar(app, A):
                     return redirect(url_for("puesto_inicio"))
                 if request.form.get("accion") == "baja" and session.get("rol") == "admin":
                     pu.baja(c)
-                    flash("Puestero sacado de la lista (los datos del Monitoreo no se tocan)", "ok")
+                    A.usuarios.registrar(session["usuario"], "puesto: sacado de Puesto (no es puestero)", c, A._ip())
+                    flash("Sacado de Puesto. Sigue como cliente del Monitoreo, con sus datos y claves; si fue un error, "
+                          "se vuelve a agregar abajo, en «O, si ya es cliente del Monitoreo»", "ok")
             except pu.ErrorPuesto as e:
                 flash(str(e), "error")
             return redirect(url_for("puesto_inicio"))
