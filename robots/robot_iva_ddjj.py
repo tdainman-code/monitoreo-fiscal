@@ -240,6 +240,8 @@ def falta_leer(cuit: str, hoy=None) -> bool:
     if not es_inscripto(cuit):
         return False
     ant = (hoy.replace(day=1) - _dt.timedelta(days=1)).strftime("%Y-%m")
+    if bloqueado_hoy(cuit, hoy):
+        return False
     return any(_necesita(cuit, p, hoy) for p in (ant, _mes_antes(ant)))
 
 
@@ -259,6 +261,24 @@ def _necesita(cuit: str, per: str, hoy) -> bool:
     if str(est.get("fecha", ""))[:10] == hoy.isoformat() and est.get("estado") in ("ok", "sin DDJJ") and per not in pres:
         return False
     return True
+
+
+BLOQUEANTES = ("SinRepresentado", "no está entre las personas", "ClaveInvalida", "CLAVE INVÁLIDA", "clave inválida")
+
+
+def bloqueado_hoy(cuit: str, hoy=None) -> bool:
+    """Gaby 16/12/2026: si hoy ARCA dijo que el usuario no puede representar al cliente (falta la delegación) o que la
+    clave es inválida, reintentar cada hora y media no sirve: no cuenta como pendiente hasta mañana y la corrida no queda
+    en rojo por eso. Lo arregla una persona (delegación o clave nueva)."""
+    import datetime as _dt
+    hoy = hoy or _dt.date.today()
+    try:
+        with open(os.path.join(DATOS, cuit, "iva_ddjj", "_estado.json"), encoding="utf-8") as fh:
+            est = json.load(fh)
+    except (OSError, ValueError):
+        return False
+    return (str(est.get("fecha", ""))[:10] == hoy.isoformat() and est.get("estado") == "error"
+            and any(b in str(est.get("error") or "") for b in BLOQUEANTES))
 
 
 def _es_fila_dj(f: dict) -> bool:
@@ -587,7 +607,18 @@ def leer_todos(trabajadores: int = 4, por: str = "") -> str:
             json.dump(res, fh, ensure_ascii=False, indent=1)
     except OSError:
         pass
+    bloq = [c for c in antes if c not in quedan and bloqueado_hoy(c)]
+    res["leidas"] -= len(bloq)
+    res["sin_representacion_o_clave"] = bloq
+    try:
+        with open(os.path.join(DATOS, "_iva_ddjj_lectura.json"), "w", encoding="utf-8") as fh:
+            json.dump(res, fh, ensure_ascii=False, indent=1)
+    except OSError:
+        pass
     txt = f"DDJJ de IVA: se leyeron {res['leidas']} de {res['pendientes_antes']} clientes que faltaban"
+    if bloq:
+        txt += (f"; {len(bloq)} sin representación o con clave inválida, no se reintentan hoy (pedir delegación o clave: "
+                + ", ".join(f"{c[:2]}-{c[2:10]}-{c[10:]}" for c in bloq) + ")")
     if quedan:
         txt += f"; sin leer {len(quedan)} (" + "; ".join(f"{n}: {m}" for m, n in list(res["motivos"].items())[:4]) + ")"
     return ("OK " if not quedan else "") + txt

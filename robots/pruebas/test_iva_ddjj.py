@@ -111,6 +111,13 @@ json.dump([{"periodo": "2026-10"}], open(os.path.join(os.environ["ROBOTS_DATOS"]
 json.dump({"fecha": dt.date.today().isoformat() + "T08:00:00", "estado": "ok"}, open(os.path.join(os.environ["ROBOTS_DATOS"], C2, "iva_ddjj", "_estado.json"), "w"))
 ok(not r._necesita(C2, "2026-11", dt.date.today()) and r._necesita(C2, "2026-11", dt.date.today() + dt.timedelta(days=1)),
    "noviembre no presentado según la lista de hoy: no es pendiente hasta mañana")
+# 16/12/2026 (Gaby): sin representación hoy → no se reintenta cada hora y media; mañana sí
+_hoy = dt.date.today()
+r._estado(C2, estado="error", error="ingreso a ARCA: SinRepresentado: Portal IVA: 30-88888888-5 no está entre las personas que puede representar el usuario")
+ok(r.bloqueado_hoy(C2, _hoy) and not r.falta_leer(C2, _hoy) and not r.bloqueado_hoy(C2, _hoy + dt.timedelta(days=1)),
+   "sin representación: no es pendiente el resto del día (la automática no vuelve a entrar)")
+r._estado(C2, estado="error", error="ingreso a ARCA: TimeoutError: se cortó")
+ok(not r.bloqueado_hoy(C2, _hoy), "un corte de ARCA sí se reintenta")
 # repechaje: también los que quedaron pendientes por tiempo en la corrida del fin de semana (02/12/2026)
 import json as _j  # noqa: E402
 reg = os.path.join(os.environ["ROBOTS_DATOS"], "ejecuciones.jsonl")
