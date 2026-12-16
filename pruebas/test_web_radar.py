@@ -996,6 +996,10 @@ ok(_rn.status_code == 200 and "Normalización" in _rn.text, "Puesto: normalizaci
 ok(cl.get("/puesto/normalizacion").status_code == 403, "normalización: solo el estudio (admin / supervisor)")
 _rx = cl2.get("/puesto/normalizacion.xlsx")
 ok(_rx.status_code == 200 and _rx.data[:2] == b"PK", "normalización: baja a Excel")
+_rp = cl2.get("/puesto/productores.xlsx")
+ok(_rp.status_code == 200 and _rp.data[:2] == b"PK" and cl.get("/puesto/productores.xlsx").status_code == 403
+   and "Excel de productores y cobertura" in cl2.get("/puesto").text,
+   "Puesto: Excel de productores y cobertura (botón en Puesto, solo el estudio)")
 os.remove(f"{R}/publico/caidas.jsonl"); os.remove(f"{R}/publico/diagnostico.txt")
 ok("pidió corrida agip" in cl2.get("/actividad").text, "el admin ve quién pidió corridas")
 escribir(f"{R}/publico/actualizaciones.json", [{"fecha": "2026-11-17T13:00:00", "estado": "rechazada: fallaron las pruebas",

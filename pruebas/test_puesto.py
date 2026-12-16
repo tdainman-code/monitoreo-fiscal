@@ -347,6 +347,44 @@ import io as _io, openpyxl as _ox
 _wb = _ox.load_workbook(_io.BytesIO(_x))
 chk("Ventas a otros puesteros" in _wb.sheetnames and _wb["Ventas a otros puesteros"]["A2"].value == "OTRO PUESTERO",
     "normalización: Excel con ventas a otros puesteros")
+# 15/12/2026 Excel de productores y cobertura (solo mide)
+from robots_web import puesto_productores as pp
+json.dump({"numero": "0000000003-3", "carga": "2026-10-03", "estado": "Emitido", "propietario": "PRODUCTOR UNO SRL", "kilos": 500,
+           "procedencia": {"titular": "PRODUCTOR UNO SRL", "id": "01.001.0.00001/00"}},
+          open(os.path.join(datos.DATOS, _CN, "dtv", "0000000003-3.json"), "w"))
+json.dump({"numero": "0000000004-4", "carga": "2026-11-09", "estado": "Anulado", "propietario": "SIN PAPELES SA", "kilos": 999,
+           "procedencia": {"titular": "SIN PAPELES SA"}}, open(os.path.join(datos.DATOS, _CN, "dtv", "0000000004-4.json"), "w"))
+os.makedirs(os.path.join(datos.DATOS, _OTRO, "dtv"), exist_ok=True)
+json.dump({"numero": "0000000005-5", "carga": "2026-11-20", "estado": "Emitido", "propietario": "SIN PAPELES S.A.", "kilos": 300,
+           "procedencia": {"titular": "SIN PAPELES S.A.", "id": "02.002.0.00002/00"}},
+          open(os.path.join(datos.DATOS, _OTRO, "dtv", "0000000005-5.json"), "w"))
+os.makedirs(os.path.join(datos.DATOS, _OTRO, "2026-11"), exist_ok=True)
+with open(os.path.join(datos.DATOS, _OTRO, "2026-11", "emitidos.csv"), "w", encoding="utf-8") as _fh:
+    _fh.write("Fecha;Tipo;Punto de Venta;Número Desde;Número Hasta;Nro. Doc. Receptor;Denominación Receptor;Imp. Total\n"
+              "2026-11-25;61 - Cuenta de Venta y Líquido producto B;3;10;10;20444444446;SIN PAPELES SA;1.234,50\n")
+_rp = pp.informe(_hn, 12, puesteros={_CN, _OTRO}, clientes={_CLI, _CN, _OTRO})
+_pc = next(x for x in _rp["puesteros"] if x["cuit"] == _CN)
+_uno, _sin = _pc["productores"]["PRODUCTOR UNO"], _pc["productores"]["SIN PAPELES"]
+chk(_uno["documentado"] and _uno["desde"] == "2026-11" and _uno["cuit"] == "20333333335" and _uno["condicion"] == "Inscripto (LP A)"
+    and _uno["kilos"] == 1400 and len(_uno["meses"]) == 2 and _uno["renspa"] == {"01.001.0.00001/00"},
+    f"productores: documentado con LP A desde 2026-11, CUIT del LP, 2 meses ({_uno['desde']}, {_uno['condicion']})")
+chk(not _sin["documentado"] and _sin["kilos"] == 100 and _sin["puesteros"] == {"PUESTERO NORMA", "OTRO PUESTERO"},
+    "productor sin LP en este puestero, le manda a 2 puesteros del estudio (el anulado no cuenta)")
+_t = _rp["total"]["productores"]["SIN PAPELES"]
+chk(_t["documentado"] and _t["condicion"].startswith("Monotributo") and _t["cuit"] == "20444444446" and _t["kilos"] == 400,
+    f"total del estudio: documentado por otro puestero con LP B de Mis Comprobantes ({_t['condicion']})")
+_mo, _mn = _pc["meses"]["2026-10"], _pc["meses"]["2026-11"]
+chk(_mo["kilos"] == 500 and _mo["kilos_lp"] == 0 and _mn["kilos_lp"] == 900 and _mn["cobertura"] == 0.9
+    and _mn["lp_pesos"] == 800 and _mn["nuevos"] == ["PRODUCTOR UNO S R L"] and _mn["compras_puesteros"] == 0,
+    f"cobertura mensual: oct sin LP, nov 90 % y productor nuevo documentado ({_mn['cobertura']})")
+_wp = _ox.load_workbook(_io.BytesIO(pp.excel(_rp)))
+_r = list(_wp["Ranking productores"].iter_rows(min_row=3, values_only=True))
+chk(_wp.sheetnames == ["Ranking productores", "Cobertura mensual", "Ventas mensuales", "Resumen"]
+    and _r[0][0] == pp.ESTUDIO and _r[0][1] == "PRODUCTOR UNO S R L" and len(_wp["Resumen"]._charts) == 2,
+    f"Excel: 4 hojas, total del estudio arriba (ordenado por kilos), 2 gráficos ({_r[0][:2]})")
+_pr = [x for x in _r if x[0] == "PUESTERO NORMA"]
+chk([x[1] for x in _pr] == ["SIN PAPELES SA", "PRODUCTOR UNO S R L"] and _pr[0][11] == "no" and _pr[0][2] == "20444444446",
+    "por puestero: primero el no documentado (aunque tenga menos kilos), con el CUIT que dio el LP de otro puestero")
 pu.baja(_CN); pu.baja(_OTRO)
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

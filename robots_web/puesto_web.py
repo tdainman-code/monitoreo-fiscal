@@ -210,6 +210,20 @@ def registrar(app, A):
                          download_name=f"normalizacion_{cuit or 'puesteros'}_{dt.date.today().isoformat()}.xlsx",
                          mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
+    @app.route("/puesto/productores.xlsx")
+    @A.requiere_login
+    def puesto_productores_excel():
+        """Gaby 15/12/2026: Excel de productores y cobertura de compras, todos los puesteros. Solo el estudio. Solo mide."""
+        from io import BytesIO
+
+        from flask import send_file
+        from . import puesto_productores as pp
+        if not A._ve_todos():
+            abort(403)
+        return send_file(BytesIO(pp.excel(pp.informe())), as_attachment=True,
+                         download_name=f"productores_y_cobertura_{dt.date.today().isoformat()}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
     @app.route("/puesto/<cuit>/normalizacion")
     @A.requiere_login
     def puesto_normalizacion(cuit):
