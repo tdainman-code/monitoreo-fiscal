@@ -8,7 +8,8 @@ Por puestero y en total del estudio, últimos 12 meses:
    documentados por primera vez ese mes y compras a otros puesteros del estudio.
 3. Ventas mensuales: consumidor final / terceros que no son del estudio / clientes del estudio / otros puesteros, total
    contra acreditaciones.
-4. Resumen: % de cobertura de compras y % de venta a consumidor final y terceros reales, por mes, con gráficos.
+4. Resumen: % de cobertura de compras y % de venta real (consumidor final, terceros y clientes del estudio que no son
+   puesteros: Gaby 16/12/2026, hay verduleros clientes que son compradores grandes), por mes, con gráficos.
 
 Datos: los que ya bajaron el Monitoreo y Puesto (DTV-e de SIGDTV, Libro IVA, Mis Comprobantes emitidos). El DTV-e no trae
 el CUIT del productor: sale del líquido producto o de la factura que lo documenta. La condición fiscal se deduce de esos
@@ -194,7 +195,7 @@ def informe(hasta: dt.date | None = None, meses: int = 12, puesteros: set | None
 
 def _pct_real(m: dict) -> float | None:
     f = m["facturado"]
-    return round((m["ventas"]["cf"] + m["ventas"]["terceros"]) / f, 4) if f else None
+    return round((m["ventas"]["cf"] + m["ventas"]["terceros"] + m["ventas"]["clientes"]) / f, 4) if f else None
 
 
 def excel(r: dict) -> bytes:
@@ -279,14 +280,14 @@ def excel(r: dict) -> bytes:
     ws = wb.create_sheet("Ventas mensuales")
     encabezar(ws, 1, ["Puestero", "Mes", "A consumidor final", "A terceros identificados (no del estudio)",
                       "A clientes del estudio (no puesteros)", "A otros puesteros del estudio", "Total facturado",
-                      "% CF + terceros reales", "Acreditaciones", "Facturado vs acreditaciones"])
+                      "% venta real (CF + terceros + clientes del estudio no puesteros)", "Acreditaciones", "Facturado vs acreditaciones"])
     fila = 2
     for quien, ms in [(ESTUDIO, r["total"]["meses"])] + [(n, x["meses"]) for n, x in nombres]:
         for per in r["meses"]:
             v = ms[per]["ventas"]
             ac = ms[per]["acreditaciones"]
             ws.append([quien, per, v["cf"], v["terceros"], v["clientes"], v["puesteros"], f"=SUM(C{fila}:F{fila})",
-                       f"=IF(G{fila}=0,\"\",(C{fila}+D{fila})/G{fila})", ac if ac else None,
+                       f"=IF(G{fila}=0,\"\",(C{fila}+D{fila}+E{fila})/G{fila})", ac if ac else None,
                        f"=IF(N(I{fila})=0,\"\",(G{fila}-I{fila})/I{fila})"])
             fila += 1
     formatos(ws, 2, {3: money, 4: money, 5: money, 6: money, 7: money, 8: pct, 9: money, 10: pct})
@@ -325,7 +326,7 @@ def excel(r: dict) -> bytes:
 
     c1 = tabla(1, "% de cobertura de compras (kg con LP / kg de DTV-e)", lambda m: m["cobertura"])
     f2 = n + 5
-    c2 = tabla(f2, "% de venta a consumidor final y terceros reales", _pct_real)
+    c2 = tabla(f2, "% de venta real (CF, terceros y clientes del estudio que no son puesteros)", _pct_real)
     f3 = f2 + n + 4
     ws.add_chart(c1, f"A{f3}")
     ws.add_chart(c2, f"A{f3 + 20}")

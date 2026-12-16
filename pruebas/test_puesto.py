@@ -383,6 +383,7 @@ chk(_wp.sheetnames == ["Ranking productores", "Cobertura mensual", "Ventas mensu
     and _r[0][0] == pp.ESTUDIO and _r[0][1] == "PRODUCTOR UNO S R L" and len(_wp["Resumen"]._charts) == 2,
     f"Excel: 4 hojas, total del estudio arriba (ordenado por kilos), 2 gráficos ({_r[0][:2]})")
 _pr = [x for x in _r if x[0] == "PUESTERO NORMA"]
+chk(pp._pct_real(_pc["meses"]["2026-11"]) == 0.75, "% venta real: CF + terceros + clientes del estudio (1.500 de 2.000), sin otros puesteros")
 chk([x[1] for x in _pr] == ["SIN PAPELES SA", "PRODUCTOR UNO S R L"] and _pr[0][11] == "no" and _pr[0][2] == "20444444446",
     "por puestero: primero el no documentado (aunque tenga menos kilos), con el CUIT que dio el LP de otro puestero")
 pu.baja(_CN); pu.baja(_OTRO)
