@@ -46,7 +46,7 @@ Las acreditaciones son un <b>piso</b>: salen de las retenciones SIRCREB / SIRCUP
 </svg>
 <p class="sutil"><span style="color:#7c3aed">■</span> venta estimada · <span style="color:#2563eb">■</span> ventas facturadas · <span style="color:#16a34a">■</span> acreditaciones (piso) · <span style="color:#d97706">■</span> compras valorizadas</p>
 
-<h3>Acreditaciones (desagiadas de las retenciones)</h3>
+<h3>Acreditaciones (desagiadas de las retenciones) <a class="boton gris" style="font-size:.8em" href="{{ url_for('cliente_sircreb', cuit=c.cuit, volver=url_for('puesto_pileta', cuit=c.cuit)) }}">🏦 bajar o ver SIRCREB / SIRCUPA</a></h3>
 <table class="tabla"><thead><tr><th>Mes</th><th class="num">Alícuota SIRCREB</th><th class="num">Bancos (SIRCREB)</th><th class="num">Mercado Pago y billeteras (SIRCUPA)</th><th class="num">Impuesto al cheque</th><th class="num">Cargadas a mano</th><th class="num">Total (piso)</th></tr></thead><tbody>
 {% for k in ks %}{% set a = m[k].acreditaciones %}<tr><td>{{ k }}</td><td class="num">{{ '%g %%'|format(a.alicuota) if a.alicuota else ('sin dato' if not a.hay_dato else '—') }}</td>
 <td class="num">{{ a.bancos.acreditado|pesos if a.bancos.acreditado else '—' }}<br><span class="sutil">retenido {{ a.bancos.retenido|pesos }}</span></td>

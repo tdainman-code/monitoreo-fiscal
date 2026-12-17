@@ -55,6 +55,8 @@ from . import robot_exclusion_iva  # noqa: E402  (12/12/2026: certificados de ex
 ROBOTS["exclusion_iva"] = robot_exclusion_iva
 from . import robot_dtv  # noqa: E402  (12/12/2026: SIGDTV, DTV recibidos del puestero — sistema Puesto)
 ROBOTS["dtv"] = robot_dtv
+from . import robot_sircreb_mensual  # noqa: E402  (17/12/2026: SIRCREB / SIRCUPA mensual detallado, solo)
+ROBOTS["sircreb"] = robot_sircreb_mensual
 from . import robot_sirpei  # noqa: E402  (10/12/2026: SIRPEI, exención de percepción en importaciones)
 ROBOTS["sirpei"] = robot_sirpei
 ROBOTS["pagos_sct"] = robot_pagos_sct
@@ -415,7 +417,7 @@ def correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None, 
 # (que solo miraba las corridas completas), así que aunque saliera bien el error viejo seguía hasta el fin de semana.
 PARTES_SUELTAS = {"mis_comprobantes", "f931", "sifere", "libro_iva", "observados", "fiscalizaciones", "ccma", "sct_historico",
                   "mis_retenciones", "dfe", "sistema_registral", "padron_cm", "pyme_iva", "planes_todos",
-                  "saldos_compensables", "pagos_sct", "sifere_3anios", "sirpei", "exclusion_iva", "dtv"}
+                  "saldos_compensables", "pagos_sct", "sifere_3anios", "sirpei", "exclusion_iva", "dtv", "sircreb"}
 
 
 def _anotar_parte(robot: str, cuit: str, error: str | None) -> None:
@@ -445,7 +447,7 @@ def _correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None,
         extra = {"partes": partes} if partes else {}
         if robot == "planes_todos" and fecha_cierre:
             extra["fecha_cierre"] = fecha_cierre
-        if robot == "dtv" and meses:                     # 13/12/2026: el año de DTV al dar de alta un puestero
+        if robot in ("dtv", "sircreb") and meses:        # 13/12/2026: el año de DTV al dar de alta un puestero
             extra["meses"] = meses
         if robot == "mis_comprobantes" and meses:
             res = robot_mis_comprobantes.correr_periodos(cuit, arca.periodos_ultimos(meses, periodo), usuario,
@@ -505,6 +507,10 @@ def _correr_uno(robot: str, cuit: str, periodo: str, visible: bool, partes=None,
                                 if k in ("mis_comprobantes", "f931", "sifere", "libro_iva", "arba", "arba_dfe", "dfe", "agip", "fiscalizaciones", "ccma", "sct_historico", "mis_retenciones", "sistema_registral", "padron_cm", "pyme_iva") and v)
             extra_txt += "".join(f"\n     ERROR {k}: {v[:150]}" for k, v in errores.items())
             extra_txt += "".join(f"\n     informe: {v}" for v in (res.get("informes") or []))
+        if robot == "sircreb" and res.get("sircreb"):   # 17/12/2026: qué meses bajó
+            extra_txt = f" · {str(res['sircreb'])[:400]}"
+            if str(res["sircreb"]).startswith("SIN SERVICIO"):
+                return str(res["sircreb"])
         if robot == "dtv" and res.get("dtv"):           # 14/12/2026 (Gaby: "corrió DTV y no muestra nada"): qué encontró
             extra_txt = f" · {res['dtv']}"
         if robot == "planes_todos" and res.get("planes_todos"):    # 27/11/2026: que se vea si armó el Excel

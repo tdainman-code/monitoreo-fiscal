@@ -30,6 +30,7 @@ ROBOTS = {
     "sirpei": "Aduana (SIRPEI): pedir la exención de la percepción de IIBB en las importaciones",
     "exclusion_iva": "Certificado de exclusión de retenciones / percepciones de IVA",
     "dtv": "SENASA: DTV recibidos del último mes (sistema Puesto)",
+    "sircreb": "SIRCREB / SIRCUPA mensual detallado (cuánta plata mueve en bancos y billeteras)",
     "mis_retenciones": "Percepciones y retenciones de IVA (Mis Retenciones) vs Libro IVA",
     "sct_historico": "Deuda histórica (Cuentas Tributarias, estado de cumplimiento)",
     "agip": "AGIP (DFE, deuda, fiscalización)",
@@ -51,7 +52,7 @@ ROBOTS = {
 }
 MAX_PENDIENTES = 30
 # 05/12/2026 (Gaby): rango especial (papeles de trabajo de inspecciones), igual que en robots/pedidos.py
-RANGO_ROBOTS = {"libro_iva", "mis_comprobantes", "f931", "sifere", "dtv"}
+RANGO_ROBOTS = {"libro_iva", "mis_comprobantes", "f931", "sifere", "dtv", "sircreb"}
 MAX_MESES_RANGO = 36
 
 

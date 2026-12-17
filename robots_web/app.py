@@ -1341,6 +1341,63 @@ def pedir_corrida(cuit):
     return redirect(vuelta if vuelta.startswith(f"/cliente/{cuit}") else url_for("cliente", cuit=cuit))
 
 
+@app.route("/cliente/<cuit>/sircreb", methods=["GET", "POST"])
+@requiere_login
+def cliente_sircreb(cuit):
+    """17/12/2026 (Gaby): SIRCREB / SIRCUPA mensual detallado: cuánta plata mueve en bancos (CBU) y billeteras (CVU),
+    desagiada de lo retenido. Botón para bajarlo (pedido de robot) y Excel. Es un piso: no todo lo acreditado sufre retención."""
+    from . import puesto_pileta as pl
+    info = _cliente_info(cuit)
+    if request.method == "POST":
+        _controlar_csrf()
+        meses = int(request.form.get("meses", "12") or 12)
+        meses = meses if meses in (3, 6, 12, 24, 36) else 12
+        try:
+            pedidos.encolar(cuit, "sircreb", session["usuario"], periodo=_ultimo_mes_cerrado(), meses=meses)
+            usuarios.registrar(session["usuario"], f"pidió SIRCREB / SIRCUPA de {meses} meses", cuit, _ip())
+            flash(f"Pedido: SIRCREB / SIRCUPA de los últimos {meses} meses. Arranca en un minuto y tarda unos minutos; "
+                  "después recargá la página.", "ok")
+        except pedidos.ErrorPedido as e:
+            flash(str(e), "error")
+        destino = request.form.get("volver", "")
+        return redirect(destino if destino.startswith("/") and not destino.startswith("//") else url_for("cliente_sircreb", cuit=cuit))
+    n = int(request.args.get("meses", "12") or 12)
+    n = n if n in (3, 6, 12, 24, 36) else 12
+    hasta = _ultimo_mes_cerrado()
+    pers = analisis.meses_rango(analisis._mas_meses(hasta, -(n - 1)), hasta, tope=36)
+    filas = [{"periodo": p, **pl.acreditaciones_mes(cuit, p)} for p in pers]
+    tot = {k: round(sum((f[k]["acreditado"] or 0) for f in filas), 2) for k in ("bancos", "billeteras")}
+    ret = {k: round(sum(f[k]["retenido"] for f in filas), 2) for k in ("bancos", "billeteras")}
+    if request.args.get("excel"):
+        from io import BytesIO
+        from openpyxl import Workbook
+        from openpyxl.styles import Font
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "SIRCREB y SIRCUPA"
+        ws.append([f"{info.get('razon_social') or ''} ({datos.cuit_fmt(cuit)}): SIRCREB / SIRCUPA mensual. Acreditado = retenido / alícuota. Es un piso."])
+        ws.append(["Mes", "Alícuota SIRCREB %", "Bancos (CBU) retenido", "Bancos acreditado estimado", "Billeteras (CVU, SIRCUPA) retenido",
+                   "Billeteras acreditado estimado", "Total acreditado estimado"])
+        for c in ws[2]:
+            c.font = Font(bold=True, name="Arial")
+        for i, f in enumerate(filas, start=3):
+            ws.append([f["periodo"], f["alicuota"], f["bancos"]["retenido"], f["bancos"]["acreditado"], f["billeteras"]["retenido"],
+                       f["billeteras"]["acreditado"], f"=SUM(D{i},F{i})"])
+        u = 2 + len(filas)
+        ws.append(["Total", None] + [f"=SUM({col}3:{col}{u})" for col in "CDEFG"])
+        for fila in ws.iter_rows(min_row=3):
+            for c in fila[2:]:
+                c.number_format = '#,##0.00;-#,##0.00;"-"'
+        for col, w in zip("ABCDEFG", (10, 12, 18, 20, 22, 22, 20)):
+            ws.column_dimensions[col].width = w
+        b = BytesIO()
+        wb.save(b)
+        return send_file(BytesIO(b.getvalue()), as_attachment=True, download_name=f"sircreb_sircupa_{cuit}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return render_template("cliente_sircreb.html", c=info, filas=filas, n=n, tot=tot, ret=ret,
+                           periodo_txt=analisis.periodo_txt, volver=request.args.get("volver", ""))
+
+
 MEDIOS_VEP = ["Pago Mis Cuentas (Banelco)", "Pagar (Red Link)", "Interbanking", "XN Group"]
 # VEP de deuda (tildar conceptos + medio de pago, 20/11/2026): la web está lista; se habilita cuando el robot tenga
 # relevada la pantalla de ARCA donde se genera (Cuentas Tributarias -> Deudas -> Generar VEP).

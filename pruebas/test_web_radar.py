@@ -1433,6 +1433,15 @@ cl2.post("/intercliente", data={"csrf": token(cl2.get("/intercliente").text), "p
 ok(os.path.getmtime(_apt._SELLO) > _ta, "listas rápidas: un cambio guardado (POST) obliga a rearmarlas")
 ok(cl.get("/clientes").status_code == 200 and cl2.get("/clientes?fresco=1", environ_base=_gu).status_code == 200,
    "listas rápidas: sin gunicorn o con ?fresco=1 se arma en el momento")
+# 17/12/2026 SIRCREB / SIRCUPA mensual detallado
+_hs = cl2.get(f"/cliente/{C2}/sircreb")
+ok(_hs.status_code == 200 and "SIRCREB / SIRCUPA" in _hs.text and "piso" in _hs.text, "SIRCREB / SIRCUPA: pantalla del cliente")
+cl2.post(f"/cliente/{C2}/sircreb", data={"csrf": token(_hs.text), "meses": "24"})
+_pq = [x for x in pedidos.pendientes() if x.get("cuit") == C2 and x.get("robot") == "sircreb"]
+ok(_pq and _pq[-1].get("meses") == 24, "SIRCREB / SIRCUPA: el botón pide el robot con los meses elegidos")
+_xs = cl2.get(f"/cliente/{C2}/sircreb?meses=12&excel=1")
+ok(_xs.status_code == 200 and _xs.data[:2] == b"PK", "SIRCREB / SIRCUPA: Excel")
+ok("SIRCREB / SIRCUPA" in cl2.get(f"/cliente/{C2}").text, "SIRCREB / SIRCUPA: botón en la ficha del cliente")
 ok(any(x["pagina"] == "/proyeccion_iva" and x["peor"] >= 4.2 for x in _lt) and "Pantallas más lentas" in cl2.get("/sistema").text,
    "sistema: registra cuánto tardan las pantallas y muestra las más lentas")
 import robots_web.app as _apx

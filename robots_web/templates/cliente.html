@@ -47,6 +47,7 @@
     <span class="titulo">🗂 Datos del cliente</span><span class="numero">{{ dc.condicion_iva or 'Completar' }}</span>
     <span class="sub">{{ dc.contadores or 'condiciones, contadores, mails' }}</span></a>
 </section>
+<p style="margin:6px 0"><a class="boton gris" href="{{ url_for('cliente_sircreb', cuit=c.cuit) }}">🏦 SIRCREB / SIRCUPA: cuánta plata mueve</a></p>
 <form class="pedir" method="post" action="{{ url_for('pedir_corrida', cuit=c.cuit) }}">
   <input type="hidden" name="csrf" value="{{ csrf() }}">
   <span class="sutil">Deuda y DDJJ: <b>todas las noches</b> de lunes a viernes · Corrida completa: <b>{{ dia_corrida }}</b> ·</span>

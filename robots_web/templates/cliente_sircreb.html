@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block titulo %}SIRCREB / SIRCUPA · {{ c.razon_social }}{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ volver if volver.startswith('/') else url_for('cliente', cuit=c.cuit) }}">← Volver</a></p>
+<h1>🏦 SIRCREB / SIRCUPA · {{ c.razon_social }}</h1>
+<p class="sutil">Cuánta plata mueve en sus cuentas, mes por mes: <b>bancos</b> (SIRCREB, cuentas CBU) y <b>Mercado Pago y billeteras</b> (SIRCUPA, cuentas CVU).
+Acreditado estimado = lo retenido ÷ la alícuota del padrón de ese mes. Es un <b>piso</b>: hay acreditaciones que no sufren retención (cuentas propias, préstamos, etc.).
+Sale de SIFERE Web Consultas (COMARB) con la clave fiscal.</p>
+<form method="post" class="filtros"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="volver" value="{{ request.full_path }}">
+ <label>Bajar los últimos <select name="meses">{% for m in [3, 6, 12, 24, 36] %}<option value="{{ m }}" {{ 'selected' if m == 12 }}>{{ m }} meses</option>{% endfor %}</select></label>
+ <button>↻ Bajar SIRCREB / SIRCUPA</button></form>
+<form method="get" class="filtros"><label>Ver <select name="meses" onchange="this.form.submit()">{% for m in [3, 6, 12, 24, 36] %}<option value="{{ m }}" {{ 'selected' if m == n }}>{{ m }} meses</option>{% endfor %}</select></label>
+ <input type="hidden" name="volver" value="{{ volver }}">
+ <a class="boton gris" href="{{ url_for('cliente_sircreb', cuit=c.cuit, meses=n, excel=1) }}">⬇ Excel</a></form>
+<table class="tabla"><thead><tr><th>Mes</th><th class="num">Alícuota</th><th class="num">Bancos: retenido</th><th class="num">Bancos: acreditado</th>
+<th class="num">Billeteras: retenido</th><th class="num">Billeteras: acreditado</th><th class="num">Total acreditado</th></tr></thead><tbody>
+{% for f in filas %}<tr><td>{{ periodo_txt(f.periodo) }}</td>
+<td class="num">{% if f.alicuota %}{{ '%g'|format(f.alicuota) }} %{% elif not f.hay_dato %}<span class="sutil">sin bajar</span>{% else %}—{% endif %}</td>
+<td class="num">{{ f.bancos.retenido|pesos if f.bancos.retenido else '—' }}</td><td class="num">{{ f.bancos.acreditado|pesos if f.bancos.acreditado else '—' }}</td>
+<td class="num">{{ f.billeteras.retenido|pesos if f.billeteras.retenido else '—' }}</td><td class="num">{{ f.billeteras.acreditado|pesos if f.billeteras.acreditado else '—' }}</td>
+<td class="num"><b>{{ f.padron|pesos if f.padron else '—' }}</b></td></tr>{% endfor %}
+<tr><th>Total</th><th></th><th class="num">{{ ret.bancos|pesos }}</th><th class="num">{{ tot.bancos|pesos }}</th><th class="num">{{ ret.billeteras|pesos }}</th><th class="num">{{ tot.billeteras|pesos }}</th><th class="num">{{ (tot.bancos + tot.billeteras)|pesos }}</th></tr>
+</tbody></table>
+<p class="sutil">«Sin bajar»: ese mes no se leyó todavía (o el cliente no figura en el padrón ese mes). El detalle por banco o billetera de cada mes está en la Biblioteca (fuente SIRCREB).</p>
+{% endblock %}
