@@ -200,20 +200,8 @@ def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None, _encade
     ant = dj or sct
     fuente = "DDJJ" if dj else "Cuentas Tributarias"
     estimado = False
-    if not dj and sct["saldo_tecnico"] is None and sct["sld"] is None and _encadenar:
-        # 04/12/2026 (Gaby): la DDJJ del mes anterior todavía no se presentó (diciembre: la de noviembre vence a mitad
-        # de mes). El saldo que arrastra sale de la PROYECCIÓN de ese mes: si da a favor, pasa como saldo técnico; si
-        # da a pagar, no arrastra nada. Queda marcado como estimado.
-        pa = _mes_anterior(per)
-        try:
-            from . import usuarios as _u
-            aj_ant = (_u.iva_ajustes(pa, cuit) or {}).get(cuit)
-        except Exception:
-            aj_ant = None
-        prev = proyeccion_iva_mes(cuit, pa, aj_ant, _encadenar=False)
-        if prev and prev["saldo_ant_cargado"]:
-            ant = {"saldo_tecnico": round(max(0.0, -prev["resultado"]), 2), "sld": 0.0, "periodo": pa, "al": prev["corrida"]}
-            fuente, estimado = f"proyección de {periodo_txt(pa)} (estimado: su DDJJ todavía no está presentada)", True
+    # 17/12/2026 (Gaby): el saldo anterior se toma SOLO de una DDJJ presentada (Portal IVA o Cuentas Tributarias).
+    # Ya no se arrastra la proyección del mes anterior si su DDJJ no está presentada: queda en cero, con la marca ⚠.
     st, sld = ant["saldo_tecnico"] or 0.0, ant["sld"] or 0.0
     diferencia_sct = None
     if dj and sct["saldo_tecnico"] is not None:
