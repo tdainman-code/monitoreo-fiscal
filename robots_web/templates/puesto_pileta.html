@@ -63,6 +63,9 @@ Las acreditaciones son un <b>piso</b>: salen de las retenciones SIRCREB / SIRCUP
 <p class="sutil">Diferencia a documentar = la mayor entre (acreditaciones − facturado) y (venta estimada − facturado).</p>
 
 {% else %}
+<form method="post" class="filtros"><input type="hidden" name="csrf" value="{{ csrf() }}">
+ <label>Bajar SIRCREB / SIRCUPA de todos los puesteros: <select name="meses">{% for m in [3, 6, 12, 24, 36] %}<option value="{{ m }}" {{ 'selected' if m == 12 }}>{{ m }} meses</option>{% endfor %}</select></label>
+ <button>🏦 Bajar para todos</button> <span class="sutil">Un pedido por puestero; entra a ARCA y COMARB por cada uno.</span></form>
 {% set ks = total.meses %}{% set T = total.total %}
 {% set ns2 = namespace(mx=1) %}{% for k in ks %}{% for v in [T[k].venta_estimada, T[k].facturado, T[k].acreditado, T[k].compras] %}{% if v > ns2.mx %}{% set ns2.mx = v %}{% endif %}{% endfor %}{% endfor %}
 <svg viewBox="0 0 640 200" style="width:100%;max-width:760px;height:auto" role="img" aria-label="12 meses, todos los puesteros">

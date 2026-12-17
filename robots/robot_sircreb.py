@@ -51,7 +51,8 @@ def leer_inclusiones(tablas: list[dict]) -> list[dict]:
     out = []
     for t in tablas:
         filas, enl = t.get("filas") or [], t.get("enlaces") or []
-        cab = next((i for i, f in enumerate(filas) if any(re.fullmatch(r"Mes/A[ñn]o", c or "", re.I) for c in f)), None)
+        cab = next((i for i, f in enumerate(filas) if any(re.fullmatch(r"\s*Mes\s*/\s*A[ñn]o\s*[▲▼↑↓]?\s*", c or "", re.I)
+                                                          for c in f)), None)
         if cab is None:
             continue
         h = [c.lower() for c in filas[cab]]
@@ -66,6 +67,21 @@ def leer_inclusiones(tablas: list[dict]) -> list[dict]:
             out.append({"periodo": f"{m[2]}-{m[1]}", "sircreb": _si(g(i_cr)), "sircupa": _si(g(i_cu)),
                         "tipo": g(i_ti), "alicuota": importe(g(i_al)), "actividad": g(i_ac), "regimen": g(i_re),
                         "href": enl[n] if n < len(enl) else ""})
+    return out
+
+
+def inclusiones_de_texto(texto: str) -> list[dict]:
+    """17/12/2026 (Gaby: el robot dijo «no incluido» en todos los meses y COMARB mostraba la tabla llena): si la tabla
+    no se pudo leer como tabla, se lee del texto de la pantalla: «11/2026  Convenio Multilateral  0,20  463140  2»."""
+    out, vistos = [], set()
+    for m in re.finditer(r"(\d{2})/(\d{4})\s+(Convenio Multilateral|Contribuyente Local|Local[^\d\n]*)\s+([\d.,]+)"
+                         r"(?:\s+(\d{4,6}))?(?:\s+(\d+))?", texto or ""):
+        per = f"{m[2]}-{m[1]}"
+        if per in vistos:
+            continue
+        vistos.add(per)
+        out.append({"periodo": per, "sircreb": True, "sircupa": True, "tipo": m[3].strip(), "alicuota": importe(m[4]),
+                    "actividad": m[5] or "", "regimen": m[6] or "", "href": ""})
     return out
 
 
@@ -124,6 +140,15 @@ def leer(page, cuit: str, ir, hoy: date | None = None, pers: list | None = None)
     if cuit not in re.sub(r"\D", "", texto[:3000]):
         raise arca.CuitEquivocado(f"SIRCREB: la pantalla no muestra el CUIT {arca.cuit_fmt(cuit)}")
     inc = {i["periodo"]: i for i in leer_inclusiones(page.evaluate(JS_TABLAS))}
+    for i in inclusiones_de_texto(texto):              # 17/12/2026: lo que la tabla no dio, se completa con el texto
+        inc.setdefault(i["periodo"], i)
+    if not inc and not re.search(r"no se (encontraron|registran)|sin inclusiones|no existen", texto, re.I):
+        try:                                           # que quede la pantalla para ver qué cambió
+            bib.guardar_archivo(cuit, f"{a2}-{m2:02d}", FUENTE, "pantalla_inclusiones.html", page.content().encode("utf-8"))
+        except Exception:
+            pass
+        raise arca.ErrorRobot("SIRCREB: no se pudo leer la tabla de inclusiones de COMARB (no se anota «no incluido»; "
+                              "quedó la pantalla en la Biblioteca para revisarla)")
     pasos.append({"paso": "Inclusiones en el padrón SIRCREB / SIRCUPA", "ok": True, "detalle": f"{len(inc)} mes(es)"})
     res = []
     for a, m in pers:

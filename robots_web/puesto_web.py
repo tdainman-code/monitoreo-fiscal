@@ -271,12 +271,28 @@ def registrar(app, A):
             return redirect(url_for("puesto_pileta", cuit=cuit))
         return render_template("puesto_pileta.html", c=info, r=pl.puestero(cuit), total=None)
 
-    @app.route("/puesto/pileta")
+    @app.route("/puesto/pileta", methods=["GET", "POST"])
     @A.requiere_login
     def puesto_pileta_total():
         if not A._ve_todos():
             abort(403)
         from . import puesto_pileta as pl
+        if request.method == "POST":               # 17/12/2026 (Gaby): SIRCREB / SIRCUPA de todos los puesteros
+            A._controlar_csrf()
+            meses = int(request.form.get("meses", "12") or 12)
+            meses = meses if meses in (3, 6, 12, 24, 36) else 12
+            ok, mal = 0, []
+            for c in sorted(pu.puesteros()):
+                try:
+                    A.pedidos.encolar(c, "sircreb", session["usuario"], periodo=A._ultimo_mes_cerrado(), meses=meses)
+                    ok += 1
+                except Exception as e:
+                    mal.append(f"{c}: {e}")
+            A.usuarios.registrar(session["usuario"], f"puesto: pidió SIRCREB / SIRCUPA de {meses} meses de {ok} puesteros", "", A._ip())
+            flash(f"Pedidos {ok} SIRCREB / SIRCUPA ({meses} meses). Van de a uno; cada uno tarda unos minutos.", "ok")
+            for m in mal[:5]:
+                flash(m, "error")
+            return redirect(url_for("puesto_pileta_total"))
         return render_template("puesto_pileta.html", c=None, r=None, total=pl.total())
 
     @app.route("/puesto/precios", methods=["GET", "POST"])

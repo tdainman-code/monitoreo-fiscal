@@ -46,6 +46,18 @@ with sync_playwright() as p:
     chk(len(inc) == 2 and inc[0]["periodo"] == "2026-10" and inc[0]["sircreb"] and not inc[0]["sircupa"]
         and inc[0]["alicuota"] == 1.8 and "mes=9" in inc[0]["href"], f"inclusiones: mes, tildes, alícuota y enlace ({inc[0]})")
     chk(inc[1]["sircreb"] and not inc[1]["sircupa"], "tildes como texto ✔ / ✘")
+    # 17/12/2026 (Gaby, Santorufo): la tabla real puede no reconocerse como tabla: se lee del texto y nunca se anota
+    # «no incluido» si la pantalla muestra meses
+    txt = """Inclusiones en Padrón Sircreb / Sircupa
+	Sircreb	Sircupa	Mes/Año	Tipo Contribuyente	Alícuota	Act de referencia	Art Régimen	Filtrado
+			12/2026	Convenio Multilateral	2,00	461013	2	
+			11/2026	Convenio Multilateral	0,20	463140	2	
+			10/2026	Convenio Multilateral	0,30	463140	2	"""
+    it = rs.inclusiones_de_texto(txt)
+    chk([x["periodo"] for x in it] == ["2026-12", "2026-11", "2026-10"] and it[1]["alicuota"] == 0.2 and it[1]["actividad"] == "463140",
+        f"inclusiones leídas del texto de la pantalla ({it[1] if len(it) > 1 else it})")
+    pg.set_content(LISTA.replace("<th>Mes/Año</th>", "<th> Mes/Año ▼ </th>"))
+    chk(len(rs.leer_inclusiones(pg.evaluate(rs.JS_TABLAS))) == 2, "encabezado «Mes/Año» con espacios o flecha de orden")
     pg.set_content(DET)
     d = rs.leer_detalle(pg.inner_text("body"), pg.evaluate(rs.JS_TABLAS))
     chk(d["mes"] == "10/2026" and d["anticipo"] == "08/2026" and d["alicuota"] == 1.8, f"encabezado del detalle ({d['mes']}, {d['anticipo']})")

@@ -1013,6 +1013,10 @@ ok(C3 not in _pu.puesteros() and "Sigue como cliente del Monitoreo" in _rb.text
 _rpi = cl2.get(f"/puesto/{C2}/pileta")
 ok(_rpi.status_code == 200 and "Bordes de la pileta" in _rpi.text and "PISO" in _rpi.text.upper(), "Puesto: bordes de la pileta del puestero")
 ok(cl2.get("/puesto/pileta").status_code == 200 and cl.get("/puesto/pileta").status_code == 403, "bordes de la pileta: vista total solo el estudio")
+_tp = cl2.get("/puesto/pileta").text
+ok("Bajar para todos" in _tp, "bordes de la pileta: botón SIRCREB / SIRCUPA para todos los puesteros")
+cl2.post("/puesto/pileta", data={"csrf": token(_tp), "meses": "12"})
+ok(any(x.get("robot") == "sircreb" and x.get("cuit") == C2 for x in pedidos.pendientes()), "bajar para todos: encola un pedido por puestero")
 cl2.post(f"/puesto/{C2}/pileta", data={"csrf": token(_rpi.text), "accion": "confirmar", "periodo": "2026-12", "monto": "1.500.000,50"})
 ok((_pu.puestero(C2).get("meta_cf") or {}).get("2026-12", {}).get("monto") == 1500000.5, "bordes de la pileta: Liz confirma la meta del mes")
 cl2.post(f"/puesto/{C2}/pileta", data={"csrf": token(_rpi.text), "accion": "anular", "periodo": "2026-12"})
@@ -1436,8 +1440,8 @@ ok(cl.get("/clientes").status_code == 200 and cl2.get("/clientes?fresco=1", envi
 # 17/12/2026 SIRCREB / SIRCUPA mensual detallado
 _hs = cl2.get(f"/cliente/{C2}/sircreb")
 ok(_hs.status_code == 200 and "SIRCREB / SIRCUPA" in _hs.text and "piso" in _hs.text, "SIRCREB / SIRCUPA: pantalla del cliente")
-cl2.post(f"/cliente/{C2}/sircreb", data={"csrf": token(_hs.text), "meses": "24"})
-_pq = [x for x in pedidos.pendientes() if x.get("cuit") == C2 and x.get("robot") == "sircreb"]
+cl2.post(f"/cliente/{C3}/sircreb", data={"csrf": token(_hs.text), "meses": "24"})
+_pq = [x for x in pedidos.pendientes() if x.get("cuit") == C3 and x.get("robot") == "sircreb"]
 ok(_pq and _pq[-1].get("meses") == 24, "SIRCREB / SIRCUPA: el botón pide el robot con los meses elegidos")
 _xs = cl2.get(f"/cliente/{C2}/sircreb?meses=12&excel=1")
 ok(_xs.status_code == 200 and _xs.data[:2] == b"PK", "SIRCREB / SIRCUPA: Excel")
