@@ -61,6 +61,11 @@ def _meses(cuit: str, carpeta: str) -> dict[str, dict]:
     return out
 
 
+def _hay_libro(cuit: str, per: str) -> bool:
+    """17/12/2026: ¿está el Libro IVA (DDJJ presentada) de ese mes? Mira si existe el archivo, sin leer todos los meses."""
+    return os.path.isfile(os.path.join(datos.DATOS, cuit, "libro_iva", f"{per}.json"))
+
+
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
 
@@ -199,7 +204,7 @@ def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None, _encade
     dj = _saldos_iva_ddjj(cuit, per)
     # 17/12/2026 (Gaby): nada de Cuentas Tributarias hasta que la DDJJ del mes anterior esté presentada (leída del Portal IVA
     # o en el Libro IVA presentado). Sin DDJJ presentada, el saldo anterior queda vacío (cero, con la marca).
-    presentada_ant = bool(dj) or _mes_anterior(per) in _meses(cuit, "libro_iva")
+    presentada_ant = bool(dj) or _hay_libro(cuit, _mes_anterior(per))
     sct = _saldos_iva_anteriores(cuit, per) if presentada_ant else {"saldo_tecnico": None, "sld": None, "periodo": "", "al": ""}
     ant = dj or sct
     fuente = "DDJJ" if dj else "Cuentas Tributarias"
@@ -220,7 +225,7 @@ def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None, _encade
             "saldo_ant_periodo": ant["periodo"], "saldo_ant_al": ant["al"],
             "saldo_ant_fuente": fuente, "saldo_ant_estimado": estimado, "diferencia_sct": diferencia_sct,
             "resultado": resultado,
-            "dj_presentada": per in _meses(cuit, "libro_iva"),
+            "dj_presentada": _hay_libro(cuit, per),
             # 17/12/2026 (Gaby): si la DDJJ del mes ANTERIOR ya está presentada (leída del Portal IVA), para la lista
             # 17/12/2026: netos (gravado + exento) para los objetivos por % de la venta o por costos
             "ventas_netas": round(_num(em.get("Neto gravado total")) + _num(em.get("Exento")) + b_emit / 1.21, 2),
