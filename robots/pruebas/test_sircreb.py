@@ -20,12 +20,12 @@ def chk(c, m):
     print(("✔ " if c else "✘ ") + m)
 
 
-CUIT = "30715667122"
-LISTA = """<div>CONTRIBUYENTE (20-34772976-1) representando a ACCESORIOS BUENOS AIRES COMPANY SRL (30-71566712-2)</div>
+CUIT = "30000000007"
+LISTA = """<div>CONTRIBUYENTE (20-00000000-1) representando a EMPRESA DE PRUEBA SRL (30-00000000-7)</div>
 <table><tr><th></th><th>Sircreb</th><th>Sircupa</th><th>Mes/Año</th><th>Tipo Contribuyente</th><th>Alícuota</th><th>Act de referencia</th><th>Art Régimen</th><th>Filtrado</th></tr>
 <tr><td><a href="srbPadron.do?method=detalleMensual&anio=2026&mes=9"><img src="dolar.gif"></a></td><td><img src="images/tick.gif"></td><td><img src="images/cross.gif"></td><td>10/2026</td><td>Convenio Multilateral</td><td>1,80</td><td>477420</td><td>2</td><td></td></tr>
 <tr><td><a href="srbPadron.do?method=detalleMensual&anio=2026&mes=8"><img src="dolar.gif"></a></td><td>✔</td><td>✘</td><td>09/2026</td><td>Convenio Multilateral</td><td>1,10</td><td>477420</td><td>2</td><td></td></tr></table>"""
-DET = """<div>CONTRIBUYENTE (20-34772976-1) representando a ACCESORIOS BUENOS AIRES COMPANY SRL (30-71566712-2)</div>
+DET = """<div>CONTRIBUYENTE (20-00000000-1) representando a EMPRESA DE PRUEBA SRL (30-00000000-7)</div>
 <h3>Retenciones y Coeficientes SIRCREB/SIRCUPA</h3>
 <table><tr><td>Mes/Año</td><td>10/2026</td><td>Anticipo</td><td>08/2026</td><td>F Presentación</td><td>15/09/2026</td></tr>
 <tr><td>Alícuota</td><td>1,80</td><td>Art Régimen</td><td>2 - Regimen general</td><td>Act de referencia</td><td>477420 - Venta al por menor de artículos de relojería y joyería</td></tr></table>
@@ -68,15 +68,38 @@ with sync_playwright() as p:
     # recorrido completo con navegación simulada
     paginas = {}
 
+    ERROR_COMARB = ("<div>CONTRIBUYENTE (20-00000000-1) representando a EMPRESA DE PRUEBA SRL (30-00000000-7)</div>"
+                    "<div>El proceso no se ha completado. Evalúe los siguiente detalles: null</div>")
+    MENU = ("<div>CONTRIBUYENTE (20-00000000-1) representando a EMPRESA DE PRUEBA SRL (30-00000000-7)</div>"
+            "<a href='srbPadron.do?method=inicio'>Sircreb / Sircupa</a>")
+
     def ir(url):
         import re as _re
+        paginas.setdefault("urls", []).append(url)
+        if "method=inicio" in url:                   # 17/12/2026: el menú del padrón abre la sesión
+            paginas["menu"] = True
+            pg.set_content(MENU)
+            return
+        if "method=buscar" in url and not paginas.get("menu"):
+            pg.set_content(ERROR_COMARB)              # como COMARB: sin pasar por el menú, «no se ha completado»
+            return
         m = _re.search(r"mes=(\d+)", url)
         pg.set_content(DET.replace("10/2026", f"{int(m[1]) + 1:02d}/2026") if "detalleMensual" in url else LISTA)
-        paginas.setdefault("urls", []).append(url)
     pg.goto("about:blank")
     r = rs.leer(pg, CUIT, ir, hoy=date(2026, 11, 30))
     chk("2026-10: 1 agente" in r and "2026-09: 1 agente" in r, f"recorrido (el mes del enlace va de 0 a 11): {r}")
-    chk("mesDesdeStr=09&anioDesdeStr=2026&mesHastaStr=10&anioHastaStr=2026" in paginas["urls"][0], "busca los 2 últimos meses")
+    chk("method=inicio" in paginas["urls"][0] and any("mesDesdeStr=09&anioDesdeStr=2026&mesHastaStr=10&anioHastaStr=2026" in u
+                                                       for u in paginas["urls"]),
+        "entra por el menú del padrón (sin eso COMARB dice «no se ha completado») y busca los 2 últimos meses")
+    paginas.clear()
+    pg.set_content(ERROR_COMARB)
+    try:
+        def ir_mal(url):
+            pg.set_content(ERROR_COMARB)
+        rs.leer(pg, CUIT, ir_mal, hoy=date(2026, 11, 30))
+        chk(False, "si COMARB sigue diciendo «no se ha completado», error claro")
+    except Exception as e:
+        chk("no se ha completado" in str(e), f"si COMARB sigue diciendo «no se ha completado», error claro ({e})")
     v = os.listdir(bib.carpeta(CUIT, "2026-10", "sircreb"))
     chk(any(x.endswith(".json") for x in v), "queda en la Biblioteca del mes")
 print("OK" if ok else "FALLA")

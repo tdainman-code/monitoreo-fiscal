@@ -127,6 +127,52 @@ def _base(page) -> str:
     return m[1] if m else "https://app1.comarb.gob.ar/siferewebconsultas/"
 
 
+JS_MENU_PADRON = r"""() => { const as = [...document.querySelectorAll('a')];
+  const a = as.find(x => /srbPadron/i.test(x.getAttribute('href') || '')) ||
+            as.find(x => /sircreb/i.test(x.innerText || '') && !/javascript:/i.test(x.getAttribute('href') || ''));
+  return a ? a.getAttribute('href') : ''; }"""
+
+JS_FORM_PADRON = r"""(v) => { const f = [...document.forms].find(f => f.querySelector('[name="mesDesdeStr"],[name="anioDesdeStr"]'));
+  if (!f) return false;
+  for (const [k, x] of Object.entries(v)) { const e = f.querySelector(`[name="${k}"]`); if (e) e.value = x; }
+  const m = f.querySelector('[name="method"]'); if (m) m.value = 'buscar';
+  f.submit(); return true; }"""
+
+NO_COMPLETADO = re.compile(r"proceso no se ha completado", re.I)
+
+
+def _abrir_padron(page, ir, a1, m1, a2, m2) -> None:
+    """17/12/2026 (Gaby, Santorufo): ir directo a srbPadron.do?method=buscar sin pasar por el menú devuelve «El proceso
+    no se ha completado… null». Se entra como una persona: menú PADRON WEB → Sircreb, y recién ahí la búsqueda; si
+    COMARB igual se queja, se completa y envía el formulario de la búsqueda."""
+    url = urljoin(_base(page), f"srbPadron.do?method=buscar&mesDesdeStr={m1:02d}&anioDesdeStr={a1}"
+                               f"&mesHastaStr={m2:02d}&anioHastaStr={a2}")
+    try:
+        href = page.evaluate(JS_MENU_PADRON)
+    except Exception:
+        href = ""
+    ir(urljoin(_base(page), href) if href else urljoin(_base(page), "srbPadron.do?method=inicio"))
+    if NO_COMPLETADO.search(page.inner_text("body")) or not re.search(r"\d{2}/\d{4}", page.inner_text("body")):
+        try:
+            enviado = page.evaluate(JS_FORM_PADRON, {"mesDesdeStr": f"{m1:02d}", "anioDesdeStr": str(a1),
+                                                     "mesHastaStr": f"{m2:02d}", "anioHastaStr": str(a2)})
+        except Exception:
+            enviado = False
+        if enviado:
+            try:
+                page.wait_for_load_state("domcontentloaded", timeout=60_000)
+            except Exception:
+                pass
+        else:
+            ir(url)
+    else:
+        ir(url)
+    if NO_COMPLETADO.search(page.inner_text("body")):
+        ir(url)                                        # un segundo intento ya con la sesión del padrón abierta
+    if NO_COMPLETADO.search(page.inner_text("body")):
+        raise arca.ErrorRobot("SIRCREB: COMARB respondió «El proceso no se ha completado» al pedir el padrón")
+
+
 def leer(page, cuit: str, ir, hoy: date | None = None, pers: list | None = None) -> str:
     """ir(url): navega dentro de SIFERE Web Consultas (con el arreglo http -> https del robot de SIFERE).
     pers: [(año, mes)]; por defecto los 2 últimos meses cerrados (10/12/2026: la corrida de 3 años pasa 36)."""
@@ -134,8 +180,7 @@ def leer(page, cuit: str, ir, hoy: date | None = None, pers: list | None = None)
     pers = pers or bib.periodos(hoy)
     (a1, m1), (a2, m2) = pers[0], pers[-1]
     pasos = []
-    ir(urljoin(_base(page), f"srbPadron.do?method=buscar&mesDesdeStr={m1:02d}&anioDesdeStr={a1}"
-                            f"&mesHastaStr={m2:02d}&anioHastaStr={a2}"))
+    _abrir_padron(page, ir, a1, m1, a2, m2)
     try:                                               # 17/12/2026: la tabla puede llegar después de cargar la página
         page.wait_for_function("() => /\\d{2}\\/\\d{4}\\s+(Convenio|Contribuyente|Local)/i.test(document.body.innerText)"
                                " || /no se (encontraron|registran)|sin inclusiones|no existen/i.test(document.body.innerText)",
