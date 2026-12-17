@@ -273,6 +273,11 @@ def abrir_servicio(ctx: BrowserContext, portal: Page, servicio: str) -> Page:
                 pag.reload(wait_until="domcontentloaded")
                 pausa(2, 4)
                 verificar_sesion(pag, servicio)
+            if _en_blanco(pag):                       # 17/12/2026 (Gaby, Deuda histórica: pantalla en blanco)
+                pag.reload(wait_until="domcontentloaded")
+                pausa(2, 4)
+                if _en_blanco(pag):
+                    raise SesionPerdida(f"'{servicio}' abrió en blanco (también al recargar)")
             try:
                 ctx._robot_servicios_ok = abiertos | {servicio}
             except Exception:
@@ -291,6 +296,28 @@ def abrir_servicio(ctx: BrowserContext, portal: Page, servicio: str) -> Page:
             verificar_sesion(portal, "portal")
             boton = _boton_de_nuevo(portal, ident, servicio) or boton
     raise SesionPerdida(f"Al abrir '{servicio}' ARCA pidió volver a ingresar (3 intentos)")
+
+
+def _en_blanco(pag: Page, espera_s: int = 25) -> bool:
+    """La pestaña del servicio quedó en blanco (o con «Token expirado»): espera hasta espera_s a que aparezca algo."""
+    import time as _t
+    fin = _t.time() + espera_s
+    while True:
+        try:
+            textos = []
+            for fr in pag.frames:
+                try:
+                    textos.append(fr.locator("body").inner_text(timeout=2000))
+                except Exception:
+                    pass
+            junto = " ".join(textos).strip()
+            if junto and not re.search(r"Token expirado|HTTP ERROR 401", junto[:2000], re.I):
+                return False
+        except Exception:
+            return False
+        if _t.time() > fin:
+            return True
+        pag.wait_for_timeout(1000)
 
 
 RE_REFRESCAR = re.compile(r"refresc[aá]|reprocesar|volv[eé] a cargar la p[aá]gina|actualiz[aá] la p[aá]gina", re.I)

@@ -302,6 +302,40 @@ def _es_monotributista(cuit: str) -> bool:
     return "MONOTRIBUT" in tipo and "AUTONOMO" not in tipo
 
 
+VENCIDO = re.compile(r"Token expirado|HTTP ERROR 401", re.I)
+
+
+def _vencido(page) -> bool:
+    """17/12/2026 (Gaby, 25 clientes con «no encontró el Libro IVA»): el Portal IVA da un permiso (token) de 5 minutos;
+    si el robot tarda más, ARCA muestra «HTTP ERROR 401 - Token expirado» y la lista queda vacía."""
+    try:
+        return bool(VENCIDO.search(page.inner_text("body")[:3000]))
+    except Exception:
+        return False
+
+
+def _volver_a_la_lista(ctx, portal, page, base: str, cuit: str):
+    """Vuelve a la lista de Libros IVA; si el permiso del Portal IVA venció, entra de nuevo al servicio desde ARCA."""
+    for extra in [x for x in ctx.pages if x is not page]:
+        try:
+            extra.close()
+        except Exception:
+            pass
+    page.goto(base, wait_until="domcontentloaded")
+    if _vencido(page):
+        try:
+            page.close()
+        except Exception:
+            pass
+        page = arca.abrir_servicio(ctx, portal, "portal_iva")
+        page.wait_for_load_state("domcontentloaded")
+        base = page.url.split("#")[0]
+    elegir_representado(page, cuit)
+    _controlar_cuit(page, cuit, "Portal IVA")
+    _ir_a_lista(page)
+    return page, base
+
+
 def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
     carpeta = os.path.join(DATOS, cuit, "libro_iva")
 
@@ -337,6 +371,11 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
                 return dict(estado)
             raise
         lista = _lista(page)
+        if not lista and _vencido(page):              # 17/12/2026: permiso vencido → se entra de nuevo, no es «no presentado»
+            page, base = _volver_a_la_lista(ctx, portal, page, base, cuit)
+            lista = _lista(page)
+            if not lista and _vencido(page):
+                raise arca.ErrorRobot("Portal IVA: ARCA respondió «Token expirado» dos veces; no se pudo leer la lista")
         if not lista and _es_monotributista(cuit):
             estado["_servicio"] = "sin Libro IVA (monotributista)"
             guardar_categoria(cuit, "sin Portal IVA (monotributo/exento)")
@@ -370,15 +409,14 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
                 raise                                  # CUIT equivocado, sesión caída, etc.: como siempre
             except Exception as e:                     # un mes que falla no frena los demás (19/11/2026)
                 estado[per] = f"ERROR {type(e).__name__}: {str(e).splitlines()[0][:150]}"
-                for extra in [x for x in ctx.pages if x is not page]:
+                fue_vencido = _vencido(page) or any(_vencido(x) for x in ctx.pages if x is not page)
+                page, base = _volver_a_la_lista(ctx, portal, page, base, cuit)
+                if fue_vencido:                        # el mes falló por el permiso vencido: se intenta otra vez
                     try:
-                        extra.close()
-                    except Exception:
-                        pass
-                page.goto(base, wait_until="domcontentloaded")
-                elegir_representado(page, cuit)
-                _controlar_cuit(page, cuit, "Portal IVA")
-                _ir_a_lista(page)
+                        estado[per] = _bajar_periodo(ctx, page, base, cuit, per, f, carpeta)
+                    except Exception as e2:
+                        estado[per] = f"ERROR {type(e2).__name__}: {str(e2).splitlines()[0][:150]}"
+                        page, base = _volver_a_la_lista(ctx, portal, page, base, cuit)
         # 07/12/2026 (Gaby: en una inspección hay que poder decir si un comprobante APOC se tomó, si se rectificó y
         # cuándo): si el cliente tiene comprobantes observados, de cada período rectificado se bajan también las
         # presentaciones anteriores (original y rectificativas previas) a libro_iva/versiones/.
@@ -391,15 +429,7 @@ def paso(cuit: str, periodos: list[str], estado: dict, forzar: bool = False):
                         raise
                     except Exception as e:
                         estado[f"{per} (presentación {v})"] = f"ERROR {type(e).__name__}: {str(e).splitlines()[0][:150]}"
-                        for extra in [x for x in ctx.pages if x is not page]:
-                            try:
-                                extra.close()
-                            except Exception:
-                                pass
-                        page.goto(base, wait_until="domcontentloaded")
-                        elegir_representado(page, cuit)
-                        _controlar_cuit(page, cuit, "Portal IVA")
-                        _ir_a_lista(page)
+                        page, base = _volver_a_la_lista(ctx, portal, page, base, cuit)
         page.close()
         return dict(estado)
     return fn
