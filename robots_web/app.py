@@ -144,6 +144,76 @@ def _t0():
     g._t0 = time.perf_counter()
 
 
+# 17/12/2026 (Gaby: "que funcione rápido para consultar, no estar esperando"): las listas pesadas se guardan ya armadas
+# unos minutos y se sirven al instante. Se vuelven a armar apenas alguien guarda algo (cualquier POST de cualquier
+# usuario) o cuando pasan PAGINAS_TTL segundos (lo nuevo de los robots). Cada usuario y sesión tiene su copia (permisos,
+# código anti-falsificación); con un mensaje pendiente, con descargas o con ?fresco=1 no se usa.
+PAGINAS_CACHE = {"inicio": 120, "cartera": 120, "alertas": 120, "listado_clientes": 120, "proyeccion_iva": 120,
+                 "revisiones_diarias": 120, "biblioteca_general": 120}
+_DIR_CACHE = os.path.join(os.environ.get("ROBOTS_WEB_DATOS", "/var/lib/robots-web"), "cache_paginas")
+_SELLO = os.path.join(_DIR_CACHE, "_cambio")
+
+
+def _clave_cache() -> str | None:
+    if request.method != "GET" or request.endpoint not in PAGINAS_CACHE or "usuario" not in session:
+        return None
+    if not str(request.environ.get("SERVER_SOFTWARE", "")).startswith("gunicorn"):   # solo en el servidor (no en pruebas)
+        return None
+    if session.get("_flashes") or request.args.get("fresco") or request.args.get("excel") or request.args.get("xlsx"):
+        return None
+    import hashlib
+    t = f"{request.endpoint}|{request.full_path}|{session.get('usuario')}|{session.get('rol')}|{_csrf()}"
+    return hashlib.sha1(t.encode()).hexdigest()
+
+
+@app.before_request
+def _desde_cache():
+    from flask import g
+    k = _clave_cache()
+    g._clave_cache = k
+    if not k:
+        return None
+    ruta = os.path.join(_DIR_CACHE, k + ".html")
+    try:
+        st = os.stat(ruta)
+        sello = os.stat(_SELLO).st_mtime if os.path.exists(_SELLO) else 0
+        if time.time() - st.st_mtime < PAGINAS_CACHE[request.endpoint] and st.st_mtime > sello:
+            with open(ruta, encoding="utf-8") as fh:
+                g._de_cache = True
+                return app.response_class(fh.read(), mimetype="text/html")
+    except OSError:
+        pass
+    return None
+
+
+def _guardar_cache(r):
+    from flask import g
+    try:
+        if request.method != "GET":
+            if request.method == "POST" and r.status_code < 500:        # algo cambió: se rearman todas las listas
+                os.makedirs(_DIR_CACHE, exist_ok=True)
+                with open(_SELLO, "w") as fh:
+                    fh.write(datetime.now().isoformat())
+                os.utime(_SELLO, None)
+            return
+        k = getattr(g, "_clave_cache", None)
+        if not k or getattr(g, "_de_cache", False) or r.status_code != 200 or r.mimetype != "text/html" or r.direct_passthrough:
+            return
+        os.makedirs(_DIR_CACHE, exist_ok=True)
+        tmp = os.path.join(_DIR_CACHE, f".{k}.{os.getpid()}")
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(r.get_data(as_text=True))
+        os.replace(tmp, os.path.join(_DIR_CACHE, k + ".html"))
+        if secrets.randbelow(200) == 0:                                  # limpieza de vez en cuando
+            lim = time.time() - 6 * 3600
+            for x in os.listdir(_DIR_CACHE):
+                px = os.path.join(_DIR_CACHE, x)
+                if x.endswith(".html") and os.stat(px).st_mtime < lim:
+                    os.remove(px)
+    except Exception:
+        pass
+
+
 def _anotar_tiempo(r):
     from flask import g
     t0 = getattr(g, "_t0", None)
@@ -192,6 +262,7 @@ def tiempos_lentos(horas: int = 24) -> list[dict]:
 @app.after_request
 def cabeceras(r):
     _anotar_tiempo(r)
+    _guardar_cache(r)
     r.headers["X-Frame-Options"] = "DENY"
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Referrer-Policy"] = "same-origin"

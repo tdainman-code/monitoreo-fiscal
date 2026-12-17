@@ -1420,6 +1420,19 @@ import robots_web.app as _apt
 with open(_apt._TIEMPOS, "a", encoding="utf-8") as _fh:
     _fh.write(json.dumps({"f": _dtm.datetime.now().isoformat(timespec="seconds"), "p": "/proyeccion_iva", "m": "GET", "s": 4.2}) + "\n")
 _lt = _apt.tiempos_lentos()
+# 17/12/2026: listas guardadas ya armadas (solo en el servidor: gunicorn); un POST cualquiera las rearma
+_gu = {"SERVER_SOFTWARE": "gunicorn/23.0.0"}
+_h1 = cl2.get("/clientes", environ_base=_gu).text
+import glob as _glc
+_nc = len(_glc.glob(os.path.join(_apt._DIR_CACHE, "*.html")))
+_h2 = cl2.get("/clientes", environ_base=_gu).text
+ok(_nc >= 1 and _h1 == _h2, "listas rápidas: la segunda vez sale la página ya armada")
+_ta = os.path.getmtime(_glc.glob(os.path.join(_apt._DIR_CACHE, "*.html"))[0])
+import time as _tm; _tm.sleep(0.05)
+cl2.post("/intercliente", data={"csrf": token(cl2.get("/intercliente").text), "porcentaje": ""}, environ_base=_gu)
+ok(os.path.getmtime(_apt._SELLO) > _ta, "listas rápidas: un cambio guardado (POST) obliga a rearmarlas")
+ok(cl.get("/clientes").status_code == 200 and cl2.get("/clientes?fresco=1", environ_base=_gu).status_code == 200,
+   "listas rápidas: sin gunicorn o con ?fresco=1 se arma en el momento")
 ok(any(x["pagina"] == "/proyeccion_iva" and x["peor"] >= 4.2 for x in _lt) and "Pantallas más lentas" in cl2.get("/sistema").text,
    "sistema: registra cuánto tardan las pantallas y muestra las más lentas")
 import robots_web.app as _apx
