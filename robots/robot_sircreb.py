@@ -136,6 +136,12 @@ def leer(page, cuit: str, ir, hoy: date | None = None, pers: list | None = None)
     pasos = []
     ir(urljoin(_base(page), f"srbPadron.do?method=buscar&mesDesdeStr={m1:02d}&anioDesdeStr={a1}"
                             f"&mesHastaStr={m2:02d}&anioHastaStr={a2}"))
+    try:                                               # 17/12/2026: la tabla puede llegar después de cargar la página
+        page.wait_for_function("() => /\\d{2}\\/\\d{4}\\s+(Convenio|Contribuyente|Local)/i.test(document.body.innerText)"
+                               " || /no se (encontraron|registran)|sin inclusiones|no existen/i.test(document.body.innerText)",
+                               timeout=20_000)
+    except Exception:
+        pass
     texto = page.inner_text("body")
     if cuit not in re.sub(r"\D", "", texto[:3000]):
         raise arca.CuitEquivocado(f"SIRCREB: la pantalla no muestra el CUIT {arca.cuit_fmt(cuit)}")
