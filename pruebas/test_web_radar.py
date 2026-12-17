@@ -1416,6 +1416,12 @@ os.makedirs(os.path.join(D, C2, "2026-08"), exist_ok=True)       # renglón con 
 open(os.path.join(D, C2, "2026-08", "emitidos.csv"), "w", encoding="utf-8").write(
     "Fecha;Tipo;Punto de Venta;Número Desde;Nro. Doc. Receptor;Imp. Total\n2026-08-05;1 - Factura A;3;1;" + C + ";0;de más;otro\n")
 ok(cl2.get("/intercliente").status_code == 200, "facturación entre clientes: un renglón con campos de más no rompe la página")
+import robots_web.app as _apt
+with open(_apt._TIEMPOS, "a", encoding="utf-8") as _fh:
+    _fh.write(json.dumps({"f": _dtm.datetime.now().isoformat(timespec="seconds"), "p": "/proyeccion_iva", "m": "GET", "s": 4.2}) + "\n")
+_lt = _apt.tiempos_lentos()
+ok(any(x["pagina"] == "/proyeccion_iva" and x["peor"] >= 4.2 for x in _lt) and "Pantallas más lentas" in cl2.get("/sistema").text,
+   "sistema: registra cuánto tardan las pantallas y muestra las más lentas")
 import robots_web.app as _apx
 ok(_apx._periodo_flex("01/01/2025") == "2025-01" and _apx._periodo_flex("11/2026") == "2026-11"
    and _apx._periodo_flex("2026-11") == "2026-11" and _apx._periodo_flex("30/11/2026") == "2026-11" and _apx._periodo_flex("hola") is None,

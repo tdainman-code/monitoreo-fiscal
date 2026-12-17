@@ -9,6 +9,7 @@ import json
 import os
 import glob
 import secrets
+import time
 from datetime import date, datetime, timedelta
 from functools import wraps
 
@@ -133,8 +134,64 @@ def requiere_admin(f):
     return requiere_login(env)
 
 
+# 17/12/2026 (Gaby: "quiero que vuele"): cuánto tarda cada pantalla, para saber cuáles optimizar (Más -> Sistema)
+_TIEMPOS = os.path.join(os.environ.get("ROBOTS_WEB_DATOS", "/var/lib/robots-web"), "tiempos.jsonl")
+
+
+@app.before_request
+def _t0():
+    from flask import g
+    g._t0 = time.perf_counter()
+
+
+def _anotar_tiempo(r):
+    from flask import g
+    t0 = getattr(g, "_t0", None)
+    if t0 is None or request.path.startswith("/static"):
+        return
+    seg = time.perf_counter() - t0
+    if seg < 0.3:                                  # solo lo que se nota
+        return
+    try:
+        linea = json.dumps({"f": datetime.now().isoformat(timespec="seconds"), "p": request.url_rule.rule if request.url_rule else request.path,
+                            "m": request.method, "s": round(seg, 2), "u": session.get("usuario", "")}, ensure_ascii=False)
+        with open(_TIEMPOS, "a", encoding="utf-8") as fh:
+            fh.write(linea + "\n")
+        if os.path.getsize(_TIEMPOS) > 2_000_000:     # se queda con lo último
+            with open(_TIEMPOS, encoding="utf-8") as fh:
+                resto = fh.readlines()[-5000:]
+            with open(_TIEMPOS, "w", encoding="utf-8") as fh:
+                fh.writelines(resto)
+    except Exception:
+        pass
+
+
+def tiempos_lentos(horas: int = 24) -> list[dict]:
+    """Pantallas más lentas de las últimas horas: veces, promedio, la peor y la mediana (solo pedidos de más de 0,3 s)."""
+    desde = (datetime.now() - timedelta(hours=horas)).isoformat(timespec="seconds")
+    por: dict = {}
+    try:
+        with open(_TIEMPOS, encoding="utf-8") as fh:
+            for x in fh:
+                try:
+                    d = json.loads(x)
+                except ValueError:
+                    continue
+                if d.get("f", "") >= desde:
+                    por.setdefault((d.get("m"), d.get("p")), []).append(d.get("s", 0))
+    except OSError:
+        return []
+    out = []
+    for (m, p), ss in por.items():
+        ss.sort()
+        out.append({"pagina": p, "metodo": m, "veces": len(ss), "promedio": round(sum(ss) / len(ss), 2),
+                    "mediana": ss[len(ss) // 2], "peor": ss[-1], "total": round(sum(ss), 1)})
+    return sorted(out, key=lambda x: -x["total"])[:20]
+
+
 @app.after_request
 def cabeceras(r):
+    _anotar_tiempo(r)
     r.headers["X-Frame-Options"] = "DENY"
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Referrer-Policy"] = "same-origin"
@@ -954,6 +1011,7 @@ def sistema():
                            pend_inst=datos.pendientes_instalar(), backup=_estado_backup(),
                            inst_paso=leer("actualizacion_paso.json", None), inst_log=_log_actualizacion(),
                            errores_web=_errores_web(), diagnostico=_diagnostico(), caidas=_caidas(),
+                           lentas=tiempos_lentos() if _ve_todos() else [],
                            chequeo=_chequeo_servidor() if _ve_todos() else [])
 
 
