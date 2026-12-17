@@ -33,7 +33,15 @@
   <tr><td>Saldo de libre disponibilidad</td><td class="num">− {{ p.sld_ant|pesos }}</td></tr>
   <tr style="font-size:1.1em"><td><b>Resultado</b></td><td class="num" style="font-weight:700;color:{{ 'var(--rojo)' if p.resultado > 0 else 'var(--verde)' }}">
    {% if p.resultado > 0 %}A pagar {{ p.resultado|pesos }}{% elif p.resultado < 0 %}A favor {{ (-p.resultado)|pesos }}{% else %}$ 0{% endif %}</td></tr>
-  <tr><td>Target</td><td class="num">{{ (target|pesos) if target is not none else '—' }}{% if dif is not none %}
+  {% if obj and obj.dif_neta_objetivo is not none %}
+  <tr><th colspan="2">Objetivo: {{ obj.detalle }}</th></tr>
+  <tr><td>Ventas netas (gravado + exento) − compras netas, del mes</td><td class="num">{{ obj.dif_neta_real|pesos }}<br><span class="sutil">{{ p.ventas_netas|pesos }} − {{ p.compras_netas|pesos }}</span></td></tr>
+  {% if obj.costos %}<tr><td class="sutil">Sueldos {{ (obj.costos.sueldos|pesos) if obj.costos.sueldos is not none else 'falta el F.931' }} · cargas {{ (obj.costos.cargas|pesos) if obj.costos.cargas is not none else '—' }} · IIBB {{ (obj.costos.iibb|pesos ~ ' (' ~ obj.costos.fuente_iibb ~ ')') if obj.costos.iibb is not none else 'falta la DDJJ' }}</td><td></td></tr>{% endif %}
+  <tr><td>Diferencia neta objetivo</td><td class="num">{{ obj.dif_neta_objetivo|pesos }}{% if obj.dif_neta_falta is not none %}
+   <span style="color:{{ 'var(--rojo)' if obj.dif_neta_falta > 0 else 'inherit' }}"> ({% if obj.dif_neta_falta > 0 %}faltan {{ obj.dif_neta_falta|pesos }}{% else %}{{ (-obj.dif_neta_falta)|pesos }} de más{% endif %})</span>{% endif %}
+   {% if obj.faltan %}<br><span style="color:var(--rojo)">⚠ falta {{ obj.faltan|join(' y ') }} de {{ periodo_txt(obj.costos.periodo) }}</span>{% endif %}</td></tr>
+  {% endif %}
+  <tr><td>IVA objetivo a pagar{% if obj and obj.dif_neta_objetivo is not none %} (diferencia × 21 %){% endif %}</td><td class="num">{{ (target|pesos) if target is not none else '—' }}{% if dif is not none %}
    <span style="color:{{ 'var(--rojo)' if dif > 0 else 'inherit' }}"> ({% if dif > 0 %}{{ dif|pesos }} arriba{% elif dif < 0 %}{{ (-dif)|pesos }} abajo{% else %}en el target{% endif %})</span>{% endif %}</td></tr>
  </tbody></table>
  <p class="sutil">Mis Comprobantes al {{ p.corrida|fecha if p.corrida else '—' }}{% if p.saldo_ant_al %} · Cuentas Tributarias al {{ p.saldo_ant_al|fecha }}{% endif %}.</p>
@@ -51,8 +59,14 @@
   <input type="hidden" name="id" value="{{ a.id }}"><button class="gris chico">borrar</button></form></td></tr>{% endfor %}
 </tbody></table>{% endif %}
 
-<h2>Target</h2>
-<form method="post" class="filtros"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="target"><input type="hidden" name="per" value="{{ per }}">
- <label>IVA objetivo a pagar por mes $ <input name="target" inputmode="decimal" value="{{ (target|dec) if target is not none else '' }}" placeholder="vacío = sin target" style="width:140px"></label>
+<h2>Objetivo del mes</h2>
+<form method="post" class="filtros"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="regla"><input type="hidden" name="per" value="{{ per }}">
+ <label>Regla <select name="tipo">
+  <option value="" {{ 'selected' if not regla }}>Sin objetivo</option>
+  <option value="fijo" {{ 'selected' if regla and regla.tipo == 'fijo' }}>IVA a pagar fijo ($)</option>
+  <option value="pct_venta" {{ 'selected' if regla and regla.tipo == 'pct_venta' }}>Diferencia neta = % de la venta del mes</option>
+  <option value="costos" {{ 'selected' if regla and regla.tipo == 'costos' }}>Diferencia neta = sueldos + cargas + IIBB del mes anterior</option></select></label>
+ <label>Monto o % <input name="valor" inputmode="decimal" value="{{ (regla.valor|dec) if regla and regla.valor is not none else '' }}" placeholder="1500000 o 30" style="width:130px"></label>
  <button>Guardar</button></form>
+<p class="sutil">Diferencia neta = ventas netas − compras netas del mes (gravado + exento, de Mis Comprobantes). El IVA objetivo de las reglas por % y por costos es esa diferencia × 21 %.</p>
 {% endblock %}

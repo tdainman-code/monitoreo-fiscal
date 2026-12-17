@@ -1723,7 +1723,9 @@ def _importe(txt) -> float | None:
     t = str(txt or "").strip().replace("$", "").replace(" ", "")
     if not t:
         return None
-    if "," in t:
+    if "," in t or re.fullmatch(r"-?\d{1,3}(\.\d{3})+", t):     # 1.500.000 = punto de miles
+        t = t.replace(".", "").replace(",", ".")
+    elif "," in t:
         t = t.replace(".", "").replace(",", ".")
     try:
         return round(float(t), 2)
@@ -1814,11 +1816,44 @@ def proyeccion_iva_seguimiento(cuit):
     return redirect(url_for("proyeccion_iva", per=per, orden=request.form.get("orden", "pagar")) + f"#c{cuit}")
 
 
+@app.route("/proyeccion_iva/parametros", methods=["GET", "POST"])
+@requiere_admin
+def proyeccion_iva_parametros():
+    """17/12/2026 (Gaby): cargar desde un Excel los objetivos por cliente (monto fijo, % de la venta, costos)."""
+    from . import proy_parametros as pp
+    if request.method == "POST":
+        _controlar_csrf()
+        if request.form.get("accion") == "guardar":
+            n_ok = 0
+            for i in range(int(request.form.get("n", "0") or 0)):
+                cuit = re.sub(r"\D", "", request.form.get(f"cuitm_{i}", "") or request.form.get(f"cuit_{i}", ""))
+                tipo = request.form.get(f"tipo_{i}", "")
+                if len(cuit) != 11 or tipo not in ("fijo", "pct_venta", "costos"):
+                    continue
+                v = request.form.get(f"valor_{i}", "")
+                usuarios.poner_iva_regla(cuit, tipo, float(v) if v not in ("", "None") else None, session["usuario"])
+                n_ok += 1
+            usuarios.registrar(session["usuario"], f"proyección IVA: cargó objetivos de {n_ok} clientes (Excel)", "", _ip())
+            flash(f"Objetivos guardados: {n_ok} clientes", "ok")
+            return redirect(url_for("proyeccion_iva"))
+        f = request.files.get("archivo")
+        if not f or not f.filename:
+            flash("Elegí el Excel", "error")
+            return redirect(url_for("proyeccion_iva_parametros"))
+        try:
+            filas = pp.leer(f.read(), datos.lista_clientes())
+        except Exception as e:
+            flash(f"No se pudo leer el Excel ({type(e).__name__})", "error")
+            return redirect(url_for("proyeccion_iva_parametros"))
+        return render_template("proyeccion_iva_parametros.html", filas=filas)
+    return render_template("proyeccion_iva_parametros.html", filas=None)
+
+
 @app.route("/proyeccion_iva")
 @requiere_login
 def proyeccion_iva():
     per = _per_proy_iva()
-    targets = usuarios.iva_targets()
+    reglas = usuarios.iva_reglas()
     ajustes = usuarios.iva_ajustes(per)
     seg = usuarios.iva_seguimiento(per)
     filas, sin_datos, sin_saldo = [], [], 0
@@ -1837,10 +1872,14 @@ def proyeccion_iva():
         if not p["saldo_ant_cargado"]:
             sin_saldo += 1
             p["motivo"] = analisis.motivo_iva_ddjj(c["cuit"])
-        t = targets.get(c["cuit"])
-        filas.append({"cuit": c["cuit"], "nombre": nombre, "p": p, "target": t, "seg": seg.get(c["cuit"]) or {},
+        try:                                    # 17/12/2026: objetivo por regla (fijo / % de la venta / costos)
+            obj = analisis.objetivo_iva(c["cuit"], per, p, reglas.get(c["cuit"]))
+        except Exception:
+            obj = None
+        t = obj["iva_objetivo"] if obj else None
+        filas.append({"cuit": c["cuit"], "nombre": nombre, "p": p, "target": t, "obj": obj, "seg": seg.get(c["cuit"]) or {},
                       "mensaje": _mensaje_proy_iva(nombre, per, p),
-                      "dif": round(p["resultado"] - t, 2) if t is not None else None})
+                      "dif": obj["dif_iva"] if obj else None})
     try:                                        # 04/12/2026: proyección de la corrida anterior, para comparar
         ant = usuarios.iva_proy_anterior(per, {x["cuit"]: (x["p"].get("corrida"), x["p"]["resultado"], x["p"]["debito"],
                                                           x["p"]["credito"]) for x in filas})
@@ -2020,6 +2059,15 @@ def proyeccion_iva_cliente(cuit):
             usuarios.borrar_iva_ajuste(cuit, request.form.get("id", "0"))
             usuarios.registrar(session["usuario"], f"proyección IVA {per}: borró un ajuste", cuit, _ip())
             flash("Renglón borrado. Resultado recalculado.", "ok")
+        elif acc == "regla":                     # 17/12/2026 (Gaby): objetivo fijo, % de la venta o costos
+            tipo = request.form.get("tipo", "")
+            val = _importe(request.form.get("valor", "")) if tipo in ("fijo", "pct_venta") else None
+            if tipo in ("fijo", "pct_venta") and val is None:
+                flash("Poné el monto (fijo) o el porcentaje", "error")
+            else:
+                usuarios.poner_iva_regla(cuit, tipo or None, val, session["usuario"])
+                usuarios.registrar(session["usuario"], f"proyección IVA: objetivo {tipo or 'sin objetivo'} {val if val is not None else ''}", cuit, _ip())
+                flash("Objetivo guardado" if tipo else "Objetivo borrado", "ok")
         elif acc == "target":
             txt = request.form.get("target", "").strip()
             imp = _importe(txt)
@@ -2033,10 +2081,12 @@ def proyeccion_iva_cliente(cuit):
     p = analisis.proyeccion_iva_mes(cuit, per, usuarios.iva_ajustes(per, cuit).get(cuit))
     if p and not p["saldo_ant_cargado"]:
         p["motivo"] = analisis.motivo_iva_ddjj(cuit)
-    t = usuarios.iva_targets().get(cuit)
+    regla = usuarios.iva_reglas().get(cuit)
+    obj = analisis.objetivo_iva(cuit, per, p, regla) if p else None
+    t = obj["iva_objetivo"] if obj else None
     return render_template("proyeccion_iva_cliente.html", c=info, per=per, meses=_meses_proy_iva(), p=p, target=t,
-                           tipos=TIPOS_AJUSTE_IVA, periodo_txt=analisis.periodo_txt,
-                           dif=round(p["resultado"] - t, 2) if (p and t is not None) else None)
+                           tipos=TIPOS_AJUSTE_IVA, periodo_txt=analisis.periodo_txt, regla=regla, obj=obj,
+                           dif=obj["dif_iva"] if obj else None)
 
 
 @app.route("/ddjj_prescriptas", methods=["POST"])

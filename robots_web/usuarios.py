@@ -446,6 +446,8 @@ def _tablas_proy_iva(con):
     con.execute("CREATE TABLE IF NOT EXISTS iva_ajustes (id INTEGER PRIMARY KEY AUTOINCREMENT, cuit TEXT, periodo TEXT, tipo TEXT, "
                 "lado TEXT, importe REAL, detalle TEXT, usuario TEXT, fecha TEXT)")
     con.execute("CREATE TABLE IF NOT EXISTS iva_target (cuit TEXT PRIMARY KEY, importe REAL, usuario TEXT, fecha TEXT)")
+    # 17/12/2026 (Gaby): regla del objetivo cuando no es un monto fijo: "pct_venta" (valor = %) o "costos"
+    con.execute("CREATE TABLE IF NOT EXISTS iva_regla (cuit TEXT PRIMARY KEY, tipo TEXT, valor REAL, usuario TEXT, fecha TEXT)")
 
 
 def iva_ajustes(periodo: str, cuit: str | None = None) -> dict:
@@ -565,10 +567,38 @@ def iva_targets() -> dict:
     return r
 
 
+def iva_reglas() -> dict:
+    """cuit -> {"tipo": "fijo"|"pct_venta"|"costos", "valor"} (fijo sale de iva_target)."""
+    con = conectar()
+    _tablas_proy_iva(con)
+    r = {f[0]: {"tipo": f[1], "valor": f[2], "usuario": f[3], "fecha": f[4]} for f in con.execute(
+        "SELECT cuit, tipo, valor, usuario, fecha FROM iva_regla")}
+    for f in con.execute("SELECT cuit, importe, usuario, fecha FROM iva_target"):
+        r.setdefault(f[0], {"tipo": "fijo", "valor": f[1], "usuario": f[2], "fecha": f[3]})
+    con.close()
+    return r
+
+
+def poner_iva_regla(cuit: str, tipo: str | None, valor: float | None, usuario: str) -> None:
+    """tipo None = sin objetivo; "fijo" = IVA a pagar fijo (iva_target); "pct_venta"; "costos"."""
+    con = conectar()
+    with con:
+        _tablas_proy_iva(con)
+        con.execute("DELETE FROM iva_regla WHERE cuit=?", (cuit,))
+        con.execute("DELETE FROM iva_target WHERE cuit=?", (cuit,))
+        if tipo == "fijo" and valor is not None:
+            con.execute("INSERT INTO iva_target (cuit, importe, usuario, fecha) VALUES (?,?,?,?)", (cuit, float(valor), usuario, ahora()))
+        elif tipo in ("pct_venta", "costos"):
+            con.execute("INSERT INTO iva_regla (cuit, tipo, valor, usuario, fecha) VALUES (?,?,?,?,?)",
+                        (cuit, tipo, float(valor) if valor is not None else None, usuario, ahora()))
+    con.close()
+
+
 def poner_iva_target(cuit: str, importe: float | None, usuario: str) -> None:
     con = conectar()
     with con:
         _tablas_proy_iva(con)
+        con.execute("DELETE FROM iva_regla WHERE cuit=?", (cuit,))
         if importe is None:
             con.execute("DELETE FROM iva_target WHERE cuit=?", (cuit,))
         else:

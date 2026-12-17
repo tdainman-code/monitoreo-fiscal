@@ -18,6 +18,7 @@
 <p class="sutil">Responsables inscriptos. Débito y crédito de Mis Comprobantes (se actualiza en cada corrida diaria) + lo que el equipo carga a mano
  (tickets, despachos), menos el saldo a favor de la DDJJ del mes anterior
  (contrastado con Cuentas Tributarias; "≠ CT" = no coinciden). Las retenciones y percepciones del mes no se toman. Las facturas B emitidas se toman con el IVA contenido al 21%.</p>
+{% if session.rol == 'admin' %}<p style="margin:6px 0"><a class="boton gris" href="{{ url_for('proyeccion_iva_parametros') }}">🎯 Cargar objetivos por cliente (Excel)</a></p>{% endif %}
 {% if session.rol in ('admin', 'supervisor') %}<form method="post" action="{{ url_for('proyeccion_iva_leer_ddjj') }}" style="margin:6px 0">
  <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="per" value="{{ per }}">
  <button class="gris" title="no espera a la corrida diaria">↻ Leer ahora las DDJJ de IVA que faltan</button></form>{% endif %}
@@ -43,7 +44,7 @@
   <div class="sugerencias" id="b-sug" hidden></div></div>
 <p class="sutil" id="b-vacio" hidden>Ningún cliente de la proyección coincide con lo que escribiste.</p>
 <table class="tabla clientes"><thead><tr><th>Cliente</th><th class="num">IVA (débito − crédito)</th><th class="num">A pagar / a favor</th>
- <th class="num">Target</th><th class="num">vs target</th><th>Última corrida</th><th></th></tr></thead><tbody>
+ <th class="num">Objetivo</th><th class="num">vs objetivo</th><th>Última corrida</th><th></th></tr></thead><tbody>
 {% for x in filas %}{% set p = x.p %}
 <tr id="c{{ x.cuit }}" class="fila-proy" style="cursor:pointer" onclick="abrirProy('{{ x.cuit }}')"
     data-buscar="{{ x.nombre }} {{ x.cuit }}" data-nombre="{{ x.nombre }}" data-cuit="{{ cuit_fmt(x.cuit) }}" data-c="{{ x.cuit }}">
@@ -63,7 +64,7 @@
   {% if x.anterior %}{% set ra = x.anterior.resultado %}<div class="sutil" style="font-weight:400;color:var(--gris,#666)" title="proyección de la corrida anterior ({{ x.anterior.corrida[:16]|replace('T', ' ') }})">
    antes: {% if ra > 0 %}a pagar {{ ra|pesos }}{% elif ra < 0 %}a favor {{ (-ra)|pesos }}{% else %}$ 0{% endif %}
    {% set dv = p.resultado - ra %}{% if dv > 0.5 %} · ▲ {{ dv|pesos }} más a pagar{% elif dv < -0.5 %} · ▼ {{ (-dv)|pesos }} menos a pagar{% else %} · sin cambios{% endif %}</div>{% endif %}</td>
- <td class="num">{{ (x.target|pesos) if x.target is not none else '—' }}</td>
+ <td class="num">{{ (x.target|pesos) if x.target is not none else '—' }}{% if x.obj and x.obj.tipo != 'fijo' %}<br><span class="sutil" title="{{ x.obj.detalle }}">{{ '% venta' if x.obj.tipo == 'pct_venta' else 'costos' }}{% if x.obj.faltan %} ⚠{% endif %}</span>{% endif %}</td>
  <td class="num" style="color:{{ 'var(--rojo)' if x.dif is not none and x.dif > 0 else 'inherit' }}">{% if x.dif is none %}—{% elif x.dif > 0 %}+{{ x.dif|pesos }} arriba{% elif x.dif < 0 %}{{ (-x.dif)|pesos }} abajo{% else %}en el target{% endif %}</td>
  <td>{{ p.corrida|fecha if p.corrida else '—' }}</td>
  <td onclick="event.stopPropagation()" style="cursor:default">{% if x.cuit in en_cola %}<span class="sutil" title="arranca en un minuto o cuando termine la corrida en curso">⏳ en cola</span>

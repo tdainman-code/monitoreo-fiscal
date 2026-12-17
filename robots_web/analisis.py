@@ -222,6 +222,9 @@ def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None, _encade
             "resultado": resultado,
             "dj_presentada": per in _meses(cuit, "libro_iva"),
             # 17/12/2026 (Gaby): si la DDJJ del mes ANTERIOR ya está presentada (leída del Portal IVA), para la lista
+            # 17/12/2026: netos (gravado + exento) para los objetivos por % de la venta o por costos
+            "ventas_netas": round(_num(em.get("Neto gravado total")) + _num(em.get("Exento")) + b_emit / 1.21, 2),
+            "compras_netas": round(_num(rc.get("Neto gravado total")) + _num(rc.get("Exento")), 2),
             "dj_anterior_periodo": _mes_anterior(per),
             "dj_anterior_presentada": presentada_ant}
 
@@ -258,6 +261,56 @@ def evolucion_proy_iva(cuit: str, per: str, ajustes: list | None = None, hist_db
     if actual:
         out.append({"marca": "Última corrida", "fecha": str(actual.get("corrida") or "")[:10], "resultado": actual["resultado"]})
     return out
+
+
+ALICUOTA_OBJETIVO = 0.21
+
+
+def costos_mes(cuit: str, per: str) -> dict:
+    """Sueldos + cargas sociales (F.931: remuneración + contribuciones) e IIBB determinado (SIFERE o ARBA) de un mes."""
+    from . import asientos
+    f = asientos.f931_con_manual(cuit).get(per)
+    sueldos = cargas = None
+    if f:
+        sueldos = _num(f.get("Remuneración total (con no remunerativos)", f.get("Remuneración total (Rem. 1)")))
+        cargas = _num(f.get("TOTAL CARGAS SOCIALES"))
+    iibb, fuente_iibb = None, ""
+    sf = _meses(cuit, "sifere").get(per)
+    if sf:
+        iibb = round(sum(_num((v or {}).get("determinado")) for v in (sf.get("jurisdicciones") or {}).values()), 2)
+        fuente_iibb = "SIFERE"
+    elif _meses(cuit, "arba").get(per):
+        iibb, fuente_iibb = _num(_meses(cuit, "arba")[per].get("impuesto_determinado")), "ARBA"
+    faltan = [n for n, v in (("F.931", sueldos), ("IIBB", iibb)) if v is None]
+    total = round((sueldos or 0) + (cargas or 0) + (iibb or 0), 2)
+    return {"periodo": per, "sueldos": sueldos, "cargas": cargas, "iibb": iibb, "fuente_iibb": fuente_iibb,
+            "total": total, "faltan": faltan}
+
+
+def objetivo_iva(cuit: str, per: str, p: dict, regla: dict | None) -> dict | None:
+    """17/12/2026 (Gaby): objetivo del mes según la regla del cliente.
+    fijo: IVA a pagar = monto. pct_venta: diferencia neta (ventas − compras, gravado + exento) = % de las ventas netas.
+    costos: diferencia neta = sueldos + cargas + IIBB del mes anterior. En las dos últimas, IVA objetivo = diferencia × 21 %."""
+    if not regla or not p:
+        return None
+    t, v = regla.get("tipo"), regla.get("valor")
+    real = round(p["ventas_netas"] - p["compras_netas"], 2)
+    o = {"tipo": t, "dif_neta_real": real, "dif_neta_objetivo": None, "iva_objetivo": None, "detalle": "", "faltan": []}
+    if t == "fijo":
+        o.update(iva_objetivo=float(v), detalle="IVA a pagar fijo")
+    elif t == "pct_venta":
+        dif = round(p["ventas_netas"] * float(v or 0) / 100, 2)
+        o.update(dif_neta_objetivo=dif, iva_objetivo=round(dif * ALICUOTA_OBJETIVO, 2),
+                 detalle=f"{float(v or 0):g} % de las ventas netas del mes")
+    elif t == "costos":
+        c = costos_mes(cuit, _mes_anterior(per))
+        o.update(dif_neta_objetivo=c["total"], iva_objetivo=round(c["total"] * ALICUOTA_OBJETIVO, 2), costos=c,
+                 faltan=c["faltan"], detalle=f"sueldos + cargas + IIBB de {periodo_txt(c['periodo'])}")
+    else:
+        return None
+    o["dif_neta_falta"] = round(o["dif_neta_objetivo"] - real, 2) if o["dif_neta_objetivo"] is not None else None
+    o["dif_iva"] = round(p["resultado"] - o["iva_objetivo"], 2) if o["iva_objetivo"] is not None else None
+    return o
 
 
 def _saldos_iva_ddjj(cuit: str, per: str) -> dict | None:

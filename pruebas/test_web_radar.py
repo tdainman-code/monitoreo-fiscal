@@ -1083,6 +1083,24 @@ ok("109,50" in _pv and "9,50 arriba" in _pv and "desp 1" in cl.get(f"/proyeccion
 _aid = usuarios.iva_ajustes(_hoy, C2)[C2][0]["id"]
 cl.post(f"/proyeccion_iva/{C2}", data={"csrf": token(_pc), "accion": "borrar", "per": _hoy, "id": _aid})
 ok(len(usuarios.iva_ajustes(_hoy, C2)[C2]) == 1, "proyección de IVA: borrar un renglón cargado a mano")
+cl.post(f"/proyeccion_iva/{C2}", data={"csrf": token(_pc), "accion": "regla", "per": _hoy, "tipo": "pct_venta", "valor": "30"})
+ok(usuarios.iva_reglas()[C2] == {**usuarios.iva_reglas()[C2], "tipo": "pct_venta", "valor": 30.0} and C2 not in usuarios.iva_targets()
+   and "Diferencia neta objetivo" in cl.get(f"/proyeccion_iva/{C2}?per={_hoy}").text, "proyección de IVA: objetivo por % de la venta en el cliente")
+cl.post(f"/proyeccion_iva/{C2}", data={"csrf": token(_pc), "accion": "regla", "per": _hoy, "tipo": "fijo", "valor": "1.500.000"})
+ok(usuarios.iva_targets()[C2] == 1500000.0 and usuarios.iva_reglas()[C2]["tipo"] == "fijo", "objetivo fijo con punto de miles")
+cl.post(f"/proyeccion_iva/{C2}", data={"csrf": token(_pc), "accion": "target", "per": _hoy, "target": "100"})
+_wbx = _io.BytesIO()
+import openpyxl as _oxp
+_wx = _oxp.Workbook(); _wx.active.append(["Cliente", "Parámetro"]); _wx.active.append(["Nadie Conocido SRL", "30% de la venta del mes"])
+_wx.save(_wbx)
+_rx2 = cl2.post("/proyeccion_iva/parametros", data={"csrf": token(cl2.get("/proyeccion_iva/parametros").text),
+                "archivo": (_io.BytesIO(_wbx.getvalue()), "p.xlsx")}, content_type="multipart/form-data")
+ok(_rx2.status_code == 200 and "Nadie Conocido SRL" in _rx2.text and "para elegir a mano" in _rx2.text,
+   "objetivos desde Excel: muestra la vista previa antes de guardar")
+cl2.post("/proyeccion_iva/parametros", data={"csrf": token(_rx2.text), "accion": "guardar", "n": "1", "cuitm_0": C3,
+                                             "tipo_0": "pct_venta", "valor_0": "30.0"})
+ok(usuarios.iva_reglas().get(C3, {}).get("tipo") == "pct_venta", "objetivos desde Excel: guarda los elegidos")
+usuarios.poner_iva_regla(C3, None, None, "prueba")
 escribir(f"{D}/{C2}/iva_ddjj/{_ant.strftime('%Y-%m')}.json", {"saldo_tecnico": 400.0, "sld": 50.0, "fecha": "2026-11-20"})
 _p3 = _an.proyeccion_iva_mes(C2, _hoy, usuarios.iva_ajustes(_hoy, C2).get(C2))
 ok(_p3["saldo_ant_fuente"] == "DDJJ" and _p3["saldo_tecnico_ant"] == 400.0 and _p3["diferencia_sct"]["importe"] == 100.0
@@ -2115,6 +2133,26 @@ ok(_d2["saldo_tecnico_ant"] == 0.0 and not _d2["saldo_ant_cargado"] and _d2["res
    "sin la DDJJ de noviembre presentada, NO se toma nada de Cuentas Tributarias")
 escribir(f"{D}/{_CQ2}/iva_ddjj/2026-11.json", {"saldo_tecnico": 700.0, "sld": 0.0, "fecha": "2026-12-17", "presentada": True})
 ok(analisis.proyeccion_iva_mes(_CQ2, "2026-12")["resultado"] == 100.0, "presentada, toma el saldo a favor")
+# 17/12/2026 (Gaby): objetivos por cliente: monto fijo, % de la venta, sueldos + cargas + IIBB del mes anterior
+escribir(f"{D}/{_CQ2}/2026-12/resultado.json", {"fecha": "2026-12-17T05:30:00", "archivos": {
+    "emitidos": {"resumen": {"Total IVA": 2100.0, "Neto gravado total": 10000.0, "Exento": 0.0}},
+    "recibidos": {"resumen": {"Total IVA": 1260.0, "Neto gravado total": 6000.0, "Exento": 0.0}}}})
+_p3 = analisis.proyeccion_iva_mes(_CQ2, "2026-12")
+_o = analisis.objetivo_iva(_CQ2, "2026-12", _p3, {"tipo": "pct_venta", "valor": 30})
+ok(_p3["ventas_netas"] == 10000.0 and _o["dif_neta_real"] == 4000.0 and _o["dif_neta_objetivo"] == 3000.0
+   and _o["iva_objetivo"] == 630.0, f"objetivo % de la venta: diferencia neta 30 % de las ventas, IVA × 21 % ({_o})")
+escribir(f"{D}/{_CQ2}/f931/2026-11.json", {"Remuneración total (con no remunerativos)": 5000.0, "TOTAL CARGAS SOCIALES": 1200.0})
+escribir(f"{D}/{_CQ2}/sifere/2026-11.json", {"jurisdicciones": {"901": {"determinado": 300.0}, "902": {"determinado": 500.0}}})
+_o = analisis.objetivo_iva(_CQ2, "2026-12", _p3, {"tipo": "costos", "valor": None})
+ok(_o["dif_neta_objetivo"] == 7000.0 and _o["dif_neta_falta"] == 3000.0 and _o["iva_objetivo"] == 1470.0 and not _o["faltan"],
+   f"objetivo costos: sueldos + cargas + IIBB de noviembre ({_o['dif_neta_objetivo']})")
+_o = analisis.objetivo_iva(_CQ2, "2026-12", _p3, {"tipo": "fijo", "valor": 150000.0})
+ok(_o["iva_objetivo"] == 150000.0 and _o["dif_neta_objetivo"] is None, "objetivo fijo: IVA a pagar del mes")
+from robots_web import proy_parametros as _ppx
+ok(_ppx.regla("30% de la venta del mes") == {"tipo": "pct_venta", "valor": 30.0}
+   and _ppx.regla("Lo minimo para pagar sueldos y cargas y IIBB")["tipo"] == "costos" and _ppx.regla(1500000)["tipo"] == "fijo"
+   and _ppx.buscar("ADEYPAO", [{"cuit": "30111111112", "razon_social": "ADEYPAO S.R.L."}])[0][0]["cuit"] == "30111111112",
+   "objetivos desde Excel: entiende los tres casos y busca el cliente por nombre")
 
 # VEP de autónomos del mes: botón en las personas físicas (04/12/2026)
 _CPF = C3
