@@ -2257,6 +2257,17 @@ def _periodo_ok(p):
     return p if re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", p or "") else None
 
 
+def _periodo_flex(t):
+    """17/12/2026 (Gaby): acepta AAAA-MM, MM/AAAA, DD/MM/AAAA o AAAA-MM-DD y devuelve AAAA-MM (None si no se entiende)."""
+    t = (t or "").strip()
+    m = (re.fullmatch(r"(20\d\d)-(\d{1,2})(?:-\d{1,2})?", t) or re.fullmatch(r"(?:\d{1,2}[/.-])?(\d{1,2})[/.-](20\d\d)", t))
+    if not m:
+        return None
+    a, b = m.groups()
+    anio, mes = (a, b) if len(a) == 4 else (b, a)
+    return _periodo_ok(f"{anio}-{int(mes):02d}")
+
+
 @app.route("/biblioteca")
 @requiere_login
 def biblioteca_general():
@@ -2454,8 +2465,16 @@ def biblioteca_zip(cuit, periodo):
 def intercliente():
     """Facturación entre clientes del estudio y comisión por gestión de negocios (solo administradores, 26/11/2026)."""
     from . import intercliente as ic
-    desde = _periodo_ok(request.values.get("desde")) or ""
-    hasta = _periodo_ok(request.values.get("hasta")) or ""
+    desde = _periodo_flex(request.values.get("desde")) or ""
+    hasta = _periodo_flex(request.values.get("hasta")) or ""
+    malas = [t for t, v in ((request.values.get("desde"), desde), (request.values.get("hasta"), hasta)) if (t or "").strip() and not v]
+    if malas:
+        flash(f"No entendí la fecha {', '.join(malas)}: escribila como 01/2025 o 01/01/2025. No se filtró por esa fecha.", "error")
+        if request.args.get("excel"):
+            return redirect(url_for("intercliente", desde=desde or None, hasta=hasta or None,
+                                    cliente=re.sub(r"\D", "", request.values.get("cliente") or "")[:11] or None))
+    if desde and hasta and desde > hasta:
+        desde, hasta = hasta, desde
     cliente = re.sub(r"\D", "", request.values.get("cliente") or "")[:11]
     if request.method == "POST":
         _controlar_csrf()

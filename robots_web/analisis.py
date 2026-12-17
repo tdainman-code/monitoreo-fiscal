@@ -228,7 +228,10 @@ def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None, _encade
             "saldo_ant_periodo": ant["periodo"], "saldo_ant_al": ant["al"],
             "saldo_ant_fuente": fuente, "saldo_ant_estimado": estimado, "diferencia_sct": diferencia_sct,
             "resultado": resultado,
-            "dj_presentada": per in _meses(cuit, "libro_iva")}
+            "dj_presentada": per in _meses(cuit, "libro_iva"),
+            # 17/12/2026 (Gaby): si la DDJJ del mes ANTERIOR ya está presentada (leída del Portal IVA), para la lista
+            "dj_anterior_periodo": _mes_anterior(per),
+            "dj_anterior_presentada": bool(dj) or _mes_anterior(per) in _meses(cuit, "libro_iva")}
 
 
 def evolucion_proy_iva(cuit: str, per: str, ajustes: list | None = None, hist_db: list | None = None) -> list[dict]:

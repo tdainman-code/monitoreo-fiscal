@@ -54,7 +54,9 @@
   {% if not p.saldo_ant_cargado %} <span title="Saldo DDJJ anterior en cero porque todavía no está cargada · {{ p.motivo }}">⚠</span>{% endif %}
   {% if p.diferencia_sct %} <span title="el saldo de la DDJJ anterior no coincide con Cuentas Tributarias" style="color:var(--rojo)">≠ CT</span>{% endif %}
   {% if p.ajustes %} <span class="sutil" title="tiene tickets / despachos cargados a mano">✎</span>{% endif %}
-  {% if p.dj_presentada %} <span class="sutil">(DDJJ ya presentada)</span>{% endif %}</td>
+  {% if p.dj_anterior_presentada %} <span class="chip-ok" title="la DDJJ de {{ mes_txt(p.dj_anterior_periodo) }} está presentada: el saldo anterior sale de ella">✓ DDJJ {{ mes_txt(p.dj_anterior_periodo) }} presentada</span>
+  {% else %} <span style="color:var(--rojo)" title="la DDJJ de {{ mes_txt(p.dj_anterior_periodo) }} todavía no está presentada (o no se leyó): el saldo anterior es {{ 'estimado con su proyección' if p.saldo_ant_estimado else 'cero' }}">✗ DDJJ {{ mes_txt(p.dj_anterior_periodo) }} sin presentar</span>{% endif %}
+  {% if p.dj_presentada %} <span class="sutil">(DDJJ de {{ mes_txt(per) }} ya presentada)</span>{% endif %}</td>
  <td class="num">{{ p.iva|pesos }}</td>
  <td class="num" style="font-weight:600;color:{{ 'var(--rojo)' if p.resultado > 0 else 'var(--verde)' }}">
   <b style="font-weight:800;font-size:1.05em">{% if p.resultado > 0 %}A pagar {{ p.resultado|pesos }}{% elif p.resultado < 0 %}A favor {{ (-p.resultado)|pesos }}{% else %}$ 0{% endif %}</b>

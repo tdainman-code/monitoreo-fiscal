@@ -6,10 +6,10 @@
 <b>comprador</b>, sobre el <b>total facturado</b>, con el <b>porcentaje de cada renglón</b> (cliente / negocio). Si tenés dudas,
 tildá «a consultar» y anotá qué hay que preguntar. Los pares que ya se conocían de antes salen del listado. Solo administradores.</p>
 <form method="get" class="en-linea">
-  <label>Desde <input name="desde" value="{{ desde }}" placeholder="AAAA-MM" size="8"></label>
-  <label>Hasta <input name="hasta" value="{{ hasta }}" placeholder="AAAA-MM" size="8"></label>
+  <label>Desde <input name="desde" value="{{ desde }}" placeholder="01/2025" size="10"></label>
+  <label>Hasta <input name="hasta" value="{{ hasta }}" placeholder="11/2026" size="10"></label>
   {% if cliente %}<input type="hidden" name="cliente" value="{{ cliente }}">{% endif %}
-  <button class="chico">Filtrar</button>
+  <button class="chico">Filtrar</button> <span class="sutil">Por mes: va del mes «desde» al mes «hasta», ambos incluidos.</span>
   <a class="boton chico" href="{{ url_for('intercliente', desde=desde, hasta=hasta, cliente=cliente or None, excel=1) }}">⬇ Excel (comprobantes uno por uno y una solapa por comprador)</a>
 </form>
 <form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">

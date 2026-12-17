@@ -1064,6 +1064,7 @@ ok("IVA del mes en curso" in _cv and "a pagar" in _cv and "Total estimado a paga
 # solapa Proyección de IVA (Gaby 02/12/2026)
 usuarios.guardar_datos_cliente(C2, {**(usuarios.datos_cliente(C2) or {}), "condicion_iva": "Responsable inscripto"}, "gabriel")
 _pv = cl.get("/proyeccion_iva").text
+ok("DDJJ " in _pv and ("presentada" in _pv), "proyección de IVA: marca si la DDJJ del mes anterior está presentada")
 ok("Proyección de IVA" in _pv and f"/proyeccion_iva/{C2}?per={_hoy}" in _pv and "A pagar" in _pv and "910,00" in _pv,
    "proyección de IVA: lista de inscriptos con el resultado (débito − crédito − saldos de la DDJJ anterior)")
 _pc = cl.get(f"/proyeccion_iva/{C2}?per={_hoy}").text
@@ -1394,6 +1395,12 @@ os.makedirs(os.path.join(D, C2, "2026-08"), exist_ok=True)       # renglón con 
 open(os.path.join(D, C2, "2026-08", "emitidos.csv"), "w", encoding="utf-8").write(
     "Fecha;Tipo;Punto de Venta;Número Desde;Nro. Doc. Receptor;Imp. Total\n2026-08-05;1 - Factura A;3;1;" + C + ";0;de más;otro\n")
 ok(cl2.get("/intercliente").status_code == 200, "facturación entre clientes: un renglón con campos de más no rompe la página")
+import robots_web.app as _apx
+ok(_apx._periodo_flex("01/01/2025") == "2025-01" and _apx._periodo_flex("11/2026") == "2026-11"
+   and _apx._periodo_flex("2026-11") == "2026-11" and _apx._periodo_flex("30/11/2026") == "2026-11" and _apx._periodo_flex("hola") is None,
+   "facturación entre clientes: las fechas 01/01/2025 o 11/2026 se entienden (antes se ignoraban y traía todo)")
+_hx = cl2.get("/intercliente?desde=hola").text
+ok("No entendí la fecha hola" in _hx, "facturación entre clientes: avisa si no entiende la fecha")
 os.remove(os.path.join(D, C2, "2026-08", "emitidos.csv"))
 _hi = cl2.get("/intercliente").text
 ok("Del estudio: BH SOLUCIONES" in _hi and "del estudio</td>" in _hi and 'name="conocidos"' not in _hi,
