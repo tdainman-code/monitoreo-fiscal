@@ -380,6 +380,8 @@ _x.update(saldos_recuperar=[{"impuesto": "312", "nombre": "ASEG.RIESGO DE TRABAJ
 escribir(_sct_f, _x)
 _dd = cl.get(f"/cliente/{C}/deuda").text
 ok("Crédito a recuperar con F.399" in _dd and "512.448,17" in _dd and "11/2025" in _dd, "Deuda ARCA: detalle del crédito a recuperar con F.399")
+ok("Armar F.399" in _dd and "periodo=2025/11" in _dd and "impuesto=312" in _dd,
+   "Deuda ARCA: cada crédito de cargas sociales tiene su botón «Armar F.399» (elige el origen)")
 _fa = cl.get(f"/f399/{C}?impuesto=312&periodo=2025/11").text
 ok('class="deuda"' in _fa and "No hay deudas" not in _fa and "Saldo de libre disponibilidad" in _fa,
    "F.399: ofrece las deudas del estado de cumplimiento y muestra el saldo disponible")
