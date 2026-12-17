@@ -1051,6 +1051,9 @@ _ant = (_dtm.date.today().replace(day=1) - _dtm.timedelta(days=1))
 escribir(f"{D}/{C2}/sct_historico/2026-11-20.json", {"fecha": "2026-11-20", "movimientos": [
     {"impuesto": "30", "periodo": _ant.strftime("%Y%m") + "00", "concepto": "DDJJ", "saldo_tecnico": 300.0, "sld": 50.0},
     {"impuesto": "30", "periodo": "20200100", "concepto": "DDJJ", "saldo_tecnico": 999.0, "sld": 0.0}]})
+# 17/12/2026: Cuentas Tributarias solo cuenta con la DDJJ del mes anterior presentada
+escribir(f"{D}/{C2}/iva_ddjj/{_ant.strftime('%Y-%m')}.json", {"saldo_tecnico": 300.0, "sld": 50.0, "presentada": True,
+                                                              "fecha": _ant.strftime("%Y-%m-28")})
 escribir(f"{D}/{C2}/mis_retenciones/2026-11-21.json", {"fecha": "2026-11-21", "filas": [
     {"impuesto": "767", "fecha": _dtm.date.today().strftime("01/%m/%Y"), "importe": 100.0, "operacion": "PERCEPCION"},
     {"impuesto": "217", "fecha": _dtm.date.today().strftime("01/%m/%Y"), "importe": 7777.0, "operacion": "PERCEPCION"}]})
@@ -2102,6 +2105,16 @@ escribir(f"{D}/{_CQ}/iva_ddjj/2026-11.json", {"saldo_tecnico": 1250.0, "sld": 0.
 _dic = analisis.proyeccion_iva_mes(_CQ, "2026-12")
 ok(_dic["saldo_ant_cargado"] and _dic["saldo_tecnico_ant"] == 1250.0 and _dic["resultado"] == -450.0
    and _dic["dj_anterior_presentada"], "presentada la DDJJ de noviembre, diciembre toma su saldo a favor")
+_CQ2 = "30000000043"
+escribir(f"{D}/{_CQ2}/2026-12/resultado.json", {"fecha": "2026-12-17T05:30:00", "archivos": {
+    "emitidos": {"resumen": {"Total IVA": 900.0}}, "recibidos": {"resumen": {"Total IVA": 100.0}}}})
+escribir(f"{D}/{_CQ2}/sct_historico/2026-12-16.json", {"fecha": "2026-12-16", "movimientos": [
+    {"impuesto": "30", "periodo": "20261100", "saldo_tecnico": 700.0, "sld": 0.0}]})
+_d2 = analisis.proyeccion_iva_mes(_CQ2, "2026-12")
+ok(_d2["saldo_tecnico_ant"] == 0.0 and not _d2["saldo_ant_cargado"] and _d2["resultado"] == 800.0,
+   "sin la DDJJ de noviembre presentada, NO se toma nada de Cuentas Tributarias")
+escribir(f"{D}/{_CQ2}/iva_ddjj/2026-11.json", {"saldo_tecnico": 700.0, "sld": 0.0, "fecha": "2026-12-17", "presentada": True})
+ok(analisis.proyeccion_iva_mes(_CQ2, "2026-12")["resultado"] == 100.0, "presentada, toma el saldo a favor")
 
 # VEP de autónomos del mes: botón en las personas físicas (04/12/2026)
 _CPF = C3

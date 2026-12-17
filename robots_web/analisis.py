@@ -149,7 +149,8 @@ def iva_en_curso(cuit: str, hoy=None) -> list[dict]:
         deb = _num(em.get("Total IVA")) + round(b_emit * 21 / 121, 2)
         cred = _num(rc.get("Total IVA"))
         # 25/11/2026 (especificación de Gaby, parte 2): saldos del mes anterior y retenciones / percepciones del mes
-        ant_iva = _saldos_iva_anteriores(cuit, per)
+        ant_iva = (_saldos_iva_anteriores(cuit, per) if _mes_anterior(per) in liva or _saldos_iva_ddjj(cuit, per)  # 17/12/2026
+                   else {"saldo_tecnico": None, "sld": None, "periodo": "", "al": ""})
         ret = _retenciones_iva_mes(cuit, per)
         ano_ant = liva.get(f"{int(per[:4]) - 1}{per[4:]}") or {}
         vaa, caa = ano_ant.get("ventas") or {}, ano_ant.get("compras") or {}
@@ -195,8 +196,11 @@ def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None, _encade
     deb, cred = round(deb_a + b_est + deb_aj, 2), round(cred_a + cred_aj, 2)
     # Gaby 02/12/2026: el saldo anterior se lee de la DDJJ de IVA del mes anterior (Portal IVA); Cuentas Tributarias
     # (que el robot lee en la corrida semanal) sirve para contrastarlo. Mientras no haya DDJJ leída, se usa Cuentas Tributarias.
-    sct = _saldos_iva_anteriores(cuit, per)
     dj = _saldos_iva_ddjj(cuit, per)
+    # 17/12/2026 (Gaby): nada de Cuentas Tributarias hasta que la DDJJ del mes anterior esté presentada (leída del Portal IVA
+    # o en el Libro IVA presentado). Sin DDJJ presentada, el saldo anterior queda vacío (cero, con la marca).
+    presentada_ant = bool(dj) or _mes_anterior(per) in _meses(cuit, "libro_iva")
+    sct = _saldos_iva_anteriores(cuit, per) if presentada_ant else {"saldo_tecnico": None, "sld": None, "periodo": "", "al": ""}
     ant = dj or sct
     fuente = "DDJJ" if dj else "Cuentas Tributarias"
     estimado = False
@@ -219,7 +223,7 @@ def proyeccion_iva_mes(cuit: str, per: str, ajustes: list | None = None, _encade
             "dj_presentada": per in _meses(cuit, "libro_iva"),
             # 17/12/2026 (Gaby): si la DDJJ del mes ANTERIOR ya está presentada (leída del Portal IVA), para la lista
             "dj_anterior_periodo": _mes_anterior(per),
-            "dj_anterior_presentada": bool(dj) or _mes_anterior(per) in _meses(cuit, "libro_iva")}
+            "dj_anterior_presentada": presentada_ant}
 
 
 def evolucion_proy_iva(cuit: str, per: str, ajustes: list | None = None, hist_db: list | None = None) -> list[dict]:
@@ -262,7 +266,7 @@ def _saldos_iva_ddjj(cuit: str, per: str) -> dict | None:
     a, m_ = int(per[:4]), int(per[5:7])
     ant = f"{a - (m_ == 1)}-{(m_ - 2) % 12 + 1:02d}"
     d = _leer(os.path.join(datos.DATOS, cuit, "iva_ddjj", f"{ant}.json"))
-    if not isinstance(d, dict) or (d.get("saldo_tecnico") is None and d.get("sld") is None):
+    if not isinstance(d, dict) or (d.get("saldo_tecnico") is None and d.get("sld") is None) or d.get("presentada") is False:
         return None
     return {"saldo_tecnico": round(_num(d.get("saldo_tecnico")), 2), "sld": round(_num(d.get("sld")), 2),
             "periodo": ant, "al": d.get("fecha", "")}
