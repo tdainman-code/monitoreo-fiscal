@@ -23,6 +23,18 @@ arca.SERVICIOS.setdefault("pymes_f1272", "texto:PYMES\\s+SOLICITUD\\s+DE\\s+CATE
 
 JS_FILAS = r"""() => [...document.querySelectorAll('tr')].map(r => [...r.cells].map(c => c.innerText.replace(/\s+/g, ' ').trim()))
                     .filter(c => c.length >= 6)"""
+# 18/12/2026: la fila se marca con las mismas celdas con que se leyó. Antes se buscaba con
+# locator("tr").filter(has_text=re.compile(r"\b2027\b")), pero el texto de la fila viene pegado sin espacios entre
+# celdas ("…F127212722027…"), el \b no encontraba nada y cada cliente esperaba 45 s hasta dar error.
+JS_MARCAR = r"""([cuit, anio]) => {
+  document.querySelectorAll('tr[data-robot="f1272"]').forEach(r => r.removeAttribute('data-robot'));
+  const rs = [...document.querySelectorAll('tr')].filter(r => {
+    const c = [...r.cells].map(x => x.innerText.replace(/\s+/g, ' ').trim());
+    return c.length >= 6 && c.includes(cuit) && c.includes(anio);
+  });
+  if (rs.length) rs[0].setAttribute('data-robot', 'f1272');
+  return rs.length;
+}"""
 
 
 def leer_beneficio(texto: str) -> bool | None:
@@ -54,7 +66,10 @@ def leer(ctx, portal, cuit: str) -> dict:
         if not filas:
             return {"tiene_f1272": False, "texto": "sin formularios F.1272 presentados"}
         ult = next((f for f in filas if re.search(r"Presentad", f["estado"], re.I)), filas[0])
-        fila = pag.locator("tr").filter(has_text=cuit).filter(has_text=re.compile(rf"\b{ult['periodo']}\b"))
+        if not pag.evaluate(JS_MARCAR, [cuit, ult["periodo"]]):
+            return {"tiene_f1272": True, "periodo": ult["periodo"], "estado": ult["estado"], "presentado": ult["fecha"],
+                    "iva_diferido": None, "formularios": filas, "texto": "no se pudo abrir el formulario"}
+        fila = pag.locator('tr[data-robot="f1272"]')
         acc = fila.first.locator("select, [class*=combo], input, a, button").filter(visible=True)
         if acc.count():
             el = acc.first
