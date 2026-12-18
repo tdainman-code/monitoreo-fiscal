@@ -1462,6 +1462,15 @@ from robots_web import acred_ventas as _avm  # noqa: E402
 ok(any(j["importe"] == 1500.5 for j in _avm.cliente_datos(C2)["justificados"]), "acreditaciones vs ventas: carga un crédito justificado")
 ok(cl2.get(f"/cliente/{C2}/acred_ventas?meses=24&excel=1").data[:2] == b"PK", "acreditaciones vs ventas: Excel del cliente")
 ok("Acreditaciones vs ventas" in cl2.get(f"/cliente/{C2}").text, "acreditaciones vs ventas: recuadro en la ficha")
+_fr = cl2.get(f"/cliente/{C3}").text
+ok("Por rango (desde" in _fr, "ficha: «por rango» primero en el desplegable de Actualizar ahora")
+ok("Inspecciones: acreditaciones bancarias de 3 años" in _fr, "ficha: especial de inspecciones (SIRCREB / SIRCUPA 3 años) en el desplegable")
+_n0 = len(pedidos.pendientes())
+cl2.post(f"/cliente/{C3}/pedir", data={"csrf": token(_fr), "robot": "rango", "robot_rango": "f931", "desde": "2024-01", "hasta": "2024-06"})
+_pq = [x for x in pedidos.pendientes() if x.get("cuit") == C3 and x.get("robot") == "f931"]
+ok(_pq and _pq[-1].get("meses") == 6 and _pq[-1].get("periodo") == "2024-06", "ficha: pedido por rango (F.931 de ene a jun 2024)")
+cl2.post(f"/cliente/{C3}/pedir", data={"csrf": token(_fr), "robot": "rango", "robot_rango": "f931", "desde": "2020-01", "hasta": "2024-06"})
+ok(len([x for x in pedidos.pendientes() if x.get("cuit") == C3 and x.get("robot") == "f931"]) == len(_pq), "ficha: rango de más de 36 meses rechazado")
 ok(cl2.get("/acred_ventas/parametros").status_code == 200 and cl.get("/acred_ventas/parametros").status_code in (302, 403),
    "acreditaciones vs ventas: parámetros solo administradores")
 ok(any(x["pagina"] == "/proyeccion_iva" and x["peor"] >= 4.2 for x in _lt) and "Pantallas más lentas" in cl2.get("/sistema").text,

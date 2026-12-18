@@ -563,7 +563,7 @@ def cliente(cuit):
     except Exception:
         av_res = None
     return render_template("cliente.html", av_res=av_res, volver_url=volver_url, volver_txt=volver_txt, c=info, s=s, n_notas=len(usuarios.notas(cuit)), claves_mal=mal, claves_al_dia=al_dia,
-                           robots_pedir=pedidos.ROBOTS, pedidos_pend=pend, pedidos_ult=ult, pedir_listo=pedidos.listo(),
+                           robots_pedir=pedidos.ROBOTS, rango_robots=[k for k in pedidos.ROBOTS if k in pedidos.RANGO_ROBOTS], pedidos_pend=pend, pedidos_ult=ult, pedir_listo=pedidos.listo(),
                            persona_fisica=cuit[:2] in ("20", "23", "24", "27"), periodos_vep_aut=_periodos_vep_autonomos(),
                            medios_vep_todos=MEDIOS_VEP_DEUDA,
                            vep_aut_pend=any(p.get("robot") == "vep_ccma" for p in pend),
@@ -1331,6 +1331,29 @@ def pedir_corrida(cuit):
     robot = request.form.get("robot", "")
     vuelta = request.form.get("volver", "")
     fc = ""
+    if robot == "sircreb36":                   # 18/12/2026 (Gaby): especial de inspecciones, 3 años de acreditaciones
+        robot = "rango"
+        tope = _ultimo_mes_cerrado()
+        form = {"robot_rango": "sircreb", "desde": analisis._mas_meses(tope, -35), "hasta": tope}
+    else:
+        form = request.form
+    if robot == "rango":                       # 18/12/2026 (Gaby): por rango, primera opción del desplegable de la ficha
+        rb = form.get("robot_rango", "")
+        tope = _ultimo_mes_cerrado()
+        hasta = form.get("hasta", "")
+        meses = analisis.meses_rango(form.get("desde", ""), min(hasta, tope) if hasta else "", tope=10**4)
+        if rb not in pedidos.RANGO_ROBOTS or not meses or len(meses) > pedidos.MAX_MESES_RANGO:
+            flash(f"Elegí qué bajar y un rango válido: desde ≤ hasta, hasta {pedidos.MAX_MESES_RANGO} meses "
+                  f"(el último mes cerrado es {analisis.periodo_txt(tope)}).", "error")
+        else:
+            try:
+                pedidos.encolar(cuit, rb, session["usuario"], periodo=meses[-1], meses=len(meses))
+                usuarios.registrar(session["usuario"], f"pidió {rb} de {meses[0]} a {meses[-1]}", cuit, _ip())
+                flash(f"Pedido: {pedidos.ROBOTS[rb]} de {analisis.periodo_txt(meses[0])} a {analisis.periodo_txt(meses[-1])} "
+                      f"({len(meses)} meses). Arranca en un minuto; según los meses tarda de minutos a una hora.", "ok")
+            except pedidos.ErrorPedido as e:
+                flash(str(e), "error")
+        return redirect(vuelta if vuelta.startswith(f"/cliente/{cuit}") else url_for("cliente", cuit=cuit))
     if robot == "planes_todos" and request.form.get("fecha_cierre"):
         try:
             fc = date.fromisoformat(request.form["fecha_cierre"]).isoformat()

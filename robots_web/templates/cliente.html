@@ -57,7 +57,12 @@
   <input type="hidden" name="csrf" value="{{ csrf() }}">
   <span class="sutil">Deuda y DDJJ: <b>todas las noches</b> de lunes a viernes · Corrida completa: <b>{{ dia_corrida }}</b> ·</span>
   <b>🤖 Actualizar ahora:</b>
-  <select name="robot" onchange="document.getElementById('fc-cierre').hidden = this.value !== 'planes_todos'">{% for k, v in robots_pedir.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+  <select name="robot" onchange="document.getElementById('fc-cierre').hidden = this.value !== 'planes_todos'; document.getElementById('pc-rango').hidden = this.value !== 'rango'">
+    <option value="rango">📅 Por rango (desde – hasta, hasta 36 meses)…</option>
+    <option value="sircreb36">🔎 Inspecciones: acreditaciones bancarias de 3 años (SIRCREB / SIRCUPA, 36 meses)</option>
+    {% for k, v in robots_pedir.items() %}<option value="{{ k }}" {{ 'selected' if loop.first }}>{{ v }}</option>{% endfor %}</select>
+  <span id="pc-rango" hidden><select name="robot_rango">{% for k in rango_robots %}<option value="{{ k }}">{{ robots_pedir[k] }}</option>{% endfor %}</select>
+   desde <input type="month" name="desde"> hasta <input type="month" name="hasta"></span>
   <label id="fc-cierre" hidden>al <input type="date" name="fecha_cierre" title="Fecha de cierre (vacía: los dos últimos cierres según la ficha)"></label>
   <button {{ '' if pedir_listo else 'disabled title="Falta habilitar los pedidos en el servidor"' }}>Pedir corrida</button>
   {% for p in pedidos_pend %}<span class="sutil">⏳ {{ robots_pedir.get(p.robot, p.robot) }} pedido por {{ p.por }} ({{ p.fecha[11:16] }})</span>{% endfor %}
