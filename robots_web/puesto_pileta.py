@@ -259,6 +259,8 @@ def puestero(cuit: str, hoy: dt.date | None = None, meses: int = 12) -> dict:
     from . import puesto_productores as pp
     filas = {}
     from . import acred_ventas as av
+    from . import puesto_semaforos as ps
+    ps_p = ps.parametros()
     vts = av.ventas(cuit, list(norma["meses"]))[0]
     for per in norma["meses"]:
         n = norma["meses"][per]
@@ -268,7 +270,12 @@ def puestero(cuit: str, hoy: dt.date | None = None, meses: int = 12) -> dict:
         fv = vts.get(per)
         fact = fv if fv is not None else n["facturado"]
         dif = max((ac["total"] - fact) if ac["total"] else 0.0, (est - fact) if est else 0.0, 0.0)
+        try:                                            # 18/12/2026 (B2): el mismo cálculo del semáforo de compras
+            dl = ps.compras_mes(cuit, per, yo, dtvs, pr, ps_p)["total"]
+        except Exception:
+            dl = None
         filas[per] = {"acreditaciones": ac, "compras": co, "venta_estimada": est, "ventas": n["ventas"], "facturado": fact,
+                      "dtv_lp": dl,
                       "resto": round(n["ventas"]["clientes"] + n["ventas"]["puesteros"], 2),
                       "diferencia_cf": round(dif, 2)}
     # mes en curso: propuesta para el plan
