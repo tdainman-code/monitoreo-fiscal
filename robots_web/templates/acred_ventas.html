@@ -10,6 +10,11 @@ Semáforo: 🟢 hasta {{ '%.2f'|format(p.verde_hasta)|replace('.', ',') }} · �
  <label>Color <select name="color" onchange="this.form.submit()"><option value="">Todos</option>{% for k, t in [('rojo','🔴 Rojo'),('amarillo','🟡 Amarillo'),('verde','🟢 Verde'),('sin_dato','⚪ Sin datos')] %}<option value="{{ k }}" {{ 'selected' if k == f_color }}>{{ t }} ({{ cuenta[k] }})</option>{% endfor %}</select></label>
  <label>Ordenar <select name="orden" onchange="this.form.submit()">{% for k, t in [('excedente','Excedente 12 m (mayor a menor)'),('excedente24','Excedente 24 m (mayor a menor)'),('indice','Índice 12 m (mayor a menor)'),('prioridad','Prioridad y color')] %}<option value="{{ k }}" {{ 'selected' if k == orden }}>{{ t }}</option>{% endfor %}</select></label>
  <a class="boton gris" href="{{ url_for('acred_ventas', encargado=f_enc, color=f_color, orden=orden, excel=1) }}">⬇ Excel</a></form>
+{% set sin = cuenta['sin_dato'] %}{% if es_admin %}<form method="post" class="caja" style="padding:10px;margin:8px 0" onsubmit="return confirm('Pide SIRCREB / SIRCUPA para cada cliente de la lista{{ ' de este encargado' if f_enc }} que no tenga los 12 meses. Son muchos pedidos: tarda horas. ¿Seguir?')">
+<input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="encargado" value="{{ f_enc }}">
+<b>Faltan datos:</b> «0 de 12 meses con dato» = nunca se bajó su SIRCREB / SIRCUPA ({{ sin }} sin datos).
+<select name="meses"><option value="12">12 meses</option><option value="24">24 meses</option><option value="36">36 meses (inspecciones)</option></select>
+<button>🏦 Bajar SIRCREB / SIRCUPA de {{ 'los clientes de este encargado' if f_enc else 'todos los clientes' }} que no lo tienen</button></form>{% endif %}
 <div class="desplazable"><table class="tabla"><thead><tr><th></th><th>Cliente</th><th>Encargado</th><th class="num">Índice 12 m</th><th class="num">Índice 24 m</th><th class="num">Excedente 12 m</th><th>Supera tope</th><th>Marca</th></tr></thead><tbody>
 {% for x in filas %}<tr>
 <td title="{{ x.r12.semaforo }}">{{ sem[x.r12.semaforo] }}{% if x.prioridad %} <b class="txt-rojo">prioridad alta</b>{% endif %}</td>

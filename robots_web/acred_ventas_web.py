@@ -18,9 +18,39 @@ def _num(t) -> float | None:
 
 
 def registrar(app, A):
-    @app.route("/acred_ventas")
+    @app.route("/acred_ventas", methods=["GET", "POST"])
     @A.requiere_login
     def acred_ventas():
+        if request.method == "POST":          # 18/12/2026 (Gaby): bajar SIRCREB / SIRCUPA de los que no lo tienen
+            A._controlar_csrf()
+            if session.get("rol") != "admin":
+                abort(403)
+            meses = int(request.form.get("meses", "12") or 12)
+            meses = meses if meses in (12, 24, 36) else 12
+            f_enc = request.form.get("encargado", "")
+            enc = A.usuarios.encargados()
+            ok_, ya, mal = 0, 0, []
+            for c in A.datos.lista_clientes(A._solo()):
+                if f_enc and enc.get(c["cuit"], "") != f_enc:
+                    continue
+                try:
+                    r = av.resumen_guardado(c["cuit"]) or av.resumen(c["cuit"])
+                    if r["r12"]["meses_con_dato"] >= 12 and meses == 12:
+                        ya += 1
+                        continue
+                    A.pedidos.encolar(c["cuit"], "sircreb", session["usuario"], periodo=A._ultimo_mes_cerrado(), meses=meses)
+                    ok_ += 1
+                except Exception as e:      # noqa: BLE001
+                    mal.append(f"{c.get('razon_social') or c['cuit']}: {e}")
+            A.usuarios.registrar(session["usuario"], f"acreditaciones vs ventas: pidió SIRCREB / SIRCUPA de {meses} meses "
+                                 f"de {ok_} clientes", f_enc, A._ip())
+            flash(f"Pedidos {ok_} SIRCREB / SIRCUPA de {meses} meses ({ya} ya tenían los 12 meses). Van de a uno, unos minutos "
+                  "cada uno: conviene pedirlo después de las 18 o un fin de semana.", "ok")
+            for m in mal[:5]:
+                flash(m, "error")
+            if len(mal) > 5:
+                flash(f"… y {len(mal) - 5} más sin pedir", "error")
+            return redirect(url_for("acred_ventas", encargado=f_enc))
         p = av.parametros()
         solo = A._solo()
         enc = A.usuarios.encargados()

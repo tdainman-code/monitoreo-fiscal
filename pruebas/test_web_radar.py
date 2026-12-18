@@ -1481,6 +1481,11 @@ ok("SIRCREB / SIRCUPA" in cl2.get(f"/cliente/{C2}").text, "SIRCREB / SIRCUPA: bo
 _av = cl2.get("/acred_ventas")
 ok(_av.status_code == 200 and "Acreditaciones vs ventas" in _av.text and "Índice 12 m" in _av.text, "acreditaciones vs ventas: lista de todos los clientes")
 ok(cl2.get("/acred_ventas?color=rojo&excel=1").data[:2] == b"PK", "acreditaciones vs ventas: Excel de la lista")
+_n0 = len([x for x in pedidos.pendientes() if x.get("robot") == "sircreb"])
+cl2.post("/acred_ventas", data={"csrf": token(_av.text), "meses": "12", "encargado": ""})
+ok("Bajar SIRCREB / SIRCUPA de todos los clientes" in _av.text
+   and len([x for x in pedidos.pendientes() if x.get("robot") == "sircreb"]) > _n0,
+   "acreditaciones vs ventas: botón para bajar SIRCREB / SIRCUPA de los clientes que no lo tienen")
 ok(all(cl2.get(f"/acred_ventas?orden={o}").status_code == 200 for o in ("excedente", "excedente24", "indice", "prioridad")) and "Excedente 12 m (mayor a menor)" in _av.text, "acreditaciones vs ventas: ordenar por excedente (por defecto), índice o prioridad")
 _avc = cl2.get(f"/cliente/{C2}/acred_ventas")
 ok(_avc.status_code == 200 and "Ver 24 meses" in _avc.text and "justificados" in _avc.text, "acreditaciones vs ventas: detalle del cliente")
