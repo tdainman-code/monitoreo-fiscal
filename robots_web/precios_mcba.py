@@ -85,21 +85,93 @@ def _tablas(nombre: str, b: bytes) -> list[tuple[str, list[list]]]:
         from openpyxl import load_workbook
         wb = load_workbook(io.BytesIO(b), data_only=True, read_only=True)
         return [(ws.title, [list(r) for r in ws.iter_rows(values_only=True)]) for ws in wb.worksheets]
-    if n.endswith(".xls"):
-        try:
-            from python_calamine import CalamineWorkbook
-            wb = CalamineWorkbook.from_filelike(io.BytesIO(b))
-            return [(h, wb.get_sheet_by_name(h).to_python()) for h in wb.sheet_names]
-        except ImportError:
-            import xlrd
-            wb = xlrd.open_workbook(file_contents=b)
-            return [(s.name, [s.row_values(i) for i in range(s.nrows)]) for s in wb.sheets()]
+    if n.endswith((".xls", ".dbf")):
+        # 18/12/2026: los .XLS diarios del MCBA (RF011226.XLS) no son Excel de verdad: se prueba Excel, dBase, HTML y texto
+        errores = []
+        for lector in (_excel_viejo, _dbf, _html, _texto):
+            try:
+                t = lector(nombre, b)
+                if t and any(len(f) > 2 for _, filas in t for f in filas[:40]):
+                    return t
+            except Exception as e:      # noqa: BLE001
+                errores.append(f"{lector.__name__[1:]}: {type(e).__name__}")
+        raise ErrorMCBA("formato desconocido (" + ", ".join(errores) + f"). Empieza con: {b[:120]!r}")
     if n.endswith((".csv", ".txt")):
-        import csv
-        t = b.decode("utf-8-sig", errors="replace")
-        sep = max((";", ",", "\t", "|"), key=t.count)
-        return [(nombre, list(csv.reader(io.StringIO(t), delimiter=sep)))]
+        return _texto(nombre, b)
     return []
+
+
+def _excel_viejo(nombre: str, b: bytes):
+    try:
+        from python_calamine import CalamineWorkbook
+        wb = CalamineWorkbook.from_filelike(io.BytesIO(b))
+        return [(h, wb.get_sheet_by_name(h).to_python()) for h in wb.sheet_names]
+    except Exception:       # noqa: BLE001
+        import xlrd
+        wb = xlrd.open_workbook(file_contents=b)
+        return [(s.name, [s.row_values(i) for i in range(s.nrows)]) for s in wb.sheets()]
+
+
+def _dbf(nombre: str, b: bytes):
+    """dBase III/IV (lo que usan los sistemas viejos del MCBA aunque el archivo diga .XLS)."""
+    import struct
+    if len(b) < 65 or b[0] not in (0x02, 0x03, 0x04, 0x05, 0x30, 0x31, 0x43, 0x63, 0x83, 0x8B, 0xCB, 0xF5, 0xFB):
+        raise ValueError("no es dBase")
+    nreg, lcab, lreg = struct.unpack("<IHH", b[4:12])
+    campos, i = [], 32
+    while i + 32 <= lcab and b[i] != 0x0D:
+        campos.append((b[i:i + 11].split(b"\0")[0].decode("latin-1").strip(), chr(b[i + 11]), b[i + 16]))
+        i += 32
+    if not campos or lcab + nreg * lreg > len(b) + lreg:
+        raise ValueError("dBase inválido")
+    filas = [[c[0] for c in campos]]
+    for k in range(nreg):
+        r = b[lcab + k * lreg: lcab + (k + 1) * lreg]
+        if len(r) < lreg or r[:1] == b"*":
+            continue
+        pos, fila = 1, []
+        for _, tipo, largo in campos:
+            v = r[pos:pos + largo].decode("latin-1").strip()
+            pos += largo
+            if tipo in "NF" and v:
+                try:
+                    v = float(v)
+                except ValueError:
+                    pass
+            elif tipo == "D" and len(v) == 8 and v.isdigit():
+                v = dt.date(int(v[:4]), int(v[4:6]), int(v[6:]))
+            fila.append(v)
+        filas.append(fila)
+    return [(nombre, filas)]
+
+
+def _html(nombre: str, b: bytes):
+    t = b.decode("utf-8", errors="replace") if b[:3] == b"\xef\xbb\xbf" else b.decode("latin-1")
+    if "<td" not in t.lower() and "<th" not in t.lower():
+        raise ValueError("no es HTML")
+    filas = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", t, flags=re.I | re.S):
+        celdas = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, flags=re.I | re.S)
+        filas.append([html.unescape(re.sub(r"<[^>]+>", " ", c)).strip() for c in celdas])
+    return [(nombre, filas)]
+
+
+def _texto(nombre: str, b: bytes):
+    import csv
+    if b"\0" in b[:2000]:
+        raise ValueError("binario")
+    try:
+        t = b.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        t = b.decode("latin-1")
+    lineas = [x for x in t.splitlines() if x.strip()]
+    if not lineas:
+        raise ValueError("vacío")
+    muestra = "\n".join(lineas[:50])
+    sep = max((";", ",", "\t", "|"), key=muestra.count)
+    if muestra.count(sep) >= len(lineas[:50]):
+        return [(nombre, list(csv.reader(io.StringIO("\n".join(lineas)), delimiter=sep)))]
+    return [(nombre, [re.split(r"\s{2,}", x.strip()) for x in lineas])]      # columnas separadas por espacios
 
 
 def _num(v) -> float | None:
@@ -211,7 +283,11 @@ def leer_zip(b: bytes, anio: int, mes: int) -> tuple[list[tuple[str, dt.date, fl
                 try:
                     tablas = _tablas(nombre, cont)
                 except Exception as e:      # noqa: BLE001
-                    diag.append(f"{nombre}: no se pudo abrir ({type(e).__name__}: {e})")
+                    if not any("no se pudo abrir" in d for d in diag):
+                        diag.append(f"{nombre}: no se pudo abrir ({type(e).__name__}: {e})")
+                    else:
+                        malos = diag.pop() if diag[-1].startswith("(y ") else "(y 0 archivos más igual)"
+                        diag.append(f"(y {int(malos.split()[1]) + 1} archivos más igual)")
                     continue
                 if not tablas:
                     diag.append(f"{nombre}: no es planilla")
@@ -296,7 +372,10 @@ def correr(meses: int = 2, hoy: dt.date | None = None, bajar=_bajar) -> dict:
                     os.makedirs(RUTA(), exist_ok=True)
                     with open(os.path.join(RUTA(), f"{tipo}_{a}-{m:02d}.zip"), "wb") as f:
                         f.write(b)
-                    rs, dg = leer_zip(b, a, m)
+                    try:
+                        rs, dg = leer_zip(b, a, m)
+                    except zipfile.BadZipFile as e:
+                        rs, dg = [], f"ZIP dañado en el Mercado Central ({e})"
                     todo += rs
                     res["archivos"].append(url)
                     diags.append(f"== {tipo} {m:02d}/{a} ({len(rs)} precios)\n{dg}")

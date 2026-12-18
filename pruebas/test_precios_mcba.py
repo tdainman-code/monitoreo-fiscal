@@ -72,6 +72,41 @@ chk(len(r2) == 2 and r2[0][2] == 1750, "frutas: precio modal por kilo y fecha de
 r3, dg3 = mc.leer_zip(zipear({"x.xlsx": xlsx([["hola", "chau"], [1, 2]])}), 2026, 12)
 chk(not r3 and "Primeras filas" in dg3, "planilla que no se entiende: diagnóstico con las primeras filas")
 
+
+
+def dbf(campos, filas):
+    import struct
+    lreg = 1 + sum(l for _, _, l in campos)
+    lcab = 32 + 32 * len(campos) + 1
+    b = bytearray(struct.pack("<BBBBIHH20x", 0x03, 126, 12, 1, len(filas), lcab, lreg))
+    for n, t, l in campos:
+        b += n.encode().ljust(11, b"\0") + t.encode() + b"\0" * 4 + bytes([l]) + b"\0" * 15
+    b += b"\r"
+    for f in filas:
+        b += b" " + b"".join(str(v).encode("latin-1")[:l].rjust(l) if t == "N" else str(v).encode("latin-1")[:l].ljust(l)
+                             for v, (_, t, l) in zip(f, campos))
+    return bytes(b + b"\x1a")
+
+
+C_ = [("ESP", "C", 15), ("VAR", "C", 15), ("ENV", "C", 10), ("KG", "N", 6), ("MAPREC", "N", 10), ("MOPREC", "N", 10),
+      ("MIPREC", "N", 10), ("MAPRECKG", "N", 10), ("MOPRECKG", "N", 10), ("MIPRECKG", "N", 10)]
+D1 = dbf(C_, [["TOMATE", "REDONDO", "CAJON", 18, 36000, 30000, 25000, 2000, 1666.67, 1388.89],
+              ["ZANAHORIA", "", "BOLSA", 20, 12000, 10000, 8000, 600, 500, 400]])
+r5, d5 = mc.leer_zip(zipear({"RH011226.XLS": D1}), 2026, 12)
+chk(len(r5) == 2 and r5[0][1] == dt.date(2026, 12, 1) and r5[0][2] == 1666.67 and r5[1][0] == "ZANAHORIA",
+    "MCBA real: .XLS que es dBase (precio modal por kilo, fecha del nombre RH011226)")
+HT = ("<table><tr><th>Especie</th><th>Variedad</th><th>Kg</th><th>Precio modal</th></tr>"
+      "<tr><td>PAPA</td><td>NEGRA</td><td>20</td><td>7.000,00</td></tr></table>").encode("latin-1")
+r6, _ = mc.leer_zip(zipear({"RH021226.XLS": HT}), 2026, 12)
+chk(len(r6) == 1 and r6[0][2] == 350 and r6[0][1] == dt.date(2026, 12, 2), ".XLS que es HTML")
+TX = "ESPECIE\tVARIEDAD\tKG\tMOPREC\nLIMON\tEUREKA\t18\t17000\n".encode("latin-1")
+r7, _ = mc.leer_zip(zipear({"RF031226.XLS": TX}), 2026, 12)
+chk(len(r7) == 1 and round(r7[0][2], 2) == round(17000 / 18, 2), ".XLS que es texto separado por tabulaciones")
+r8, d8 = mc.leer_zip(zipear({f"RF{d:02d}1226.XLS": b"\x99\x98basura" for d in (1, 2, 3)}), 2026, 12)
+chk(not r8 and "Empieza con" in d8 and "(y 2 archivos más igual)" in d8, "formato desconocido: muestra cómo empieza el archivo, una sola vez")
+r9, _ = mc.leer_zip(zipear({"HORTALIZAS DICIEMBRE-26.zip": zipear({"RH011226.XLS": D1})}), 2026, 12)
+chk(len(r9) == 2, "ZIP adentro de otro ZIP")
+
 RESP = {mc.PAGINA: PAG.encode(), "FRUTAS_DICIEMBRE-26_0.zip": ZF, "HORTALIZA_DICIEMBRE-26_0.zip": ZH}
 
 
