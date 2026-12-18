@@ -25,7 +25,7 @@ Las acreditaciones son un <b>piso</b>: salen de las retenciones SIRCREB / SIRCUP
 {% if P.confirmada %}<p style="color:#15803d">✓ Confirmada: {{ P.confirmada.monto|pesos }} por {{ P.confirmada.por }} el {{ P.confirmada.fecha }}. El plan del mes y la facturación nocturna usan esta meta.</p>
 <form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="anular"><input type="hidden" name="periodo" value="{{ P.periodo }}"><button class="gris">Anular la meta confirmada</button></form>{% endif %}
 <form method="post" style="margin-top:8px"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="confirmar"><input type="hidden" name="periodo" value="{{ P.periodo }}">
-<label>Meta a consumidor final de {{ P.periodo }} $ <input name="monto" value="{{ '%.2f'|format(P.confirmada.monto if P.confirmada else P.meta_cf) }}" style="width:140px"></label>
+<label>Meta a consumidor final de {{ P.periodo }} $ <input name="monto" value="{{ (P.confirmada.monto if P.confirmada else P.meta_cf)|dec }}" style="width:160px"></label> <label class="sutil"><input type="checkbox" name="seguro" value="1"> Sí, es correcta (si es más del doble de la base)</label>
 <button>{{ 'Cambiar la meta' if P.confirmada else 'Confirmar la meta (Liz)' }}</button></form>
 <p class="sutil">Hasta que se confirma, el plan del mes sigue con su estimación de siempre. Confirmada, la facturación nocturna reparte esta meta (menos lo ya facturado a consumidor final) en los días que quedan.</p>
 {% if P.reserva.compradores %}<details><summary>Compradores habituales reservados ({{ P.reserva.compradores|length }})</summary>

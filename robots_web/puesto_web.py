@@ -254,11 +254,17 @@ def registrar(app, A):
             per = request.form.get("periodo", "")
             try:
                 if request.form.get("accion") == "confirmar":
-                    t = str(request.form.get("monto") or "").replace(".", "").replace(",", ".").replace("$", "").strip()
                     try:
-                        monto = float(t)
+                        monto = pu.monto(request.form.get("monto"))
                     except ValueError:
                         raise pu.ErrorPuesto("Monto inválido")
+                    if monto is None:
+                        raise pu.ErrorPuesto("Monto inválido")
+                    prop = pl.puestero(cuit)["propuesta"]          # 18/12/2026: freno a errores de coma / punto
+                    ref = max(prop.get("base") or 0, prop.get("meta_cf") or 0)
+                    if ref and monto > 2 * ref and request.form.get("seguro") != "1":
+                        raise pu.ErrorPuesto(f"La meta ($ {monto:,.2f}) es más del doble de la base calculada ($ {ref:,.2f}). "
+                                             "Revisá comas y puntos; si es correcta, tildá «Sí, es correcta» y confirmá de nuevo.")
                     pl.confirmar(cuit, per, monto, session["usuario"])
                     A.usuarios.registrar(session["usuario"], f"puesto: meta a consumidor final {per} confirmada ($ {monto:,.2f})", cuit, A._ip())
                     flash("Meta confirmada: el plan del mes y la facturación nocturna la usan desde ahora", "ok")

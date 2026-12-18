@@ -1025,6 +1025,12 @@ cl2.post(f"/puesto/{C2}/pileta", data={"csrf": token(_rpi.text), "accion": "conf
 ok((_pu.puestero(C2).get("meta_cf") or {}).get("2026-12", {}).get("monto") == 1500000.5, "bordes de la pileta: Liz confirma la meta del mes")
 cl2.post(f"/puesto/{C2}/pileta", data={"csrf": token(_rpi.text), "accion": "anular", "periodo": "2026-12"})
 ok("2026-12" not in (_pu.puestero(C2).get("meta_cf") or {}), "bordes de la pileta: se anula la meta confirmada")
+cl2.post(f"/puesto/{C2}/pileta", data={"csrf": token(_rpi.text), "accion": "confirmar", "periodo": "2026-12", "monto": "47468269.69"})
+ok((_pu.puestero(C2).get("meta_cf") or {}).get("2026-12", {}).get("monto") == 47468269.69,
+   "bordes de la pileta: la meta con punto decimal (como la trae la casilla) no se multiplica por 100")
+cl2.post(f"/puesto/{C2}/pileta", data={"csrf": token(_rpi.text), "accion": "anular", "periodo": "2026-12"})
+ok([_pu.monto(t) for t in ("47468269.69", "47.468.269,69", "47468269,69", "47.468.269", "$ 1.500,50")]
+   == [47468269.69, 47468269.69, 47468269.69, 47468269.0, 1500.5], "montos: punto decimal, coma decimal y punto de miles")
 _rpr = cl2.post("/puesto/precios", data={"csrf": token(cl2.get("/puesto/precios").text),
                                           "archivo": (_io.BytesIO("Producto;Fecha;$/kg\nPapa;2026-12-07;450\n".encode()), "p.csv")},
                 content_type="multipart/form-data", follow_redirects=True)

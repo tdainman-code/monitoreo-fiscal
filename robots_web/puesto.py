@@ -33,6 +33,23 @@ class ErrorPuesto(Exception):
     pass
 
 
+
+def monto(t) -> float | None:
+    """18/12/2026: lector de montos de las casillas. Antes se borraban todos los puntos y «47468269.69» (punto decimal,
+    como lo trae la casilla) se leía como 4.746.826.969. Ahora: con coma, la coma es el decimal; sin coma, el punto es
+    decimal salvo que separe miles (1.234 / 1.234.567)."""
+    s = str(t if t is not None else "").strip().replace("$", "").replace(" ", "")
+    if not s:
+        return None
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(\.\d{3})+", s):
+        s = s.replace(".", "")
+    try:
+        return float(s)
+    except ValueError:
+        raise ValueError(f"Monto inválido: {t}")
+
 def _leer(ruta, defecto):
     try:
         with open(ruta, encoding="utf-8") as fh:
@@ -194,9 +211,8 @@ def guardar_ficha(cuit: str, form: dict) -> None:
         if form.get("nocturna") not in ("no", "borrador", "automatica"):
             raise ErrorPuesto("Opción de facturación nocturna inválida")
         d["nocturna"] = form["nocturna"]
-        t = str(form.get("nocturna_tope") or "").replace(".", "").replace(",", ".").replace("$", "").strip()
         try:
-            d["nocturna_tope"] = float(t) if t else None
+            d["nocturna_tope"] = monto(form.get("nocturna_tope"))
         except ValueError:
             raise ErrorPuesto("Tope por factura inválido")
         d["nocturna_iva"] = form.get("nocturna_iva") if form.get("nocturna_iva") in ("10.5", "21", "exento") else "10.5"
@@ -218,9 +234,8 @@ def guardar_ficha(cuit: str, form: dict) -> None:
             raise ErrorPuesto("Los pesos del día van de 0 a 5")
         d["pesos_dia"] = pesos
         for k in ("cf_min", "cf_max"):
-            t = str(form.get(k) or "").replace(".", "").replace(",", ".").replace("$", "").strip()
             try:
-                d[k] = float(t) if t else None
+                d[k] = monto(form.get(k))
             except ValueError:
                 raise ErrorPuesto("Rango de importes inválido")
         if d.get("cf_min") and d.get("cf_max") and d["cf_min"] > d["cf_max"]:
@@ -240,10 +255,10 @@ def guardar_ficha(cuit: str, form: dict) -> None:
         u = str(form.get(f"p{i}-unidad") or "").strip().lower()[:30]
         if u and u != p.get("unidad"):
             x["unidad"] = u                       # 13/12/2026: unidad mayorista editable (paquete, jaula, bolsa 20 kg…)
-        t = str(form.get(f"p{i}-precio") or "").replace(".", "").replace(",", ".").replace("$", "").strip()
+        t = str(form.get(f"p{i}-precio") or "").strip()
         if t:
             try:
-                x["precio_unidad"] = float(t)
+                x["precio_unidad"] = monto(t)
             except ValueError:
                 raise ErrorPuesto(f"{p['producto']}: precio inválido")
             if x["precio_unidad"] <= 0:
