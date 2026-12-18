@@ -2822,6 +2822,12 @@ def intercliente():
                            f"{len(c['conocidos'])} pares conocidos", _ip())
         flash("Guardado", "ok")
         return redirect(url_for("intercliente", desde=desde, hasta=hasta, cliente=cliente or None))
+    if request.args.get("excel") == "comisiones":     # 18/12/2026 (Gaby, A3): por defecto, el mes anterior completo
+        d_, h_ = (desde, hasta) if (desde or hasta) else (_ultimo_mes_cerrado(), _ultimo_mes_cerrado())
+        usuarios.registrar(session["usuario"], "bajó el Excel de comisiones entre clientes", f"{d_}-{h_}", _ip())
+        return send_file(BytesIO(ic.excel_comisiones(d_, h_, cliente)), as_attachment=True,
+                         download_name=f"comisiones_entre_clientes_{d_}_{h_}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     if request.args.get("excel"):
         usuarios.registrar(session["usuario"], "bajó facturación entre clientes", f"{desde}-{hasta}", _ip())
         return send_file(BytesIO(ic.excel(desde, hasta, cliente)), as_attachment=True,

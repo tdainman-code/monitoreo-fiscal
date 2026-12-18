@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import os
 
-from flask import abort, flash, redirect, render_template, request, session, url_for
+from flask import abort, flash, redirect, render_template, request, send_file, session, url_for
 
 from . import puesto as pu
 
@@ -91,6 +91,13 @@ def registrar(app, A):
                 mal.append(f"{robot}: {e}")
         return mal
 
+    @app.context_processor
+    def _semaforo_rojo():
+        def semaforo_rojo(cuit):
+            from . import puesto_semaforos as ps
+            return ps.en_rojo(cuit)
+        return {"semaforo_rojo": semaforo_rojo}
+
     @app.route("/puesto", methods=["GET", "POST"])
     @A.requiere_login
     def puesto_inicio():
@@ -130,6 +137,14 @@ def registrar(app, A):
                   "esperando": c not in rs} for c in pu.puesteros() if A._puede_modulo("puesto", c)]
         otros = sorted(({"cuit": c, "nombre": n} for c, n in rs.items() if c not in pu.puesteros() and A._puede(c)),
                        key=lambda x: x["nombre"])
+        from . import puesto_semaforos as ps                 # 18/12/2026 (B2): aviso de puestos en rojo
+        try:
+            import threading
+            threading.Thread(target=ps.calcular_todos_fondo, daemon=True).start()
+        except Exception:
+            pass
+        for x in lista:
+            x["en_rojo"] = ps.en_rojo(x["cuit"])
         return render_template("puesto_inicio.html", lista=lista, otros=otros)
 
     @app.route("/puesto/<cuit>", methods=["GET", "POST"])
@@ -300,6 +315,98 @@ def registrar(app, A):
                 flash(m, "error")
             return redirect(url_for("puesto_pileta_total"))
         return render_template("puesto_pileta.html", c=None, r=None, total=pl.total())
+
+    # ------------------------------------------------------------ 18/12/2026 (Gaby, B2): semáforos de compras y ventas
+    @app.route("/puesto/<cuit>/semaforos")
+    @A.requiere_login
+    def puesto_semaforos(cuit):
+        info = _info(cuit)
+        if not _ve_pileta(cuit):
+            abort(403)
+        from . import puesto_semaforos as ps
+        s = ps.puesto(cuit)
+        per = request.args.get("per", "12m")
+        per = per if per in s["por_mes"] else "12m"
+        if request.args.get("excel"):
+            return _excel_semaforos(info, s, per)
+        return render_template("puesto_semaforos.html", c=info, s=s, per=per, txt=ps.TEXTO,
+                               mes=s["por_mes"].get(per), es_admin=session.get("rol") == "admin")
+
+    @app.route("/puesto/semaforos", methods=["GET", "POST"])
+    @A.requiere_login
+    def puesto_semaforos_todos():
+        if not A._ve_todos():
+            abort(403)
+        from . import puesto_semaforos as ps
+        if request.method == "POST":
+            if session.get("rol") != "admin":
+                abort(403)
+            A._controlar_csrf()
+            try:
+                f = request.form
+                pct = lambda k: float(str(f.get(k) or "").replace("%", "").replace(",", ".")) / 100   # noqa: E731
+                ps.guardar_parametros({"verde_kg": pct("verde_kg"), "amarillo_kg": pct("amarillo_kg"),
+                                       "verde_valor": pct("verde_valor"), "amarillo_valor": pct("amarillo_valor"),
+                                       "tope_dif": pu.monto(f.get("tope_dif"))}, session["usuario"])
+                A.usuarios.registrar(session["usuario"], "puesto: parámetros de los semáforos", "", A._ip())
+                flash("Parámetros guardados", "ok")
+            except (pu.ErrorPuesto, ValueError) as e:
+                flash(str(e) if isinstance(e, pu.ErrorPuesto) else "Revisá los porcentajes", "error")
+            return redirect(url_for("puesto_semaforos_todos"))
+        filas = ps.todos()
+        rojos = request.args.get("rojos") == "1"
+        if rojos:
+            filas = [x for x in filas if "rojo" in (x["compras"], x["ventas"])]
+        return render_template("puesto_semaforos_todos.html", filas=filas, txt=ps.TEXTO, rojos=rojos, p=ps.parametros(),
+                               es_admin=session.get("rol") == "admin")
+
+    def _excel_semaforos(info, s, per):
+        from io import BytesIO
+        from openpyxl import Workbook
+        from openpyxl.styles import Font
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Por productor"
+        meses = s["meses"][-12:] if per == "12m" else [per]
+        ws.append([f"{info.get('razon_social') or info['cuit']}: DTV contra LP, " + ("12 meses" if per == "12m" else per)])
+        ws.append(["Valor del DTV = kilos × precio de referencia del Mercado Central de la semana. Kilos LP: avisos de proveedores."])
+        ws.append([])
+        cab = ["Mes", "Productor", "Kilos DTV", "Kilos LP (avisos)", "Dif. kilos", "Valor DTV (ref.)", "Importe LP",
+               "Dif. $", "Dif. % valor", "Color", "Lectura"]
+        ws.append(cab)
+        for c in ws[4]:
+            c.font = Font(bold=True)
+        prods = []
+        for m in meses:
+            for r in s["por_mes"][m]["productores"]:
+                i = ws.max_row + 1
+                ws.append([m, r["productor"], r["kg_dtv"], r["kg_lp"] or None, f"=IF(ISNUMBER(D{i}),C{i}-D{i},\"\")",
+                           r["valor_dtv"] if r["dif_valor"] is not None else None, r["lp"] or None,
+                           f"=IF(AND(ISNUMBER(F{i}),ISNUMBER(G{i})),F{i}-G{i},\"\")",
+                           f"=IF(AND(ISNUMBER(H{i}),G{i}>0),H{i}/G{i},\"\")", r["color"], r["lectura"]])
+                for x in r["productos"]:
+                    prods.append([m, r["productor"], x["producto"], x["kg_dtv"], x["kg_lp"] or None])
+        for fila in ws.iter_rows(min_row=5):
+            for c in fila[2:8]:
+                c.number_format = '#,##0.00;-#,##0.00;"-"'
+            fila[8].number_format = "0.0%"
+        w2 = wb.create_sheet("Por producto")
+        w2.append(["Mes", "Productor", "Producto", "Kilos DTV", "Kilos LP (avisos)", "Dif. kilos"])
+        for c in w2[1]:
+            c.font = Font(bold=True)
+        for x in prods:
+            i = w2.max_row + 1
+            w2.append(x + [f"=IF(ISNUMBER(E{i}),D{i}-E{i},\"\")"])
+        for ws_ in wb.worksheets:
+            for fila in ws_.iter_rows():
+                for c in fila:
+                    c.font = c.font.copy(name="Arial")
+        for col, w in zip("ABCDEFGHIJK", (10, 34, 12, 14, 12, 16, 16, 16, 10, 10, 40)):
+            ws.column_dimensions[col].width = w
+        b = BytesIO()
+        wb.save(b)
+        return send_file(BytesIO(b.getvalue()), as_attachment=True, download_name=f"dtv_vs_lp_{info['cuit']}_{per}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
     @app.route("/puesto/precios", methods=["GET", "POST"])
     @A.requiere_login

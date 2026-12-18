@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block titulo %}Semáforos · todos los puestos{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('puesto_inicio') }}">← Puesteros</a> · <a href="{{ url_for('puesto_pileta_total') }}">Bordes de la pileta: todos</a></p>
+<h1>🚦 Semáforos de compras y ventas · todos los puestos</h1>
+<p class="sutil">Acumulado 12 meses. Compras: DTV (a precio del Mercado Central) contra LP. Ventas: acreditaciones contra facturado. Ordenado por el peor color.</p>
+<form method="get" class="filtros"><label><input type="checkbox" name="rojos" value="1" {{ 'checked' if rojos }} onchange="this.form.submit()"> Solo rojos</label></form>
+<div class="desplazable"><table class="tabla"><thead><tr><th>Puesto</th><th>Compras</th><th class="num">Dif. kilos</th><th class="num">Dif. $ compras</th><th>Ventas</th><th class="num">Excedente ventas</th><th></th></tr></thead><tbody>
+{% for x in filas %}<tr><td>{{ x.razon_social }}<br><span class="sutil">{{ x.cuit }}</span></td>
+<td>{{ txt.get(x.compras, '⚪') }}{% if x.compras == 'sin_lp' %} <span class="sutil">sin LP</span>{% endif %}</td>
+<td class="num">{{ x.dif_kg|dec(0) if x.dif_kg is not none else '—' }}{% if x.pct_kg is not none %}<br><span class="sutil">{{ (x.pct_kg*100)|dec(1) }} %</span>{% endif %}</td>
+<td class="num {{ 'txt-rojo' if x.dif_valor and x.dif_valor > 0 }}">{{ x.dif_valor|pesos if x.dif_valor is not none else '—' }}{% if x.pct_valor is not none %}<br><span class="sutil">{{ (x.pct_valor*100)|dec(1) }} %</span>{% endif %}</td>
+<td>{{ txt.get(x.ventas, '⚪') }}{% if x.indice is not none %} {{ x.indice|dec }}{% endif %}</td>
+<td class="num {{ 'txt-rojo' if x.excedente > 0 }}">{{ x.excedente|pesos }}</td>
+<td><a class="boton" href="{{ url_for('puesto_semaforos', cuit=x.cuit) }}">Ver detalle</a></td></tr>
+{% else %}<tr><td colspan="7">{{ 'Ningún puesto en rojo.' if rojos else 'No hay puesteros.' }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if es_admin %}<details class="caja" style="padding:10px;margin-top:12px"><summary><b>Parámetros de los colores</b></summary>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<p>Verde: kilos hasta <input name="verde_kg" value="{{ (p.verde_kg*100)|dec(1) }}" size="4"> % y valor hasta <input name="verde_valor" value="{{ (p.verde_valor*100)|dec(1) }}" size="4"> %</p>
+<p>Amarillo: kilos hasta <input name="amarillo_kg" value="{{ (p.amarillo_kg*100)|dec(1) }}" size="4"> % o valor hasta <input name="amarillo_valor" value="{{ (p.amarillo_valor*100)|dec(1) }}" size="4"> % (más: rojo)</p>
+<p>Rojo también si la diferencia en $ supera $ <input name="tope_dif" value="{{ p.tope_dif|dec if p.tope_dif }}" size="14" placeholder="lo fija Gabriel"></p>
+<button>Guardar</button></form></details>{% endif %}
+{% endblock %}

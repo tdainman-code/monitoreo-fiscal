@@ -258,7 +258,7 @@ fi
 # web, no se corren las pruebas de los robots con navegador (las más pesadas).
 SALIDA=$(probar pruebas/test_web_radar.py 3600; echo "CODIGO=$?")
 PRUEBAS_WEB="pruebas/test_parte_suelta.py pruebas/test_asientos.py pruebas/test_facturador.py pruebas/test_puesto.py \
-  pruebas/test_sueldos.py pruebas/test_saldos_iibb.py pruebas/test_portal_iva.py pruebas/test_f399.py pruebas/test_precios_mcba.py pruebas/test_acred_ventas.py"
+  pruebas/test_sueldos.py pruebas/test_saldos_iibb.py pruebas/test_portal_iva.py pruebas/test_f399.py pruebas/test_precios_mcba.py pruebas/test_acred_ventas.py pruebas/test_puesto_semaforos.py"
 SALIDA2=$(R=0
   if [ "$SOLO_WEB" = si ]; then LISTA="$PRUEBAS_WEB"; else LISTA=""; fi
   for t in ${LISTA:-robots/pruebas/test_agip_simulado.py robots/pruebas/test_observados_pantalla.py pruebas/test_parte_suelta.py \

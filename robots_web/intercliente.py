@@ -344,3 +344,164 @@ def excel(desde: str = "", hasta: str = "", cliente: str = "") -> bytes:
     b = io.BytesIO()
     wb.save(b)
     return b.getvalue()
+
+
+# ------------------------------------------------------------------ 18/12/2026 (Gaby, A3): Excel de comisiones
+CONCEPTO = "Comisión gestión comercial"
+_MESES_TXT = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+              "noviembre", "diciembre"]
+
+
+def _periodo_txt(desde: str, hasta: str) -> str:
+    def m(p):
+        return f"{_MESES_TXT[int(p[5:]) - 1]} {p[:4]}"
+    if desde and hasta and desde == hasta:
+        return m(desde)
+    return f"{m(desde) if desde else 'inicio'} a {m(hasta) if hasta else 'hoy'}"
+
+
+def excel_comisiones(desde: str, hasta: str, cliente: str = "") -> bytes:
+    """Cuatro solapas (Gaby 18/12/2026). La comisión es sobre el TOTAL facturado (con IVA) y la paga el comprador.
+    Cuentan solo los renglones confirmados (con % cargado y no marcados «a consultar»); los demás van a «A revisar».
+    «Resumen comisiones» suma con fórmulas desde «Detalle por comprador», así los subtotales siempre coinciden."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    r = resumen(desde, hasta, cliente)
+    per_txt = _periodo_txt(desde, hasta)
+    concepto = f"{CONCEPTO} {per_txt}"
+    par_de = {p["clave"]: p for p in r["todos_pares"]}
+    ok_ops, revisar = [], []
+    for o in r["operaciones"]:
+        p = par_de[f"{o['vendedor']}>{o['comprador']}"]
+        if p["conocidos"]:
+            continue                                       # ya se conocían: sin comisión, no va
+        if p["porcentaje"] is None or p["consultar"]:
+            revisar.append((o, p))
+        else:
+            ok_ops.append((o, p))
+    azul = PatternFill("solid", fgColor="1F4E78")
+    MON = '#,##0.00;-#,##0.00;"-"'
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Resumen comisiones"
+    wd = wb.create_sheet("Para Daniela")
+    wdet = wb.create_sheet("Detalle por comprador")
+    wr = wb.create_sheet("A revisar")
+
+    def cabecera(h, fila, cols):
+        h.append(cols)
+        for c in h[fila]:
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = azul
+
+    # --- Detalle por comprador (primero, porque el resumen lo suma)
+    wdet.append([f"Detalle por comprador · {per_txt} · comisión sobre el total facturado"])
+    wdet["A1"].font = Font(bold=True)
+    wdet.append([])
+    cabecera(wdet, 3, ["Comprador", "CUIT comprador", "Vendedor", "Fecha", "Comprobante", "Importe (total)", "Respaldo",
+                       "Confirmada por", "% comisión", "Comisión"])
+    compradores: dict = {}
+    for o, p in ok_ops:
+        compradores.setdefault(o["comprador"], {"nombre": o["nombre_comprador"], "ops": []})["ops"].append((o, p))
+    for cu, d in sorted(compradores.items(), key=lambda x: x[1]["nombre"]):
+        ini = wdet._current_row + 1                  # _current_row cuenta también los renglones en blanco
+        for o, p in sorted(d["ops"], key=lambda x: (x[0]["periodo"], x[0]["fecha"])):
+            i = wdet._current_row + 1
+            wdet.append([d["nombre"], cu, o["nombre_vendedor"], o["fecha"], f"{o['tipo_txt'][:20]} {o['comprobante']}".strip(),
+                         o["total"], "sin registrar en el sistema", "porcentaje cargado (renglón confirmado)",
+                         p["porcentaje"] / 100, f"=ROUND(F{i}*I{i},2)"])
+            wdet.cell(i, 6).number_format = wdet.cell(i, 10).number_format = MON
+            wdet.cell(i, 9).number_format = "0.00%"
+        fin = wdet._current_row
+        wdet.append([f"Subtotal {d['nombre']}", None, None, None, f"{fin - ini + 1} compras", f"=SUM(F{ini}:F{fin})",
+                     None, None, None, f"=SUM(J{ini}:J{fin})"])
+        for c in wdet[wdet._current_row]:
+            c.font = Font(bold=True)
+        wdet.cell(wdet._current_row, 6).number_format = wdet.cell(wdet._current_row, 10).number_format = MON
+        wdet.append([])
+    for i, w in enumerate((34, 14, 34, 12, 28, 16, 26, 30, 11, 14), 1):
+        wdet.column_dimensions[get_column_letter(i)].width = w
+    wdet.freeze_panes = "A4"
+
+    # --- Resumen comisiones (primera solapa)
+    ws.append([f"Resumen de comisiones · {per_txt} · {CONCEPTO} (sobre el total facturado, la paga el comprador)"])
+    ws["A1"].font = Font(bold=True, size=12)
+    ws.append(["Completá «Incluir» (SÍ / NO) y «Ajuste» (+/–). «Comisión final» y la solapa «Para Daniela» se recalculan solas."])
+    ws.append([])
+    cabecera(ws, 4, ["Comprador", "CUIT", "Período", "Cantidad de compras", "Total comprado", "Comisión calculada",
+                     "Incluir (SÍ/NO)", "Ajuste (+/–)", "Comisión final", "Concepto", "Observaciones", "orden (no tocar)"])
+    D = "'Detalle por comprador'"
+    filas = sorted(compradores.items(), key=lambda x: -sum(round(o["total"] * p["porcentaje"] / 100, 2) for o, p in x[1]["ops"]))
+    filas = [x for x in filas if sum(o["total"] * p["porcentaje"] for o, p in x[1]["ops"]) > 0]
+    amarillo = PatternFill("solid", fgColor="FFF2CC")
+    for cu, d in filas:
+        i = ws.max_row + 1
+        ws.append([d["nombre"], cu, per_txt, f'=COUNTIFS({D}!B:B,B{i})', f'=SUMIFS({D}!F:F,{D}!B:B,B{i})',
+                   f'=SUMIFS({D}!J:J,{D}!B:B,B{i})', "SÍ", 0, f'=IF(G{i}="SÍ",F{i}+H{i},0)', concepto, "",
+                   f'=IF(G{i}="SÍ",COUNTIF($G$5:G{i},"SÍ"),"")'])
+        for col in (5, 6, 8, 9):
+            ws.cell(i, col).number_format = MON
+        ws.cell(i, 7).fill = ws.cell(i, 8).fill = amarillo
+    u = ws.max_row
+    if filas:
+        ws.append(["Total general", None, None, f"=SUM(D5:D{u})", f"=SUM(E5:E{u})", f"=SUM(F5:F{u})", None,
+                   f"=SUM(H5:H{u})", f"=SUM(I5:I{u})"])
+        for c in ws[ws.max_row]:
+            c.font = Font(bold=True)
+        for col in (5, 6, 8, 9):
+            ws.cell(ws.max_row, col).number_format = MON
+    else:
+        ws.append(["No hay compras confirmadas con comisión en el período."])
+    from openpyxl.worksheet.datavalidation import DataValidation
+    dv = DataValidation(type="list", formula1='"SÍ,NO"', allow_blank=False)
+    ws.add_data_validation(dv)
+    if filas:
+        dv.add(f"G5:G{u}")
+    for i, w in enumerate((34, 14, 22, 12, 18, 18, 10, 14, 18, 40, 30, 8), 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    ws.column_dimensions["L"].hidden = True
+    ws.freeze_panes = "A5"
+
+    # --- Para Daniela: solo Incluir = SÍ, con fórmulas (se acomoda sola si cambian el SÍ / NO)
+    R = "'Resumen comisiones'"
+    wd.append([f"Para Daniela · cargar en cuentas corrientes · {per_txt}"])
+    wd["A1"].font = Font(bold=True, size=12)
+    wd.append([])
+    cabecera(wd, 3, ["Cliente", "CUIT", "Período", "Concepto", "Importe"])
+    for k in range(1, len(filas) + 1):
+        i = wd.max_row + 1
+        m = f"MATCH({k},{R}!$L:$L,0)"
+        wd.append([f'=IFERROR(INDEX({R}!A:A,{m}),"")', f'=IFERROR(INDEX({R}!B:B,{m}),"")', f'=IFERROR(INDEX({R}!C:C,{m}),"")',
+                   f'=IFERROR(INDEX({R}!J:J,{m}),"")', f'=IFERROR(INDEX({R}!I:I,{m}),"")'])
+        wd.cell(i, 5).number_format = MON
+    if filas:
+        wd.append(["Total", None, None, None, f"=SUM(E4:E{wd.max_row})"])
+        wd.cell(wd.max_row, 1).font = wd.cell(wd.max_row, 5).font = Font(bold=True)
+        wd.cell(wd.max_row, 5).number_format = MON
+    for i, w in enumerate((34, 14, 22, 44, 16), 1):
+        wd.column_dimensions[get_column_letter(i)].width = w
+
+    # --- A revisar: no suman
+    wr.append([f"A revisar · {per_txt} · ventas sin confirmar (sin % cargado o marcadas «a consultar»): NO suman"])
+    wr["A1"].font = Font(bold=True)
+    wr.append([])
+    cabecera(wr, 3, ["Comprador", "CUIT comprador", "Vendedor", "CUIT vendedor", "Fecha", "Comprobante", "Importe (total)",
+                     "Motivo", "Nota"])
+    for o, p in sorted(revisar, key=lambda x: (x[0]["nombre_comprador"], x[0]["fecha"])):
+        wr.append([o["nombre_comprador"], o["comprador"], o["nombre_vendedor"], o["vendedor"], o["fecha"],
+                   f"{o['tipo_txt'][:20]} {o['comprobante']}".strip(), o["total"],
+                   "a consultar" if p["consultar"] else "sin porcentaje", p["nota"]])
+        wr.cell(wr.max_row, 7).number_format = MON
+    if not revisar:
+        wr.append(["No hay ventas sin confirmar en el período."])
+    for i, w in enumerate((34, 14, 34, 14, 12, 28, 16, 16, 40), 1):
+        wr.column_dimensions[get_column_letter(i)].width = w
+    for h in wb.worksheets:
+        for fila in h.iter_rows():
+            for c in fila:
+                c.font = c.font.copy(name="Arial")
+    import io
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()

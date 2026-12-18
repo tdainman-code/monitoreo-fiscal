@@ -2,6 +2,7 @@
 {% block cuerpo %}
 
 {% if c %}<h1>🏊 Bordes de la pileta · {{ c.razon_social }}</h1>{% else %}<h1>🏊 Bordes de la pileta · todos los puesteros</h1>{% endif %}
+<p>{% if c %}<a class="boton gris" href="{{ url_for('puesto_semaforos', cuit=c.cuit) }}">🚦 Semáforos: DTV contra LP y ventas (ver detalle)</a>{% else %}<a class="boton gris" href="{{ url_for('puesto_semaforos_todos') }}">🚦 Semáforos de todos los puestos</a>{% endif %}</p>
 <p class="sutil">Mide cuánta plata entra, cuánto compra y cuánto vende cada mes, contra lo facturado. <b>No emite nada.</b>
 Las acreditaciones son un <b>piso</b>: salen de las retenciones SIRCREB / SIRCUPA, y hay acreditaciones que no sufren retención (cuentas propias, préstamos…).
 <a href="{{ url_for('puesto_precios') }}">Precios de referencia</a>{% if c %} · <a href="{{ url_for('puesto_ficha', cuit=c.cuit) }}">margen del puestero en la ficha</a>{% endif %}</p>

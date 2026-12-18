@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% block titulo %}Semáforos · {{ c.razon_social }}{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('puesto_pileta', cuit=c.cuit) }}">← Bordes de la pileta</a> · <a href="{{ url_for('puesto_normalizacion', cuit=c.cuit) }}">Normalización</a> · <a href="{{ url_for('puesto_semaforos_todos') }}">Todos los puestos</a></p>
+<h1>🚦 Semáforos de compras y ventas · {{ c.razon_social }}</h1>
+{% set a = s.acumulado %}{% set v = s.ventas.r12 %}
+<section class="botones-ficha">
+ <div class="boton-ficha {{ a.color if a.color in ('rojo','amarillo','verde') else 'gris' }}"><span class="titulo">{{ txt[a.color] }} Compras: DTV contra LP (12 meses)</span>
+  <span class="numero">{% if a.dif_valor is not none %}{{ a.dif_valor|pesos }}{% elif a.color == 'sin_lp' %}sin LP{% else %}sin dato{% endif %}</span>
+  <span class="sub">{% if a.pct_valor is not none %}valor {{ (a.pct_valor * 100)|dec(1) }} %{% endif %}{% if a.pct_kg is not none %} · kilos {{ (a.pct_kg * 100)|dec(1) }} % ({{ a.dif_kg|dec(0) }} kg){% else %} · kilos LP: faltan avisos de proveedores{% endif %}</span>
+  {% if a.lectura %}<span class="sub">{{ a.lectura }}</span>{% endif %}</div>
+ <div class="boton-ficha {{ v.semaforo if v.semaforo in ('rojo','amarillo','verde') else 'gris' }}"><span class="titulo">{{ txt.get(v.semaforo, '⚪') }} Ventas: acreditaciones vs facturado (12 meses)</span>
+  <span class="numero">{{ v.indice_neto|dec if v.indice_neto is not none else 'sin dato' }}</span>
+  <span class="sub">excedente {{ (v.excedente_neto or 0)|pesos }} · <a href="{{ url_for('cliente_acred_ventas', cuit=c.cuit) }}">ver detalle</a></span></div>
+</section>
+<p class="sutil">Diferencia positiva: el DTV (lo que entró) vale o pesa más que lo liquidado en las LP. Colores: 🟢 kilos hasta {{ (s.parametros.verde_kg*100)|dec(0) }} % y valor hasta {{ (s.parametros.verde_valor*100)|dec(0) }} % · 🟡 kilos hasta {{ (s.parametros.amarillo_kg*100)|dec(0) }} % o valor hasta {{ (s.parametros.amarillo_valor*100)|dec(0) }} % · 🔴 más{% if s.parametros.tope_dif %} o diferencia mayor a {{ s.parametros.tope_dif|pesos }}{% endif %}. Solo cuentan los productores con LP. El valor no se compara si menos del 80 % de los kilos tiene precio de referencia.</p>
+<form method="get" class="filtros"><label>Período <select name="per" onchange="this.form.submit()"><option value="12m">Acumulado 12 meses (mes por mes)</option>{% for m in s.meses|reverse %}<option value="{{ m }}" {{ 'selected' if m == per }}>{{ m }}</option>{% endfor %}</select></label>
+<a class="boton gris" href="{{ url_for('puesto_semaforos', cuit=c.cuit, per=per, excel=1) }}">⬇ Excel</a></form>
+{% if per == '12m' %}
+<div class="desplazable"><table class="tabla"><thead><tr><th>Mes</th><th></th><th class="num">Kilos DTV</th><th class="num">Kilos LP</th><th class="num">Dif. kilos</th><th class="num">Valor DTV</th><th class="num">Importe LP</th><th class="num">Dif. $</th><th></th><th>Ventas</th><th class="num">Excedente</th></tr></thead><tbody>
+{% for m in s.meses|reverse %}{% set t = s.por_mes[m].total %}{% set fv = s.ventas.meses.get(m) %}<tr>
+<td><a href="{{ url_for('puesto_semaforos', cuit=c.cuit, per=m) }}">{{ m }}</a></td><td>{{ txt[t.color] }}</td>
+<td class="num">{{ t.kg_dtv|dec(0) }}</td><td class="num">{{ t.kg_lp|dec(0) if t.kg_lp else '—' }}</td><td class="num">{{ t.dif_kg|dec(0) if t.dif_kg is not none else '—' }}</td>
+<td class="num">{{ t.valor_dtv|pesos if t.dif_valor is not none else '—' }}</td><td class="num">{{ t.lp|pesos if t.lp else '—' }}</td>
+<td class="num {{ 'txt-rojo' if t.dif_valor and t.dif_valor > 0 }}">{{ t.dif_valor|pesos if t.dif_valor is not none else ('sin precios' if t.lp else '') }}</td><td class="sutil">{{ t.lectura }}</td>
+<td class="num">{% if fv and fv.diferencia is not none %}{{ fv.acreditaciones|pesos }} / {{ fv.ventas|pesos }}{% endif %}</td><td class="num">{{ fv.diferencia|pesos if fv and fv.diferencia is not none else '' }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}{% set t = mes.total %}
+<p>{{ txt[t.color] }} <b>{{ per }}</b>: {{ t.productores_lp }} productores con LP de {{ t.productores }}.{% if t.kg_dtv_sin_lp %} {{ t.kg_dtv_sin_lp|dec(0) }} kg de DTV son de productores sin LP en el mes.{% endif %}{% if not t.con_avisos %} Sin avisos de proveedores cargados: no hay kilos liquidados para comparar.{% endif %}</p>
+<div class="desplazable"><table class="tabla"><thead><tr><th></th><th>Productor</th><th class="num">Kilos DTV</th><th class="num">Kilos LP</th><th class="num">Dif. kilos</th><th class="num">Valor DTV</th><th class="num">Importe LP</th><th class="num">Dif. $</th><th>Lectura</th></tr></thead><tbody>
+{% for r in mes.productores %}<tr><td>{{ txt[r.color] }}</td><td><details><summary>{{ r.productor }}</summary>
+<table class="tabla">{% for x in r.productos %}<tr><td>{{ x.producto }}</td><td class="num">{{ x.kg_dtv|dec(0) }} kg DTV</td><td class="num">{{ x.kg_lp|dec(0) if x.kg_lp else '—' }} kg LP</td><td class="num">{{ x.dif_kg|dec(0) if x.dif_kg is not none else '' }}</td></tr>{% endfor %}</table></details></td>
+<td class="num">{{ r.kg_dtv|dec(0) }}</td><td class="num">{{ r.kg_lp|dec(0) if r.kg_lp else '—' }}</td><td class="num">{{ r.dif_kg|dec(0) if r.dif_kg is not none else '—' }}</td>
+<td class="num">{{ r.valor_dtv|pesos }}{% if r.cobertura < 1 and r.kg_dtv %}<br><span class="sutil">{{ (r.cobertura*100)|dec(0) }} % con precio</span>{% endif %}</td><td class="num">{{ r.lp|pesos if r.lp else 'sin LP' }}</td>
+<td class="num {{ 'txt-rojo' if r.dif_valor and r.dif_valor > 0 }}">{{ r.dif_valor|pesos if r.dif_valor is not none else '—' }}</td><td class="sutil">{{ r.lectura }}</td></tr>
+{% else %}<tr><td colspan="9">No hay DTV ni LP en el mes.</td></tr>{% endfor %}
+<tr><th></th><th>Total productores con LP</th><th class="num">{{ t.kg_dtv|dec(0) }}</th><th class="num">{{ t.kg_lp|dec(0) if t.kg_lp else '—' }}</th><th class="num">{{ t.dif_kg|dec(0) if t.dif_kg is not none else '—' }}</th><th class="num">{{ t.valor_dtv|pesos }}</th><th class="num">{{ t.lp|pesos }}</th><th class="num">{{ t.dif_valor|pesos if t.dif_valor is not none else '—' }}</th><th></th></tr>
+</tbody></table></div>{% endif %}
+{% endblock %}

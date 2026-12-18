@@ -1016,6 +1016,21 @@ _rpi = cl2.get(f"/puesto/{C2}/pileta")
 ok(_rpi.status_code == 200 and "Bordes de la pileta" in _rpi.text and "PISO" in _rpi.text.upper(), "Puesto: bordes de la pileta del puestero")
 ok(cl2.get("/puesto/pileta").status_code == 200 and cl.get("/puesto/pileta").status_code == 403, "bordes de la pileta: vista total solo el estudio")
 _tp = cl2.get("/puesto/pileta").text
+# 18/12/2026 B2: semáforos de compras y ventas
+_sm = cl2.get(f"/puesto/{C2}/semaforos")
+ok(_sm.status_code == 200 and "DTV contra LP" in _sm.text and "Ventas: acreditaciones" in _sm.text, "semáforos: detalle del puesto")
+ok(cl2.get(f"/puesto/{C2}/semaforos?per=2026-11").status_code == 200, "semáforos: detalle de un mes por productor")
+ok(cl2.get(f"/puesto/{C2}/semaforos?excel=1").data[:2] == b"PK", "semáforos: Excel")
+_st = cl2.get("/puesto/semaforos")
+ok(_st.status_code == 200 and "todos los puestos" in _st.text and cl2.get("/puesto/semaforos?rojos=1").status_code == 200,
+   "semáforos: vista de todos los puestos y filtro solo rojos")
+ok("Semáforos de todos los puestos" in _tp and "Semáforos compras y ventas" in cl2.get(f"/puesto/{C2}").text
+   and "Semáforos: DTV contra LP" in cl2.get(f"/puesto/{C2}/normalizacion").text,
+   "semáforos: botón en la pileta, la normalización y la ficha del puesto")
+cl2.post("/puesto/semaforos", data={"csrf": token(_st.text), "verde_kg": "5", "amarillo_kg": "15", "verde_valor": "15",
+                                    "amarillo_valor": "30", "tope_dif": "2.000.000"})
+from robots_web import puesto_semaforos as _psm  # noqa: E402
+ok(_psm.parametros()["tope_dif"] == 2000000.0 and _psm.parametros()["verde_kg"] == 0.05, "semáforos: parámetros (admin)")
 ok("Bajar para todos" in _tp, "bordes de la pileta: botón SIRCREB / SIRCUPA para todos los puesteros")
 _tpr = cl2.get("/puesto/precios")
 ok(_tpr.status_code == 200 and "Bajar ahora del Mercado Central" in _tpr.text and "Todavía no se bajó nunca" in _tpr.text, "precios de referencia: bajada automática del Mercado Central")
@@ -1430,6 +1445,12 @@ os.makedirs(os.path.join(D, C2, "2026-08"), exist_ok=True)       # renglón con 
 open(os.path.join(D, C2, "2026-08", "emitidos.csv"), "w", encoding="utf-8").write(
     "Fecha;Tipo;Punto de Venta;Número Desde;Nro. Doc. Receptor;Imp. Total\n2026-08-05;1 - Factura A;3;1;" + C + ";0;de más;otro\n")
 ok(cl2.get("/intercliente").status_code == 200, "facturación entre clientes: un renglón con campos de más no rompe la página")
+_xc = cl2.get("/intercliente?excel=comisiones&desde=2020-01&hasta=2026-12")
+from openpyxl import load_workbook as _lwb  # noqa: E402
+_wbc = _lwb(_io.BytesIO(_xc.data))
+ok(_xc.data[:2] == b"PK" and _wbc.sheetnames == ["Resumen comisiones", "Para Daniela", "Detalle por comprador", "A revisar"],
+   "ventas entre clientes: Excel de comisiones con las 4 solapas, el resumen primero")
+ok(cl2.get("/intercliente?excel=comisiones").data[:2] == b"PK", "ventas entre clientes: Excel de comisiones sin fechas (mes anterior)")
 import robots_web.app as _apt
 with open(_apt._TIEMPOS, "a", encoding="utf-8") as _fh:
     _fh.write(json.dumps({"f": _dtm.datetime.now().isoformat(timespec="seconds"), "p": "/proyeccion_iva", "m": "GET", "s": 4.2}) + "\n")
