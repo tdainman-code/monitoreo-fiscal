@@ -8,7 +8,8 @@ Semáforo: 🟢 hasta {{ '%.2f'|format(p.verde_hasta)|replace('.', ',') }} · �
 <form method="get" class="filtros">
  <label>Encargado <select name="encargado" onchange="this.form.submit()"><option value="">Todos</option>{% for u, nom in encargados %}<option value="{{ u }}" {{ 'selected' if u == f_enc }}>{{ nom }}</option>{% endfor %}</select></label>
  <label>Color <select name="color" onchange="this.form.submit()"><option value="">Todos</option>{% for k, t in [('rojo','🔴 Rojo'),('amarillo','🟡 Amarillo'),('verde','🟢 Verde'),('sin_dato','⚪ Sin datos')] %}<option value="{{ k }}" {{ 'selected' if k == f_color }}>{{ t }} ({{ cuenta[k] }})</option>{% endfor %}</select></label>
- <a class="boton gris" href="{{ url_for('acred_ventas', encargado=f_enc, color=f_color, excel=1) }}">⬇ Excel</a></form>
+ <label>Ordenar <select name="orden" onchange="this.form.submit()">{% for k, t in [('excedente','Excedente 12 m (mayor a menor)'),('excedente24','Excedente 24 m (mayor a menor)'),('indice','Índice 12 m (mayor a menor)'),('prioridad','Prioridad y color')] %}<option value="{{ k }}" {{ 'selected' if k == orden }}>{{ t }}</option>{% endfor %}</select></label>
+ <a class="boton gris" href="{{ url_for('acred_ventas', encargado=f_enc, color=f_color, orden=orden, excel=1) }}">⬇ Excel</a></form>
 <div class="desplazable"><table class="tabla"><thead><tr><th></th><th>Cliente</th><th>Encargado</th><th class="num">Índice 12 m</th><th class="num">Índice 24 m</th><th class="num">Excedente 12 m</th><th>Supera tope</th><th>Marca</th></tr></thead><tbody>
 {% for x in filas %}<tr>
 <td title="{{ x.r12.semaforo }}">{{ sem[x.r12.semaforo] }}{% if x.prioridad %} <b class="txt-rojo">prioridad alta</b>{% endif %}</td>
@@ -21,5 +22,5 @@ Semáforo: 🟢 hasta {{ '%.2f'|format(p.verde_hasta)|replace('.', ',') }} · �
 <td class="sutil">{{ {'puede_explicar': 'Puede explicar', 'no_deberia': 'No debería tener'}.get(x.marca, '') }}</td></tr>
 {% else %}<tr><td colspan="8">No hay clientes con ese filtro.</td></tr>{% endfor %}
 </tbody></table></div>
-<p class="sutil">Ordenado: primero prioridad alta (rojo y «no debería tener diferencias», o supera el tope del régimen de información con amarillo o rojo), después por excedente. «Sin datos»: falta bajar SIRCREB / SIRCUPA o el Libro IVA.</p>
+<p class="sutil">Prioridad alta: rojo y «no debería tener diferencias», o supera el tope del régimen de información con amarillo o rojo. «Sin datos»: falta bajar SIRCREB / SIRCUPA o el Libro IVA.</p>
 {% endblock %}

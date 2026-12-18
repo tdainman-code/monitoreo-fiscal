@@ -37,13 +37,19 @@ def registrar(app, A):
             if f_color and r["r12"]["semaforo"] != f_color:
                 continue
             filas.append({**c, **r, "encargado": nombres.get(enc.get(c["cuit"], ""), enc.get(c["cuit"], ""))})
-        filas.sort(key=lambda x: (x["prioridad"] != "alta", -x["r12"]["excedente_neto"]))
+        orden = request.args.get("orden", "excedente")      # 18/12/2026 (Gaby): de mayor a menor excedente, por defecto
+        claves = {"excedente": lambda x: -x["r12"]["excedente_neto"],
+                  "excedente24": lambda x: -x["r24"]["excedente_neto"],
+                  "indice": lambda x: -(x["r12"]["indice_neto"] if x["r12"]["indice_neto"] is not None else -1),
+                  "prioridad": lambda x: (x["prioridad"] != "alta", _ORDEN_COLOR[x["r12"]["semaforo"]], -x["r12"]["excedente_neto"])}
+        orden = orden if orden in claves else "excedente"
+        filas.sort(key=claves[orden])
         cuenta = {k: sum(1 for x in filas if x["r12"]["semaforo"] == k) for k in _ORDEN_COLOR}
         if request.args.get("excel"):
             return _excel_lista(filas)
         encs = sorted({u for u in enc.values() if u}, key=lambda u: nombres.get(u, u).upper())
         return render_template("acred_ventas.html", filas=filas, p=p, cuenta=cuenta, sem=SEMAFORO_TXT,
-                               encargados=[(u, nombres.get(u, u)) for u in encs], f_enc=f_enc, f_color=f_color,
+                               encargados=[(u, nombres.get(u, u)) for u in encs], f_enc=f_enc, f_color=f_color, orden=orden,
                                hasta=av.ultimo_mes_cerrado(), es_admin=session.get("rol") == "admin")
 
     @app.route("/cliente/<cuit>/acred_ventas", methods=["GET", "POST"])
