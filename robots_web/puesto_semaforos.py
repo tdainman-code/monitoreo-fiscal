@@ -89,13 +89,20 @@ def compras_mes(cuit: str, per: str, yo: str, dtvs: list[dict], pr: dict, p: dic
         fe = pu._fecha(f) or dt.date(int(per[:4]), int(per[5:]), 1)
         quien = pn._productor(x, yo)
         r = prod.setdefault(quien, {"productor": quien, "kg_dtv": 0.0, "ref": 0.0, "kg_sin_precio": 0.0, "lp": 0.0,
-                                    "kg_lp": 0.0, "con_avisos": False, "productos": {}})
+                                    "kg_lp": 0.0, "kg_aprox": 0.0, "con_avisos": False, "productos": {}})
         for c in x.get("carga_detalle") or [{"producto": "?", "envio": {"total": x.get("kilos") or 0}}]:
             k = pl._kg_carga(c)
             pk = pl.precio_kg(c.get("producto") or "", fe, pr)
-            pb = r["productos"].setdefault(_producto(c.get("producto") or ""), {"kg_dtv": 0.0, "ref": 0.0, "kg_lp": 0.0, "kg_sin_precio": 0.0})
+            pb = r["productos"].setdefault(_producto(c.get("producto") or ""), {"kg_dtv": 0.0, "ref": 0.0, "kg_lp": 0.0,
+                                                                              "kg_sin_precio": 0.0, "kg_aprox": 0.0})
             r["kg_dtv"] += k
             pb["kg_dtv"] += k
+            if not pk:                     # sin precio de esa semana: el de la semana cargada más cercana (aproximado)
+                cerca = pl.precio_kg_cercano(c.get("producto") or "", fe, pr)
+                if cerca:
+                    pk = cerca[0]
+                    r["kg_aprox"] += k
+                    pb["kg_aprox"] += k
             if pk:
                 r["ref"] += k * pk
                 pb["ref"] += k * pk
@@ -111,7 +118,7 @@ def compras_mes(cuit: str, per: str, yo: str, dtvs: list[dict], pr: dict, p: dic
         if i not in usados and l.get("total"):
             n = l["nombre"] or l.get("cuit") or "?"
             r = prod.setdefault(n, {"productor": n, "kg_dtv": 0.0, "ref": 0.0, "kg_sin_precio": 0.0, "lp": 0.0, "kg_lp": 0.0,
-                                    "con_avisos": False, "productos": {}})
+                                    "kg_aprox": 0.0, "con_avisos": False, "productos": {}})
             r["lp"] += l["total"]
     for a in _avisos_mes(cuit, per):                         # kilos liquidados (avisos de proveedores)
         kg = (a.get("bultos") or 0) * (a.get("kg_bulto") or 0)
@@ -119,10 +126,11 @@ def compras_mes(cuit: str, per: str, yo: str, dtvs: list[dict], pr: dict, p: dic
             continue
         quien = next((q for q in prod if pn._parecido(q, a.get("proveedor") or "")), a.get("proveedor") or "?")
         r = prod.setdefault(quien, {"productor": quien, "kg_dtv": 0.0, "ref": 0.0, "kg_sin_precio": 0.0, "lp": 0.0,
-                                    "kg_lp": 0.0, "con_avisos": False, "productos": {}})
+                                    "kg_lp": 0.0, "kg_aprox": 0.0, "con_avisos": False, "productos": {}})
         r["kg_lp"] += kg
         r["con_avisos"] = True
-        pb = r["productos"].setdefault(_producto(a.get("producto") or ""), {"kg_dtv": 0.0, "ref": 0.0, "kg_lp": 0.0, "kg_sin_precio": 0.0})
+        pb = r["productos"].setdefault(_producto(a.get("producto") or ""), {"kg_dtv": 0.0, "ref": 0.0, "kg_lp": 0.0,
+                                                                          "kg_sin_precio": 0.0, "kg_aprox": 0.0})
         pb["kg_lp"] += kg
     filas = []
     for r in prod.values():
@@ -131,9 +139,11 @@ def compras_mes(cuit: str, per: str, yo: str, dtvs: list[dict], pr: dict, p: dic
                                 key=lambda x: -(x["kg_dtv"] - x["kg_lp"]))
         filas.append(r)
     filas.sort(key=lambda x: -(x["dif_valor"] or 0))
+    # 18/12/2026 (Gaby): el total del PUESTO es todo el DTV valorizado contra todas las LP del mes, aunque los nombres
+    # de los productores del DTV y de las LP no coincidan (el cruce por productor queda como detalle).
     con_lp = [r for r in filas if r["lp"]]
-    tot = {k: round(sum(r[k] for r in con_lp), 2) for k in ("kg_dtv", "ref", "kg_sin_precio", "lp", "kg_lp")}
-    tot["con_avisos"] = any(r["con_avisos"] for r in con_lp)
+    tot = {k: round(sum(r[k] for r in filas), 2) for k in ("kg_dtv", "ref", "kg_sin_precio", "lp", "kg_lp", "kg_aprox")}
+    tot["con_avisos"] = any(r["con_avisos"] for r in filas)
     tot = {**tot, **_medidas(tot, p)}
     tot["productores_lp"] = len(con_lp)
     tot["productores"] = len(filas)
@@ -147,15 +157,18 @@ def _medidas(r: dict, p: dict, lp: float | None | bool = True) -> dict:
     dif_kg = round(kg_dtv - kg_lp, 2) if kg_lp else None
     pct_kg = round(dif_kg / kg_lp, 4) if kg_lp else None
     cob = (1 - r.get("kg_sin_precio", 0.0) / kg_dtv) if kg_dtv else 0.0
-    out = {"dif_kg": dif_kg, "pct_kg": pct_kg, "cobertura": round(cob, 4)}
+    out = {"dif_kg": dif_kg, "pct_kg": pct_kg, "cobertura": round(cob, 4),
+           "aprox": round(r.get("kg_aprox", 0.0) / kg_dtv, 4) if kg_dtv else 0.0}
     if lp is None:
         return out
     ref, imp = r.get("ref", 0.0), r.get("lp", 0.0)
-    comparable = bool(imp) and cob >= COBERTURA_MIN
+    comparable = bool(imp) and bool(kg_dtv) and cob >= COBERTURA_MIN
     dif_v = round(ref / cob - imp, 2) if comparable else None       # el DTV sin precio se completa a precio promedio
     pct_v = round(dif_v / imp, 4) if comparable else None
     if not imp:
         color = "sin_lp"
+    elif not kg_dtv:
+        color = "sin_dato"                     # hay LP pero no hay DTV bajados del mes: no se puede comparar
     elif pct_kg is None and pct_v is None:
         color = "sin_dato"
     else:
@@ -167,7 +180,9 @@ def _medidas(r: dict, p: dict, lp: float | None | bool = True) -> dict:
         else:
             color = "verde"
     lectura = ""
-    if pct_kg is not None and pct_v is not None:
+    if imp and not kg_dtv:
+        lectura = "faltan los DTV del mes: bajarlos desde la ficha («Bajar DTV»)"
+    elif pct_kg is not None and pct_v is not None:
         if abs(pct_kg) <= p["verde_kg"] and abs(pct_v) > p["verde_valor"]:
             lectura = "kilos parejos: la diferencia es de precio"
         elif pct_kg > p["verde_kg"]:
@@ -191,7 +206,8 @@ def puesto(cuit: str, hoy: dt.date | None = None, meses: int = 12) -> dict:
     if hoy.strftime("%Y-%m") not in pers:
         pers = pers + [hoy.strftime("%Y-%m")]
     por_mes = {per: compras_mes(cuit, per, yo, dtvs, pr, p) for per in pers}
-    acum = {k: round(sum(por_mes[x]["total"][k] for x in pers[-12:]), 2) for k in ("kg_dtv", "ref", "kg_sin_precio", "lp", "kg_lp")}
+    acum = {k: round(sum(por_mes[x]["total"][k] for x in pers[-12:]), 2)
+            for k in ("kg_dtv", "ref", "kg_sin_precio", "lp", "kg_lp", "kg_aprox")}
     acum["con_avisos"] = any(por_mes[x]["total"]["con_avisos"] for x in pers[-12:])
     # el valor acumulado se compara solo con meses comparables (si no, un mes sin precios arrastra todo)
     comp = [por_mes[x]["total"] for x in pers[-12:] if por_mes[x]["total"]["pct_valor"] is not None]

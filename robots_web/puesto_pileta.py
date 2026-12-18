@@ -147,6 +147,21 @@ def precio_kg(nombre_dtv: str, fecha: dt.date, d: dict | None = None) -> float |
     return None
 
 
+def precio_kg_cercano(nombre_dtv: str, fecha: dt.date, d: dict | None = None) -> tuple[float, str] | None:
+    """18/12/2026 (B2): si no hay precio cerca de la fecha, el de la semana cargada más cercana, sea cual sea (valor
+    APROXIMADO: con la inflación, un precio de otro mes no es el del día). Devuelve (precio, semana)."""
+    d = d or precios()
+    k = _clave_producto(nombre_dtv, d)
+    if not k:
+        return None
+    sem = {s: v for s, v in d["productos"][k]["semanas"].items() if v}
+    if not sem:
+        return None
+    lun = _lunes(fecha).isoformat()
+    s = min(sem, key=lambda x: abs((dt.date.fromisoformat(x) - dt.date.fromisoformat(lun)).days))
+    return sem[s], s
+
+
 # ------------------------------------------------------------------ 3. compras, ventas, reserva
 def _kg_carga(c: dict) -> float:
     return float((c.get("arribo") or {}).get("total") or (c.get("envio") or {}).get("total") or 0)

@@ -12,7 +12,8 @@
   <span class="numero">{{ v.indice_neto|dec if v.indice_neto is not none else 'sin dato' }}</span>
   <span class="sub">excedente {{ (v.excedente_neto or 0)|pesos }} · <a href="{{ url_for('cliente_acred_ventas', cuit=c.cuit) }}">ver detalle</a></span></div>
 </section>
-<p class="sutil">Diferencia positiva: el DTV (lo que entró) vale o pesa más que lo liquidado en las LP. Colores: 🟢 kilos hasta {{ (s.parametros.verde_kg*100)|dec(0) }} % y valor hasta {{ (s.parametros.verde_valor*100)|dec(0) }} % · 🟡 kilos hasta {{ (s.parametros.amarillo_kg*100)|dec(0) }} % o valor hasta {{ (s.parametros.amarillo_valor*100)|dec(0) }} % · 🔴 más{% if s.parametros.tope_dif %} o diferencia mayor a {{ s.parametros.tope_dif|pesos }}{% endif %}. Solo cuentan los productores con LP. El valor no se compara si menos del 80 % de los kilos tiene precio de referencia.</p>
+<p class="sutil">Total del puesto: todo el DTV del mes valorizado contra todas las LP del mes (aunque los nombres de los productores no coincidan; el cruce por productor está al elegir un mes). Si no hay precio del Mercado Central de esa semana, se usa el de la semana cargada más cercana y se marca «a precio aprox.»: con la inflación, sirve de orientación, no de cifra exacta.</p>
+<p class="sutil">Diferencia positiva: el DTV (lo que entró) vale o pesa más que lo liquidado en las LP. Colores: 🟢 kilos hasta {{ (s.parametros.verde_kg*100)|dec(0) }} % y valor hasta {{ (s.parametros.verde_valor*100)|dec(0) }} % · 🟡 kilos hasta {{ (s.parametros.amarillo_kg*100)|dec(0) }} % o valor hasta {{ (s.parametros.amarillo_valor*100)|dec(0) }} % · 🔴 más{% if s.parametros.tope_dif %} o diferencia mayor a {{ s.parametros.tope_dif|pesos }}{% endif %}. El valor no se compara si menos del 80 % de los kilos tiene precio de referencia.</p>
 <form method="get" class="filtros"><label>Período <select name="per" onchange="this.form.submit()"><option value="12m">Acumulado 12 meses (mes por mes)</option>{% for m in s.meses|reverse %}<option value="{{ m }}" {{ 'selected' if m == per }}>{{ m }}</option>{% endfor %}</select></label>
 <a class="boton gris" href="{{ url_for('puesto_semaforos', cuit=c.cuit, per=per, excel=1) }}">⬇ Excel</a></form>
 {% if per == '12m' %}
@@ -20,8 +21,8 @@
 {% for m in s.meses|reverse %}{% set t = s.por_mes[m].total %}{% set fv = s.ventas.meses.get(m) %}<tr>
 <td><a href="{{ url_for('puesto_semaforos', cuit=c.cuit, per=m) }}">{{ m }}</a></td><td>{{ txt[t.color] }}</td>
 <td class="num">{{ t.kg_dtv|dec(0) }}</td><td class="num">{{ t.kg_lp|dec(0) if t.kg_lp else '—' }}</td><td class="num">{{ t.dif_kg|dec(0) if t.dif_kg is not none else '—' }}</td>
-<td class="num">{{ t.valor_dtv|pesos if t.dif_valor is not none else '—' }}</td><td class="num">{{ t.lp|pesos if t.lp else '—' }}</td>
-<td class="num {{ 'txt-rojo' if t.dif_valor and t.dif_valor > 0 }}">{{ t.dif_valor|pesos if t.dif_valor is not none else ('sin precios' if t.lp else '') }}</td><td class="sutil">{{ t.lectura }}</td>
+<td class="num">{{ t.valor_dtv|pesos if t.dif_valor is not none else '—' }}{% if t.dif_valor is not none and t.aprox > 0.05 %}<br><span class="sutil">{{ (t.aprox*100)|dec(0) }} % a precio aprox.</span>{% endif %}</td><td class="num">{{ t.lp|pesos if t.lp else '—' }}</td>
+<td class="num {{ 'txt-rojo' if t.dif_valor and t.dif_valor > 0 }}">{% if t.dif_valor is not none %}{{ t.dif_valor|pesos }}<br><span class="sutil">{{ (t.pct_valor*100)|dec(1) }} %</span>{% elif t.lp and not t.kg_dtv %}faltan DTV{% elif t.lp %}sin precios{% endif %}</td><td class="sutil">{{ t.lectura }}</td>
 <td class="num">{% if fv and fv.diferencia is not none %}{{ fv.acreditaciones|pesos }} / {{ fv.ventas|pesos }}{% endif %}</td><td class="num">{{ fv.diferencia|pesos if fv and fv.diferencia is not none else '' }}</td></tr>{% endfor %}
 </tbody></table></div>
 {% else %}{% set t = mes.total %}

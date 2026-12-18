@@ -79,5 +79,15 @@ chk(ps.en_rojo(C) == ["compras"], "aviso de rojo guardado para el inicio y la fi
 t = ps.todos(hoy=dt.date(2026, 12, 18))
 ps.guardar_parametros({**ps.parametros(), "tope_dif": None}, "prueba")
 chk(t and t[0]["cuit"] == C and t[0]["compras"] == "rojo", "vista de todos los puestos")
+# 18/12/2026: total del puesto aunque los nombres no coincidan, precio aproximado de otra semana y mes sin DTV
+LPS["2026-10"] = [{"tipo": 60, "cuit": "30000000033", "nombre": "OTRO NOMBRE SA", "total": 1000000.0}]
+DT.append({"carga": "2026-10-06", "estado": "Emitido", "procedencia": {"titular": "PRODUCTOR TRES"},
+           "carga_detalle": [{"producto": "TOMATE - CONSUMO", "envio": {"total": 1000}}]})
+m = ps.compras_mes(C, "2026-10", "PUESTERO INVENTADO", DT, pl.precios(), ps.parametros())
+chk(m["total"]["kg_dtv"] == 1000 and m["total"]["lp"] == 1000000 and m["total"]["dif_valor"] == 0 and m["total"]["aprox"] == 1.0,
+    "total del puesto con nombres distintos y precio de la semana más cercana (aprox.)")
+LPS["2026-09"] = [{"tipo": 60, "cuit": "30000000033", "nombre": "OTRO NOMBRE SA", "total": 500000.0}]
+m = ps.compras_mes(C, "2026-09", "PUESTERO INVENTADO", DT, pl.precios(), ps.parametros())
+chk(m["total"]["color"] == "sin_dato" and "faltan los DTV" in m["total"]["lectura"], "LP sin DTV bajados: «faltan los DTV del mes»")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)
