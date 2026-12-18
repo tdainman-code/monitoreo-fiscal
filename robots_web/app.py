@@ -373,6 +373,9 @@ def inicio():
         import threading
         threading.Thread(target=datos.completar_todos, daemon=True).start()
         threading.Thread(target=_mensajes_del_dia, daemon=True).start()
+        from . import acred_ventas as _av            # 18/12/2026: acreditaciones vs facturación, en segundo plano
+        threading.Thread(target=_av.calcular_todos, args=([c["cuit"] for c in datos.lista_clientes(_solo())],),
+                         daemon=True).start()
         if session.get("rol") == "admin":           # 10/12/2026: el APOC del tablero se calcula en segundo plano
             threading.Thread(target=datos.calcular_apoc_todos, args=([c["cuit"] for c in datos.lista_clientes(None)],),
                              daemon=True).start()
@@ -401,6 +404,18 @@ def inicio():
                 x["tags"].insert(0, ("rojo", f"APOC: {x['apoc']['n']} comprobante(s), IVA " + _p(x["apoc"]["iva"])))
         except Exception:
             x["apoc"] = {"n": 0, "iva": 0.0}
+        x["acred"] = None
+        try:
+            from . import acred_ventas as _av
+            ar = _av.resumen_guardado(c["cuit"])
+            if ar and ar["r12"]["semaforo"] in ("rojo", "amarillo"):
+                x["acred"] = {"color": ar["r12"]["semaforo"], "exc": max(0.0, ar["r12"]["excedente_neto"])}
+                ind = ar["r12"]["indice_neto"]
+                x["tags"].insert(0, (ar["r12"]["semaforo"], "Acreditaciones vs facturación: índice 12 m "
+                                     + (f"{ind:.2f}".replace(".", ",") if ind is not None else "sin ventas")
+                                     + ", excedente " + _p(ar["r12"]["excedente_neto"])))
+        except Exception:
+            pass
         filas.append(x)
     filas.sort(key=lambda x: (ORDEN[x["semaforo"]], (x.get("razon_social") or x["cuit"]).upper()))
     cuenta = {k: sum(1 for f in filas if f["semaforo"] == k) for k in ORDEN}
@@ -412,6 +427,8 @@ def inicio():
         ("clave", "Clave inválida", sum(1 for x in filas if x["clave_mal"]), None),
         ("viejos", "Sin actualizar (+10 días)", sum(1 for x in filas if x["dias"] is not None and x["dias"] > 10), None),
     ]
+    temas.append(("acred", "Acreditaciones vs facturación", sum(1 for x in filas if x["acred"]),   # 18/12/2026 (Gaby)
+                  sum(x["acred"]["exc"] for x in filas if x["acred"]) or None))
     if session.get("rol") == "admin":                   # 10/12/2026 (Gaby): APOC de los últimos 12 meses, solo admin
         temas.append(("apoc", "APOC (12 meses)", sum(1 for x in filas if x["apoc"]["n"]),
                       sum(x["apoc"]["iva"] for x in filas) or None))

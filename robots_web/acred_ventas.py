@@ -260,3 +260,53 @@ def resumen(cuit: str, hasta: str | None = None, p: dict | None = None) -> dict:
 
 def dias_mes(per: str) -> int:
     return calendar.monthrange(int(per[:4]), int(per[5:]))[1]
+
+
+# ------------------------------------------------------------------ resumen guardado para el Tablero (18/12/2026)
+# El Tablero (409 clientes) no puede calcular 24 meses de cada uno en el momento: lo calcula un hilo en segundo plano y
+# lo guarda; el Tablero lee lo guardado. Se recalcula a las 6 horas, si cambian los parámetros o los datos del cliente.
+EDAD_RESUMEN = 6 * 3600
+_CORRIENDO = {"v": False}
+
+
+def _ruta_res(cuit: str) -> str:
+    return os.path.join(BASE(), "resumenes", f"{cuit}.json")
+
+
+def _vigente(cuit: str) -> bool:
+    import time
+    try:
+        t = os.path.getmtime(_ruta_res(cuit))
+    except OSError:
+        return False
+    for dep in (os.path.join(BASE(), "parametros.json"), os.path.join(BASE(), f"{cuit}.json")):
+        if os.path.exists(dep) and os.path.getmtime(dep) >= t:
+            return False
+    return time.time() - t < EDAD_RESUMEN
+
+
+def resumen_guardado(cuit: str) -> dict | None:
+    r = _leer(_ruta_res(cuit), None)
+    return r if isinstance(r, dict) and r.get("hasta") == ultimo_mes_cerrado() else None
+
+
+def guardar_resumen(cuit: str, r: dict) -> None:
+    _guardar(_ruta_res(cuit), {**r, "hasta": ultimo_mes_cerrado()})
+
+
+def calcular_todos(cuits: list[str]) -> None:
+    """Para el hilo del Tablero: recalcula los que no tengan resumen vigente. Uno solo a la vez."""
+    if _CORRIENDO["v"]:
+        return
+    _CORRIENDO["v"] = True
+    try:
+        p = parametros()
+        for c in cuits:
+            if _vigente(c):
+                continue
+            try:
+                guardar_resumen(c, resumen(c, p=p))
+            except Exception:       # noqa: BLE001
+                continue
+    finally:
+        _CORRIENDO["v"] = False

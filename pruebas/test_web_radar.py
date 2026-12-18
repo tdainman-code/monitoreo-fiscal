@@ -1462,6 +1462,12 @@ from robots_web import acred_ventas as _avm  # noqa: E402
 ok(any(j["importe"] == 1500.5 for j in _avm.cliente_datos(C2)["justificados"]), "acreditaciones vs ventas: carga un crédito justificado")
 ok(cl2.get(f"/cliente/{C2}/acred_ventas?meses=24&excel=1").data[:2] == b"PK", "acreditaciones vs ventas: Excel del cliente")
 ok("Acreditaciones vs ventas" in cl2.get(f"/cliente/{C2}").text, "acreditaciones vs ventas: recuadro en la ficha")
+_avr = _avm.resumen(C2)
+_avr["r12"] = {**_avr["r12"], "semaforo": "rojo", "indice_neto": 1.4, "excedente_neto": 2500000.0}
+_avm.guardar_resumen(C2, _avr)
+_tab = cl2.get("/").text
+ok("Acreditaciones vs facturación" in _tab and 'data-acred="rojo"' in _tab and "índice 12 m 1,40" in _tab,
+   "tablero: filtro «Acreditaciones vs facturación» con el resumen guardado")
 _fr = cl2.get(f"/cliente/{C3}").text
 ok("Por rango (desde" in _fr, "ficha: «por rango» primero en el desplegable de Actualizar ahora")
 ok("Inspecciones: acreditaciones bancarias de 3 años" in _fr, "ficha: especial de inspecciones (SIRCREB / SIRCUPA 3 años) en el desplegable")

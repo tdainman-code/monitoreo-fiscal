@@ -71,6 +71,11 @@ def registrar(app, A):
             return redirect(url_for("cliente_acred_ventas", cuit=cuit, meses=request.args.get("meses", "12")))
         n = 24 if request.args.get("meses") == "24" else 12
         r = av.calcular(cuit)
+        try:                                            # el Tablero queda al día con lo que se acaba de ver
+            av.guardar_resumen(cuit, {k: r[k] for k in ("cuit", "r12", "r24", "marca", "informado_arca", "prioridad",
+                                                       "monotributo", "fuente_ventas")})
+        except OSError:
+            pass
         filas = r["filas"][-n:]
         if request.args.get("excel"):
             return _excel_cliente(info, r, filas, n)
