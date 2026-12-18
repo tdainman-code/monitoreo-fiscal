@@ -303,6 +303,15 @@ def registrar(app, A):
         from . import puesto_pileta as pl
         if request.method == "POST":
             A._controlar_csrf()
+            if request.form.get("accion") == "mcba":     # 18/12/2026: bajar ya del Mercado Central (en segundo plano)
+                from . import precios_mcba as mc
+                meses = 3 if request.form.get("meses") == "3" else 2
+                if mc.correr_en_segundo_plano(meses):
+                    A.usuarios.registrar(session["usuario"], "puesto: bajar precios del Mercado Central", "", A._ip())
+                    flash("Bajando los precios del Mercado Central: tarda uno o dos minutos. Refrescá la página.", "ok")
+                else:
+                    flash("Ya se están bajando los precios del Mercado Central", "error")
+                return redirect(url_for("puesto_precios"))
             f = request.files.get("archivo")
             try:
                 if not f or not f.filename:
@@ -315,7 +324,8 @@ def registrar(app, A):
             except Exception as e:
                 flash(f"No se pudo leer el archivo ({type(e).__name__})", "error")
             return redirect(url_for("puesto_precios"))
-        return render_template("puesto_precios.html", d=pl.precios())
+        from . import precios_mcba as mc
+        return render_template("puesto_precios.html", d=pl.precios(), mcba=mc.estado())
 
     @app.route("/puesto/<cuit>/estadistica", methods=["GET", "POST"])
     @A.requiere_login

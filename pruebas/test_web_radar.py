@@ -1017,6 +1017,8 @@ ok(_rpi.status_code == 200 and "Bordes de la pileta" in _rpi.text and "PISO" in 
 ok(cl2.get("/puesto/pileta").status_code == 200 and cl.get("/puesto/pileta").status_code == 403, "bordes de la pileta: vista total solo el estudio")
 _tp = cl2.get("/puesto/pileta").text
 ok("Bajar para todos" in _tp, "bordes de la pileta: botón SIRCREB / SIRCUPA para todos los puesteros")
+_tpr = cl2.get("/puesto/precios")
+ok(_tpr.status_code == 200 and "Bajar ahora del Mercado Central" in _tpr.text and "Todavía no se bajó nunca" in _tpr.text, "precios de referencia: bajada automática del Mercado Central")
 cl2.post("/puesto/pileta", data={"csrf": token(_tp), "meses": "12"})
 ok(any(x.get("robot") == "sircreb" and x.get("cuit") == C2 for x in pedidos.pendientes()), "bajar para todos: encola un pedido por puestero")
 cl2.post(f"/puesto/{C2}/pileta", data={"csrf": token(_rpi.text), "accion": "confirmar", "periodo": "2026-12", "monto": "1.500.000,50"})

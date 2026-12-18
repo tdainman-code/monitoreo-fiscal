@@ -150,6 +150,14 @@ instalar_desde() {   # $1 = carpeta con robots/ y robots_web/
 CRON
     chmod 644 /etc/cron.d/monitoreo-facturador
   fi
+  # 18/12/2026 (Gaby): precios de referencia del Mercado Central para Puesto, todos los días 7:20 (baja 2 o 4 ZIP; liviano)
+  if [ -f /opt/robots-web/robots_web/precios_mcba.py ]; then
+    cat > /etc/cron.d/monitoreo-precios-mcba <<'CRON'
+# Precios del Mercado Central para Puesto (lo instala actualizar_desde_github.sh)
+20 7 * * * web cd /opt/robots-web && ROBOTS_RAIZ=/var/lib/robots ROBOTS_WEB_DATOS=/var/lib/robots-web ROBOTS_BANDEJA=/var/lib/robots-bandeja /opt/robots-web/venv/bin/python -m robots_web.precios_mcba >> /var/lib/robots-web/precios_mcba.log 2>&1
+CRON
+    chmod 644 /etc/cron.d/monitoreo-precios-mcba
+  fi
   # 10/12/2026 (Gaby): copia de seguridad semanal de los datos (domingo 03:30), queda en /var/backups/monitoreo
   if [ -f "$1/nube/backup_semanal.sh" ]; then
     install -o root -g root -m 700 "$1/nube/backup_semanal.sh" /usr/local/sbin/monitoreo_backup.sh
@@ -250,7 +258,7 @@ fi
 # web, no se corren las pruebas de los robots con navegador (las más pesadas).
 SALIDA=$(probar pruebas/test_web_radar.py 3600; echo "CODIGO=$?")
 PRUEBAS_WEB="pruebas/test_parte_suelta.py pruebas/test_asientos.py pruebas/test_facturador.py pruebas/test_puesto.py \
-  pruebas/test_sueldos.py pruebas/test_saldos_iibb.py pruebas/test_portal_iva.py pruebas/test_f399.py"
+  pruebas/test_sueldos.py pruebas/test_saldos_iibb.py pruebas/test_portal_iva.py pruebas/test_f399.py pruebas/test_precios_mcba.py"
 SALIDA2=$(R=0
   if [ "$SOLO_WEB" = si ]; then LISTA="$PRUEBAS_WEB"; else LISTA=""; fi
   for t in ${LISTA:-robots/pruebas/test_agip_simulado.py robots/pruebas/test_observados_pantalla.py pruebas/test_parte_suelta.py \
