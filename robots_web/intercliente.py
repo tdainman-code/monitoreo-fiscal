@@ -463,23 +463,27 @@ def excel_comisiones(desde: str, hasta: str, cliente: str = "") -> bytes:
     ws.column_dimensions["L"].hidden = True
     ws.freeze_panes = "A5"
 
-    # --- Para Daniela: solo Incluir = SÍ, con fórmulas (se acomoda sola si cambian el SÍ / NO)
+    # --- Para Daniela: el formato de «Importar movimientos (Excel)» de la app de cuentas corrientes (modelo
+    # «vinculación comercial»): Fecha · CUIT · Cliente · Tipo · Concepto · Importe · Medio de pago · Comprobante.
+    # Solo Incluir = SÍ, con fórmulas (se reacomoda si cambian el SÍ / NO); los renglones que sobran quedan vacíos y la
+    # app los saltea. Sin renglón «Total»: la app lo tomaría como un cliente.
+    import calendar
+    h_ = hasta or desde
+    fecha = f"{calendar.monthrange(int(h_[:4]), int(h_[5:]))[1]:02d}/{h_[5:]}/{h_[:4]}" if h_ else ""
     R = "'Resumen comisiones'"
-    wd.append([f"Para Daniela · cargar en cuentas corrientes · {per_txt}"])
+    wd.append([f"Para Daniela · subir en la app de cuentas corrientes: Clientes → Importar movimientos (Excel) · {per_txt}"])
     wd["A1"].font = Font(bold=True, size=12)
-    wd.append([])
-    cabecera(wd, 3, ["Cliente", "CUIT", "Período", "Concepto", "Importe"])
+    wd.append(["Suma a cargar", None, None, None, None, f"=SUM(F4:F{3 + max(1, len(filas))})"])
+    wd.cell(2, 6).number_format = MON
+    cabecera(wd, 3, ["Fecha", "CUIT", "Cliente", "Tipo", "Concepto", "Importe", "Medio de pago", "Comprobante"])
     for k in range(1, len(filas) + 1):
-        i = wd.max_row + 1
+        i = wd._current_row + 1
         m = f"MATCH({k},{R}!$L:$L,0)"
-        wd.append([f'=IFERROR(INDEX({R}!A:A,{m}),"")', f'=IFERROR(INDEX({R}!B:B,{m}),"")', f'=IFERROR(INDEX({R}!C:C,{m}),"")',
-                   f'=IFERROR(INDEX({R}!J:J,{m}),"")', f'=IFERROR(INDEX({R}!I:I,{m}),"")'])
-        wd.cell(i, 5).number_format = MON
-    if filas:
-        wd.append(["Total", None, None, None, f"=SUM(E4:E{wd.max_row})"])
-        wd.cell(wd.max_row, 1).font = wd.cell(wd.max_row, 5).font = Font(bold=True)
-        wd.cell(wd.max_row, 5).number_format = MON
-    for i, w in enumerate((34, 14, 22, 44, 16), 1):
+        wd.append([f'=IF(C{i}="","","{fecha}")', f'=IFERROR(INDEX({R}!B:B,{m}),"")', f'=IFERROR(INDEX({R}!A:A,{m}),"")',
+                   f'=IF(C{i}="","","Vinculación comercial")', f'=IFERROR(INDEX({R}!J:J,{m}),"")',
+                   f'=IFERROR(INDEX({R}!I:I,{m}),"")', None, None])
+        wd.cell(i, 6).number_format = MON
+    for i, w in enumerate((12, 16, 34, 22, 44, 16, 16, 14), 1):
         wd.column_dimensions[get_column_letter(i)].width = w
 
     # --- A revisar: no suman
