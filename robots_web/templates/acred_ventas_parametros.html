@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block titulo %}Parámetros · Acreditaciones vs ventas{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('acred_ventas') }}">← Acreditaciones vs ventas</a></p>
+<h1>Parámetros · Acreditaciones vs ventas</h1>
+<form method="post" class="caja" style="padding:12px;max-width:640px"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<h3>Semáforo (índice acumulado neto de justificados)</h3>
+<p><label>Verde hasta <input name="verde_hasta" value="{{ p.verde_hasta|dec if p.verde_hasta is not none }}" size="6"></label>
+<label>Amarillo hasta <input name="amarillo_hasta" value="{{ p.amarillo_hasta|dec if p.amarillo_hasta is not none }}" size="6"></label> (más: rojo)</p>
+<p><label>Rojo también si el excedente de 12 meses supera $ <input name="tope_excedente" value="{{ p.tope_excedente|dec if p.tope_excedente }}" size="16" placeholder="lo fija Gabriel"></label></p>
+<h3>Régimen de información financiera</h3>
+<p><label>Norma <input name="norma" value="{{ p.norma }}" size="20"></label> <span class="sutil">Se cargan a mano: no se actualizan solos.</span></p>
+<p><label>Acreditaciones mensuales, persona humana $ <input name="tope_acred_humana" value="{{ p.tope_acred_humana|dec if p.tope_acred_humana }}" size="16"></label><br>
+<label>Acreditaciones mensuales, persona jurídica $ <input name="tope_acred_juridica" value="{{ p.tope_acred_juridica|dec if p.tope_acred_juridica }}" size="16"></label><br>
+<label>Extracciones mensuales $ <input name="tope_extracciones" value="{{ p.tope_extracciones|dec if p.tope_extracciones }}" size="16"></label><br>
+<label>Saldo a fin de mes, persona humana $ <input name="tope_saldo_humana" value="{{ p.tope_saldo_humana|dec if p.tope_saldo_humana }}" size="16"></label><br>
+<label>Saldo a fin de mes, persona jurídica $ <input name="tope_saldo_juridica" value="{{ p.tope_saldo_juridica|dec if p.tope_saldo_juridica }}" size="16"></label></p>
+<p class="sutil">Extracciones y saldos quedan guardados para cuando haya extractos: hoy el sistema solo controla las acreditaciones.</p>
+<button>Guardar</button>{% if p.actualizado %} <span class="sutil">Último cambio: {{ p.actualizado.fecha }} por {{ p.actualizado.por }}</span>{% endif %}</form>
+{% endblock %}

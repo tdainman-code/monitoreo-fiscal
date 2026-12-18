@@ -149,7 +149,7 @@ def _t0():
 # usuario) o cuando pasan PAGINAS_TTL segundos (lo nuevo de los robots). Cada usuario y sesión tiene su copia (permisos,
 # código anti-falsificación); con un mensaje pendiente, con descargas o con ?fresco=1 no se usa.
 PAGINAS_CACHE = {"inicio": 120, "cartera": 120, "alertas": 120, "listado_clientes": 120, "proyeccion_iva": 120,
-                 "revisiones_diarias": 120, "biblioteca_general": 120}
+                 "revisiones_diarias": 120, "biblioteca_general": 120, "acred_ventas": 300}
 _DIR_CACHE = os.path.join(os.environ.get("ROBOTS_WEB_DATOS", "/var/lib/robots-web"), "cache_paginas")
 _SELLO = os.path.join(_DIR_CACHE, "_cambio")
 
@@ -557,7 +557,12 @@ def cliente(cuit):
     volver_url = vf.get("url") if vf.get("cuit") == cuit else None
     volver_txt = ("Proyección de IVA" if str(volver_url or "").startswith("/proyeccion_iva") else
                   "Alertas del día" if str(volver_url or "").startswith("/alertas") else "Volver") if volver_url else ""
-    return render_template("cliente.html", volver_url=volver_url, volver_txt=volver_txt, c=info, s=s, n_notas=len(usuarios.notas(cuit)), claves_mal=mal, claves_al_dia=al_dia,
+    try:                                            # 18/12/2026: recuadro «Acreditaciones vs ventas»
+        from . import acred_ventas as _av
+        av_res = _av.resumen(cuit)
+    except Exception:
+        av_res = None
+    return render_template("cliente.html", av_res=av_res, volver_url=volver_url, volver_txt=volver_txt, c=info, s=s, n_notas=len(usuarios.notas(cuit)), claves_mal=mal, claves_al_dia=al_dia,
                            robots_pedir=pedidos.ROBOTS, pedidos_pend=pend, pedidos_ult=ult, pedir_listo=pedidos.listo(),
                            persona_fisica=cuit[:2] in ("20", "23", "24", "27"), periodos_vep_aut=_periodos_vep_autonomos(),
                            medios_vep_todos=MEDIOS_VEP_DEUDA,
@@ -3881,5 +3886,7 @@ _portal_iva_web.registrar(app, _sys.modules[__name__])
 from . import f399_web as _f399_web  # noqa: E402  (13/12/2026: armado del F.399 de reimputación)
 _f399_web.registrar(app, _sys.modules[__name__])
 _sueldos_web.registrar(app, _sys.modules[__name__])
+from . import acred_ventas_web as _acred_ventas_web  # noqa: E402  (18/12/2026: acreditaciones vs ventas)
+_acred_ventas_web.registrar(app, _sys.modules[__name__])
 _sueldos_web.registrar_lsd(app, _sys.modules[__name__])
 _sueldos_web.registrar_lsd_descarga(app, _sys.modules[__name__])

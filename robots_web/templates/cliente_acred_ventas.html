@@ -1,0 +1,46 @@
+{% extends "base.html" %}{% block titulo %}Acreditaciones vs ventas · {{ c.razon_social }}{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('cliente', cuit=c.cuit) }}">← Volver a la ficha</a> · <a href="{{ url_for('acred_ventas') }}">Todos los clientes</a></p>
+<h1>🏦 Acreditaciones vs ventas · {{ c.razon_social }}</h1>
+<section class="botones-ficha">
+{% for k, t in [('r12', '12 meses'), ('r24', '24 meses')] %}{% set q = r[k] %}
+ <div class="boton-ficha {{ q.semaforo if q.semaforo != 'sin_dato' else 'gris' }}"><span class="titulo">{{ sem[q.semaforo] }} Índice {{ t }}</span>
+ <span class="numero">{{ '%.2f'|format(q.indice_neto)|replace('.', ',') if q.indice_neto is not none else '—' }}</span>
+ <span class="sub">excedente {{ q.excedente_neto|pesos }}{% if q.justificados %} · bruto {{ '%.2f'|format(q.indice_bruto)|replace('.', ',') if q.indice_bruto is not none else '—' }}{% endif %}</span>
+ <span class="sub">{{ q.meses_con_dato }} de {{ q.meses }} meses con dato</span></div>{% endfor %}
+ <div class="boton-ficha {{ 'rojo' if r.informado_arca else 'gris' }}"><span class="titulo">Régimen de información ({{ r.parametros.norma }})</span>
+ <span class="numero">{{ 'Supera' if r.informado_arca else 'No supera' }}</span>
+ <span class="sub">tope mensual {{ r.tope_mensual|pesos if r.tope_mensual else 'sin tope' }} ({{ 'persona jurídica' if r.juridica else 'persona humana' }})</span>
+ {% if r.informado_arca %}<span class="sub">informado a ARCA: {{ r.informado_arca|join(', ') }}</span>{% endif %}</div>
+ {% if r.monotributo %}{% set m = r.monotributo %}<div class="boton-ficha {{ 'rojo' if m.supera_maximo else 'amarillo' if m.supera_categoria else 'verde' }}"><span class="titulo">Monotributo: categoría {{ m.categoria }}</span>
+ <span class="numero">{{ m.acreditado_12m|pesos }}</span><span class="sub">acreditado 12 meses · tope {{ m.categoria }}: {{ m.tope_categoria|pesos }} · máximo: {{ m.tope_maximo|pesos }}</span>
+ {% if m.supera_categoria %}<span class="sub">⚠ {{ 'supera la categoría máxima' if m.supera_maximo else 'le correspondería la ' ~ m.corresponde }}</span>{% endif %}</div>{% endif %}
+</section>
+{% if r.prioridad %}<p class="txt-rojo"><b>Prioridad alta.</b></p>{% endif %}
+<form method="post" class="filtros"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="marca">
+<label>Marca del cliente <select name="marca">{% for k, t in marcas.items() %}<option value="{{ k }}" {{ 'selected' if k == r.marca }}>{{ t }}</option>{% endfor %}</select></label> <button>Guardar</button></form>
+<form method="get" class="filtros"><a class="boton {{ '' if n == 12 else 'gris' }}" href="{{ url_for('cliente_acred_ventas', cuit=c.cuit, meses=12) }}">Ver 12 meses</a>
+<a class="boton {{ '' if n == 24 else 'gris' }}" href="{{ url_for('cliente_acred_ventas', cuit=c.cuit, meses=24) }}">Ver 24 meses</a>
+<a class="boton gris" href="{{ url_for('cliente_acred_ventas', cuit=c.cuit, meses=n, excel=1) }}">⬇ Excel</a>
+<a class="boton gris" href="{{ url_for('cliente_sircreb', cuit=c.cuit, volver=request.path) }}">🏦 Bajar SIRCREB / SIRCUPA</a></form>
+<div class="desplazable"><table class="tabla"><thead><tr><th>Mes</th><th class="num">Acreditaciones</th><th>Origen</th><th class="num">Ventas facturadas</th><th class="num">Diferencia</th><th class="num">Dif. acumulada</th><th class="num">Justificados</th></tr></thead><tbody>
+{% for f in filas %}<tr><td>{{ periodo_txt(f.periodo) }}</td>
+<td class="num">{% if f.acred_dato %}{{ f.acreditaciones|pesos }}{% if f.supera_tope %} ⚠{% endif %}{% else %}<span class="sutil">sin bajar</span>{% endif %}</td>
+<td class="sutil">{{ f.origen }}</td>
+<td class="num">{{ f.ventas|pesos if f.ventas is not none else '' }}{% if f.ventas is none %}<span class="sutil">sin Libro IVA</span>{% endif %}</td>
+<td class="num {{ 'txt-rojo' if f.diferencia and f.diferencia > 0 }}">{{ f.diferencia|pesos if f.diferencia is not none else '—' }}</td>
+<td class="num">{{ f.dif_acumulada|pesos }}</td><td class="num">{{ f.justificados|pesos if f.justificados else '' }}</td></tr>{% endfor %}
+<tr><th>Total ({{ res.meses_con_dato }} meses con dato)</th><th class="num">{{ res.acreditaciones|pesos }}</th><th></th><th class="num">{{ res.ventas|pesos }}</th><th class="num">{{ res.diferencia|pesos }}</th><th></th><th class="num">{{ res.justificados|pesos }}</th></tr>
+<tr><th colspan="7">Índice acumulado: bruto {{ '%.2f'|format(res.indice_bruto)|replace('.', ',') if res.indice_bruto is not none else '—' }} · neto de justificados {{ '%.2f'|format(res.indice_neto)|replace('.', ',') if res.indice_neto is not none else '—' }} {{ sem[res.semaforo] }}</th></tr>
+</tbody></table></div>
+<p class="sutil">Diferencia positiva = EXCEDENTE (entró más plata que lo facturado); negativa = FALTANTE. Ventas: {{ r.fuente_ventas }}. ⚠ = el mes supera el tope del régimen de información financiera.</p>
+<h2>Créditos que no son venta (justificados)</h2>
+<form method="post" class="caja" style="padding:10px"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="justificado">
+<label>Mes <input type="month" name="periodo" required></label> <label>Importe <input name="importe" inputmode="decimal" required size="12"></label>
+<label>Tipo <select name="tipo">{% for k, t in tipos.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></label>
+<label>Respaldo <input name="respaldo" required placeholder="contrato, extracto, acta…" size="24"></label> <label>Nota <input name="nota" size="30"></label> <button>Agregar</button></form>
+{% if r.justificados %}<table class="tabla"><thead><tr><th>Mes</th><th class="num">Importe</th><th>Tipo</th><th>Respaldo</th><th>Nota</th><th>Cargó</th><th></th></tr></thead><tbody>
+{% for j in r.justificados|reverse %}<tr><td>{{ j.periodo }}</td><td class="num">{{ j.importe|pesos }}</td><td>{{ tipos.get(j.tipo, j.tipo) }}</td><td>{{ j.respaldo }}</td><td>{{ j.nota }}</td><td class="sutil">{{ j.por }} {{ j.fecha[:10] }}</td>
+<td><form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="borrar"><input type="hidden" name="id" value="{{ j.id }}"><button class="gris">Borrar</button></form></td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="sutil">No hay créditos justificados cargados.</p>{% endif %}
+{% endblock %}

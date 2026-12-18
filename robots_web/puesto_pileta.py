@@ -243,12 +243,15 @@ def puestero(cuit: str, hoy: dt.date | None = None, meses: int = 12) -> dict:
     pr = precios()
     from . import puesto_productores as pp
     filas = {}
+    from . import acred_ventas as av
+    vts = av.ventas(cuit, list(norma["meses"]))[0]
     for per in norma["meses"]:
         n = norma["meses"][per]
-        ac = acreditaciones_mes(cuit, per)
+        ac = av.acreditaciones(cuit, per)               # 18/12/2026 (Gaby, B1): del cálculo del Monitoreo (A1)
         co = compras_mes(cuit, per, yo, dtvs, pp._lps(cuit, per, pu._libro(cuit, per) or {}), pr)
         est = round(co["total"] * (1 + margen), 2)
-        fact = n["facturado"]
+        fv = vts.get(per)
+        fact = fv if fv is not None else n["facturado"]
         dif = max((ac["total"] - fact) if ac["total"] else 0.0, (est - fact) if est else 0.0, 0.0)
         filas[per] = {"acreditaciones": ac, "compras": co, "venta_estimada": est, "ventas": n["ventas"], "facturado": fact,
                       "resto": round(n["ventas"]["clientes"] + n["ventas"]["puesteros"], 2),

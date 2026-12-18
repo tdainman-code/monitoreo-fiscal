@@ -1450,6 +1450,20 @@ ok(_pq and _pq[-1].get("meses") == 24, "SIRCREB / SIRCUPA: el botón pide el rob
 _xs = cl2.get(f"/cliente/{C2}/sircreb?meses=12&excel=1")
 ok(_xs.status_code == 200 and _xs.data[:2] == b"PK", "SIRCREB / SIRCUPA: Excel")
 ok("SIRCREB / SIRCUPA" in cl2.get(f"/cliente/{C2}").text, "SIRCREB / SIRCUPA: botón en la ficha del cliente")
+# 18/12/2026 Acreditaciones vs ventas
+_av = cl2.get("/acred_ventas")
+ok(_av.status_code == 200 and "Acreditaciones vs ventas" in _av.text and "Índice 12 m" in _av.text, "acreditaciones vs ventas: lista de todos los clientes")
+ok(cl2.get("/acred_ventas?color=rojo&excel=1").data[:2] == b"PK", "acreditaciones vs ventas: Excel de la lista")
+_avc = cl2.get(f"/cliente/{C2}/acred_ventas")
+ok(_avc.status_code == 200 and "Ver 24 meses" in _avc.text and "justificados" in _avc.text, "acreditaciones vs ventas: detalle del cliente")
+cl2.post(f"/cliente/{C2}/acred_ventas", data={"csrf": token(_avc.text), "accion": "justificado", "periodo": "2026-10",
+                                              "importe": "1.500,50", "tipo": "prestamo", "respaldo": "contrato", "nota": ""})
+from robots_web import acred_ventas as _avm  # noqa: E402
+ok(any(j["importe"] == 1500.5 for j in _avm.cliente_datos(C2)["justificados"]), "acreditaciones vs ventas: carga un crédito justificado")
+ok(cl2.get(f"/cliente/{C2}/acred_ventas?meses=24&excel=1").data[:2] == b"PK", "acreditaciones vs ventas: Excel del cliente")
+ok("Acreditaciones vs ventas" in cl2.get(f"/cliente/{C2}").text, "acreditaciones vs ventas: recuadro en la ficha")
+ok(cl2.get("/acred_ventas/parametros").status_code == 200 and cl.get("/acred_ventas/parametros").status_code in (302, 403),
+   "acreditaciones vs ventas: parámetros solo administradores")
 ok(any(x["pagina"] == "/proyeccion_iva" and x["peor"] >= 4.2 for x in _lt) and "Pantallas más lentas" in cl2.get("/sistema").text,
    "sistema: registra cuánto tardan las pantallas y muestra las más lentas")
 import robots_web.app as _apx
