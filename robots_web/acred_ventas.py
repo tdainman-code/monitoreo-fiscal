@@ -28,6 +28,8 @@ TIPOS_LP = {60, 61}
 TIPOS_JUSTIFICADO = {"prestamo": "Préstamo", "aporte": "Aporte de socios / capital",
                      "entre_cuentas": "Transferencia entre cuentas propias", "bien_de_uso": "Venta de bienes de uso",
                      "terceros": "Fondos para pagar por cuenta de terceros", "otro": "Otro"}
+ROLES_LP = {"": "Consignatario o sin LP: las LP del libro de ventas NO suman (como hasta ahora)",
+            "productor": "Productor (o productor y consignatario): las LP del libro de ventas son su venta y SUMAN"}
 MARCAS = {"": "Sin definir", "puede_explicar": "Puede explicar diferencias (profesionales, mandatarios)",
           "no_deberia": "No debería tener diferencias (revende o fabrica)"}
 PARAMETROS_DEFECTO = {
@@ -101,6 +103,18 @@ def poner_marca(cuit: str, marca: str, por: str) -> None:
     _guardar(_ruta_cliente(cuit), d)
 
 
+def poner_rol_lp(cuit: str, rol: str, por: str) -> None:
+    """19/12/2026 (Gaby): las LP del Libro IVA de VENTAS son la venta del productor (se las emite el consignatario);
+    las que emite un consignatario van a su libro de compras. Se elige por cliente (productor, o productor y
+    consignatario: suman; solo consignatario: no suman)."""
+    if rol not in ROLES_LP:
+        raise ErrorAV("Opción desconocida")
+    d = cliente_datos(cuit)
+    d["rol_lp"] = rol
+    d["rol_lp_por"] = {"por": por, "fecha": dt.date.today().isoformat()}
+    _guardar(_ruta_cliente(cuit), d)
+
+
 def agregar_justificado(cuit: str, periodo: str, importe: float, tipo: str, respaldo: str, nota: str, por: str) -> None:
     if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", periodo or ""):
         raise ErrorAV("Mes inválido (AAAA-MM)")
@@ -146,9 +160,22 @@ def _es_inscripto(cuit: str) -> bool:
         return True
 
 
+def lp_en_ventas(cuit: str, pers: list[str]) -> dict[str, float]:
+    """LP (60 / 61) del Libro IVA de VENTAS de cada mes: la venta del productor que le liquida el consignatario."""
+    out = {}
+    for per in pers:
+        l = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{per}.json"), None)
+        comps = (l or {}).get("comprobantes_ventas") if isinstance(l, dict) else None
+        out[per] = round(sum(float(c.get("total") or 0) for c in comps or []
+                             if int(float(c.get("tipo") or 0)) in TIPOS_LP), 2)
+    return out
+
+
 def ventas(cuit: str, pers: list[str]) -> tuple[dict[str, float | None], str]:
-    """{periodo: ventas facturadas o None si no está el dato} y la fuente."""
+    """{periodo: ventas facturadas o None si no está el dato} y la fuente. Las LP del libro de ventas suman solo si el
+    cliente está marcado como productor (rol_lp)."""
     out: dict[str, float | None] = {}
+    con_lp = cliente_datos(cuit).get("rol_lp") == "productor" if re.fullmatch(r"\d{11}", cuit or "") else False
     if _es_inscripto(cuit):
         for per in pers:
             l = _leer(os.path.join(datos.DATOS, cuit, "libro_iva", f"{per}.json"), None)
@@ -158,10 +185,10 @@ def ventas(cuit: str, pers: list[str]) -> tuple[dict[str, float | None], str]:
             comps = l.get("comprobantes_ventas")
             if comps is not None:
                 out[per] = round(sum(float(c.get("total") or 0) for c in comps
-                                     if int(float(c.get("tipo") or 0)) not in TIPOS_LP), 2)
+                                     if con_lp or int(float(c.get("tipo") or 0)) not in TIPOS_LP), 2)
             else:
                 out[per] = round(float((l.get("ventas") or {}).get("TOTAL COMPROBANTES") or 0), 2)
-        return out, "Libro IVA"
+        return out, "Libro IVA" + (" (con LP: productor)" if con_lp else "")
     mc, _ = analisis.libro_o_mis_comprobantes(cuit)
     for per in pers:
         out[per] = round(float(mc[per]["ventas"].get("TOTAL COMPROBANTES") or 0), 2) if per in mc else None
@@ -254,6 +281,7 @@ def calcular(cuit: str, hasta: str | None = None, n: int = 24, p: dict | None = 
     n = max(24, min(36, n))
     pers = _pers(hasta, n)
     vt, fuente = ventas(cuit, pers)
+    lpv = lp_en_ventas(cuit, pers)
     cd = cliente_datos(cuit)
     just: dict[str, float] = {}
     for j in cd["justificados"]:
@@ -268,7 +296,7 @@ def calcular(cuit: str, hasta: str | None = None, n: int = 24, p: dict | None = 
         acum += dif or 0.0
         filas.append({"periodo": per, "acreditaciones": a["total"], "acred_dato": a["hay_dato"], "origen": a["origen"],
                       "detalle": a, "ventas": v, "diferencia": dif, "dif_acumulada": round(acum, 2),
-                      "justificados": round(just.get(per, 0.0), 2),
+                      "justificados": round(just.get(per, 0.0), 2), "lp_ventas": lpv.get(per, 0.0),
                       "supera_tope": bool(tope_mes and a["total"] > tope_mes)})
     r12, r24 = _acumulado(filas[-12:], p), _acumulado(filas[-24:], p)
     informado = [f["periodo"] for f in filas[-12:] if f["supera_tope"]]
@@ -290,6 +318,7 @@ def calcular(cuit: str, hasta: str | None = None, n: int = 24, p: dict | None = 
                     "corresponde": mt.categoria_para(a12)}
     return {"cuit": cuit, "hasta": hasta, "fuente_ventas": fuente, "filas": filas, "r12": r12, "r24": r24,
             "marca": marca, "marca_texto": MARCAS.get(marca, ""), "justificados": cd["justificados"],
+            "rol_lp": cd.get("rol_lp", ""), "lp_total": round(sum(lpv.values()), 2),
             "informado_arca": informado, "tope_mensual": tope_mes, "juridica": juridica, "prioridad": prioridad,
             "monotributo": mono, "parametros": p}
 

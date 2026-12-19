@@ -101,6 +101,9 @@ def registrar(app, A):
                 elif acc == "marca":
                     av.poner_marca(cuit, request.form.get("marca", ""), session["usuario"])
                     flash("Marca guardada", "ok")
+                elif acc == "rol_lp":
+                    av.poner_rol_lp(cuit, request.form.get("rol_lp", ""), session["usuario"])
+                    flash("Guardado: cómo se cuentan las LP del libro de ventas", "ok")
                 A.usuarios.registrar(session["usuario"], f"acreditaciones vs ventas: {acc}", cuit, A._ip())
             except (av.ErrorAV, ValueError) as e:
                 flash(str(e), "error")
@@ -116,7 +119,7 @@ def registrar(app, A):
         if request.args.get("excel"):
             return _excel_cliente(info, r, filas, n)
         return render_template("cliente_acred_ventas.html", c=info, r=r, filas=filas, n=n, res=r["r12"] if n == 12 else r["r24"],
-                               sem=SEMAFORO_TXT, tipos=av.TIPOS_JUSTIFICADO, marcas=av.MARCAS,
+                               sem=SEMAFORO_TXT, tipos=av.TIPOS_JUSTIFICADO, marcas=av.MARCAS, roles_lp=av.ROLES_LP,
                                periodo_txt=A.analisis.periodo_txt)
 
     @app.route("/acred_ventas/parametros", methods=["GET", "POST"])

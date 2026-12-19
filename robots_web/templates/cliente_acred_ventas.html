@@ -21,6 +21,9 @@
 {% if r.prioridad %}<p class="txt-rojo"><b>Prioridad alta.</b></p>{% endif %}
 <form method="post" class="filtros"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="marca">
 <label>Marca del cliente <select name="marca">{% for k, t in marcas.items() %}<option value="{{ k }}" {{ 'selected' if k == r.marca }}>{{ t }}</option>{% endfor %}</select></label> <button>Guardar</button></form>
+<form method="post" class="filtros"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="rol_lp">
+<label>Líquidos producto (LP) del libro de ventas <select name="rol_lp">{% for k, t in roles_lp.items() %}<option value="{{ k }}" {{ 'selected' if k == r.rol_lp }}>{{ t }}</option>{% endfor %}</select></label> <button>Guardar</button>
+{% if r.lp_total and r.rol_lp != 'productor' %}<span class="txt-rojo">⚠ Tiene {{ r.lp_total|pesos }} de LP en el libro de ventas que no se están sumando: si es productor, cambialo.</span>{% endif %}</form>
 <form method="get" class="filtros"><a class="boton {{ '' if n == 12 else 'gris' }}" href="{{ url_for('cliente_acred_ventas', cuit=c.cuit, meses=12) }}">Ver 12 meses</a>
 <a class="boton {{ '' if n == 24 else 'gris' }}" href="{{ url_for('cliente_acred_ventas', cuit=c.cuit, meses=24) }}">Ver 24 meses</a>
 <a class="boton gris" href="{{ url_for('cliente_acred_ventas', cuit=c.cuit, meses=n, excel=1) }}">⬇ Excel</a>
@@ -28,15 +31,16 @@
 <form method="post" action="{{ url_for('cliente_sircreb', cuit=c.cuit) }}" class="filtros"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="volver" value="{{ request.full_path }}">
 <b>Pedir SIRCREB / SIRCUPA:</b> {% for m in (3, 6, 12, 18, 24) %}<button name="meses" value="{{ m }}" class="{{ '' if m == 12 else 'gris' }}">{{ m }} meses</button> {% endfor %}
 <span class="sutil">baja los últimos meses cerrados; tarda unos minutos y queda en la fila de pedidos</span></form>
-<div class="desplazable"><table class="tabla"><thead><tr><th>Mes</th><th class="num">Acreditaciones</th><th>Origen</th><th class="num">Ventas facturadas</th><th class="num">Diferencia</th><th class="num">Dif. acumulada</th><th class="num">Justificados</th></tr></thead><tbody>
+<div class="desplazable"><table class="tabla"><thead><tr><th>Mes</th><th class="num">Acreditaciones</th><th>Origen</th><th class="num">Ventas facturadas</th><th class="num">LP en libro de ventas</th><th class="num">Diferencia</th><th class="num">Dif. acumulada</th><th class="num">Justificados</th></tr></thead><tbody>
 {% for f in filas %}<tr><td>{{ periodo_txt(f.periodo) }}</td>
 <td class="num">{% if f.acred_dato %}{{ f.acreditaciones|pesos }}{% if f.supera_tope %} ⚠{% endif %}{% else %}<span class="sutil">sin bajar</span>{% endif %}</td>
 <td class="sutil">{{ f.origen }}</td>
 <td class="num">{{ f.ventas|pesos if f.ventas is not none else '' }}{% if f.ventas is none %}<span class="sutil">sin Libro IVA</span>{% endif %}</td>
+<td class="num">{% if f.lp_ventas %}{{ f.lp_ventas|pesos }}<br><span class="sutil">{{ 'sumadas' if r.rol_lp == 'productor' else 'no sumadas' }}</span>{% endif %}</td>
 <td class="num {{ 'txt-rojo' if f.diferencia and f.diferencia > 0 }}">{{ f.diferencia|pesos if f.diferencia is not none else '—' }}</td>
 <td class="num">{{ f.dif_acumulada|pesos }}</td><td class="num">{{ f.justificados|pesos if f.justificados else '' }}</td></tr>{% endfor %}
-<tr><th>Total ({{ res.meses_con_dato }} meses con dato)</th><th class="num">{{ res.acreditaciones|pesos }}</th><th></th><th class="num">{{ res.ventas|pesos }}</th><th class="num">{{ res.diferencia|pesos }}</th><th></th><th class="num">{{ res.justificados|pesos }}</th></tr>
-<tr><th colspan="7">Índice acumulado: bruto {{ '%.2f'|format(res.indice_bruto)|replace('.', ',') if res.indice_bruto is not none else '—' }} · neto de justificados {{ '%.2f'|format(res.indice_neto)|replace('.', ',') if res.indice_neto is not none else '—' }} {{ sem[res.semaforo] }}</th></tr>
+<tr><th>Total ({{ res.meses_con_dato }} meses con dato)</th><th class="num">{{ res.acreditaciones|pesos }}</th><th></th><th class="num">{{ res.ventas|pesos }}</th><th></th><th class="num">{{ res.diferencia|pesos }}</th><th></th><th class="num">{{ res.justificados|pesos }}</th></tr>
+<tr><th colspan="8">Índice acumulado: bruto {{ '%.2f'|format(res.indice_bruto)|replace('.', ',') if res.indice_bruto is not none else '—' }} · neto de justificados {{ '%.2f'|format(res.indice_neto)|replace('.', ',') if res.indice_neto is not none else '—' }} {{ sem[res.semaforo] }}</th></tr>
 </tbody></table></div>
 <p class="sutil">Diferencia positiva = EXCEDENTE (entró más plata que lo facturado); negativa = FALTANTE. Ventas: {{ r.fuente_ventas }}. ⚠ = el mes supera el tope del régimen de información financiera.</p>
 <h2>Créditos que no son venta (justificados)</h2>

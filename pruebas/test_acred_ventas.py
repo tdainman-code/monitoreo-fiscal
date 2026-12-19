@@ -92,6 +92,13 @@ pu.alta(C, "prueba", "PUESTERO INVENTADO")
 m = pl.puestero(C, hoy=__import__("datetime").date(2026, 12, 18))["meses"].get("2026-11")
 chk(m and m["acreditaciones"]["total"] == 1200000.0 and m["facturado"] == 900000.0,
     "Bordes de la pileta: acreditaciones y facturado salen de Acreditaciones vs ventas")
+# 19/12/2026: LP del libro de ventas: no suman salvo que sea productor
+chk(av.calcular(C, "2026-11")["filas"][-1]["lp_ventas"] == 500000.0 and av.ventas_mes(C, "2026-11") == 900000.0,
+    "LP del libro de ventas: se muestran y no suman (consignatario, como hasta ahora)")
+av.poner_rol_lp(C, "productor", "prueba")
+chk(av.ventas_mes(C, "2026-11") == 1400000.0 and "productor" in av.calcular(C, "2026-11")["fuente_ventas"],
+    "productor: las LP del libro de ventas suman como venta")
+av.poner_rol_lp(C, "", "prueba")
 # 19/12/2026: señales (persistencia y tendencia) en palabras
 sig = av._senales([{"acreditaciones": a_, "justificados": 0, "ventas": 100.0} for a_ in (130, 90, 140, 120, 135, 150)], "rojo")
 chk(sig["meses_excedente"] == 5 and sig["tendencia"] == "sube" and "sigue creciendo" in sig["lectura"],
