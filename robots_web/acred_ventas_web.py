@@ -208,15 +208,18 @@ def _excel_lista(filas):
     ws = wb.active
     ws.title = "Acreditaciones vs ventas"
     ws.append(["Cliente", "CUIT", "Encargado", "Semáforo", "Índice 12 m (neto)", "Índice 24 m (neto)",
-               "Excedente 12 m (neto)", "Supera tope (meses)", "Prioridad", "Marca"])
+               "Excedente 12 m (neto)", "Supera tope (meses)", "Prioridad", "Marca",
+               "Meses con excedente", "Tendencia (3 meses)", "Qué está pasando"])
     for c in ws[1]:
         c.font = Font(bold=True)
     for x in filas:
         ws.append([x.get("razon_social") or "", x["cuit"], x["encargado"], x["r12"]["semaforo"], x["r12"]["indice_neto"],
                    x["r24"]["indice_neto"], x["r12"]["excedente_neto"], ", ".join(x["informado_arca"]), x["prioridad"],
-                   av.MARCAS.get(x["marca"], "") if x["marca"] else ""])
+                   av.MARCAS.get(x["marca"], "") if x["marca"] else "",
+                   f"{x['r12'].get('meses_excedente', 0)} de {x['r12']['meses_con_dato']}" if x["r12"]["meses_con_dato"] else "",
+                   x["r12"].get("tendencia", ""), x["r12"].get("lectura", "")])
         ws.cell(ws.max_row, 5).number_format = ws.cell(ws.max_row, 6).number_format = "0.00"
         ws.cell(ws.max_row, 7).number_format = _FMT
-    for col, w in zip("ABCDEFGHIJ", (38, 14, 16, 10, 12, 12, 18, 22, 10, 30)):
+    for col, w in zip("ABCDEFGHIJKLM", (38, 14, 16, 10, 12, 12, 18, 22, 10, 30, 12, 12, 80)):
         ws.column_dimensions[col].width = w
     return _cerrar(wb, "acreditaciones_vs_ventas.xlsx")

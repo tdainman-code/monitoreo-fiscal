@@ -92,5 +92,13 @@ pu.alta(C, "prueba", "PUESTERO INVENTADO")
 m = pl.puestero(C, hoy=__import__("datetime").date(2026, 12, 18))["meses"].get("2026-11")
 chk(m and m["acreditaciones"]["total"] == 1200000.0 and m["facturado"] == 900000.0,
     "Bordes de la pileta: acreditaciones y facturado salen de Acreditaciones vs ventas")
+# 19/12/2026: señales (persistencia y tendencia) en palabras
+sig = av._senales([{"acreditaciones": a_, "justificados": 0, "ventas": 100.0} for a_ in (130, 90, 140, 120, 135, 150)], "rojo")
+chk(sig["meses_excedente"] == 5 and sig["tendencia"] == "sube" and "sigue creciendo" in sig["lectura"],
+    "señales: excedente en 5 de 6 meses y la diferencia sube")
+sig = av._senales([{"acreditaciones": a_, "justificados": 0, "ventas": 100.0} for a_ in (180, 160, 150, 110, 70, 60)], "amarillo")
+chk(sig["tendencia"] == "baja" and "acomodando" in sig["lectura"], "señales: persistente pero se viene acomodando")
+sig = av._senales([{"acreditaciones": a_, "justificados": 0, "ventas": 100.0} for a_ in (100, 100, 300, 95, 98, 100)], "rojo")
+chk("pocos meses" in sig["lectura"], "señales: pico aislado (probable desfasaje de cobro)")
 print("fin", "OK" if ok else "CON FALLAS")
 sys.exit(0 if ok else 1)

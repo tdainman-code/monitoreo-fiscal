@@ -16,6 +16,8 @@
  <span class="numero">{{ m.acreditado_12m|pesos }}</span><span class="sub">acreditado 12 meses · tope {{ m.categoria }}: {{ m.tope_categoria|pesos }} · máximo: {{ m.tope_maximo|pesos }}</span>
  {% if m.supera_categoria %}<span class="sub">⚠ {{ 'supera la categoría máxima' if m.supera_maximo else 'le correspondería la ' ~ m.corresponde }}</span>{% endif %}</div>{% endif %}
 </section>
+{% if r.r12.lectura %}<div class="aviso" style="margin:10px 0"><b>Qué está pasando:</b> {{ r.r12.lectura }}
+{% if r.r12.meses_con_dato %}<br><span class="sutil">{{ r.r12.meses_excedente }} de {{ r.r12.meses_con_dato }} meses con excedente{% if r.r12.tendencia %} · diferencia acumulada de los últimos 3 meses: {{ {'sube': '↗ sube', 'baja': '↘ baja', 'estable': '→ estable'}[r.r12.tendencia] }}{% endif %}</span>{% endif %}</div>{% endif %}
 {% if r.prioridad %}<p class="txt-rojo"><b>Prioridad alta.</b></p>{% endif %}
 <form method="post" class="filtros"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="marca">
 <label>Marca del cliente <select name="marca">{% for k, t in marcas.items() %}<option value="{{ k }}" {{ 'selected' if k == r.marca }}>{{ t }}</option>{% endfor %}</select></label> <button>Guardar</button></form>

@@ -200,9 +200,51 @@ def _acumulado(filas: list[dict], p: dict) -> dict:
     ib = round(a / v, 4) if v > 0 else None
     ineto = round((a - j) / v, 4) if v > 0 else None
     exc = round(a - j - v, 2)
+    sem = _semaforo(ineto, exc, p, v, a - j)
     return {"meses": len(filas), "meses_con_dato": len(con), "acreditaciones": round(a, 2), "ventas": round(v, 2),
             "justificados": round(j, 2), "diferencia": round(a - v, 2), "excedente_neto": exc,
-            "indice_bruto": ib, "indice_neto": ineto, "semaforo": _semaforo(ineto, exc, p, v, a - j)}
+            "indice_bruto": ib, "indice_neto": ineto, "semaforo": sem, **_senales(con, sem)}
+
+
+def _senales(con: list[dict], semaforo: str) -> dict:
+    """19/12/2026 (Gaby): las señales que mira él, en palabras para los operadores.
+    - Persistencia: en cuántos meses entró más plata que la facturada (neto de justificados).
+    - Tendencia: si la diferencia acumulada de los últimos 3 meses sube o baja (con los desfasajes de cobro tiene que
+      tender a cero: el índice en el tiempo tiene que ser 1 o menos)."""
+    if not con:
+        return {"meses_excedente": 0, "tendencia": "", "lectura": ""}
+    difs = [f["acreditaciones"] - f["justificados"] - f["ventas"] for f in con]
+    exc = sum(1 for d in difs if d > 0)
+    acum, a = [], 0.0
+    for d in difs:
+        a += d
+        acum.append(a)
+    tend = ""
+    if len(acum) >= 4:
+        base = sum(f["ventas"] for f in con[-3:]) or 1.0
+        cambio = acum[-1] - acum[-4]
+        tend = "sube" if cambio > 0.05 * base else "baja" if cambio < -0.05 * base else "estable"
+    persistente = len(con) >= 4 and exc / len(con) >= 0.6 and acum[-1] > 0
+    if semaforo == "sin_dato":
+        lectura = ""
+    elif persistente and tend == "sube":
+        lectura = (f"Entra más plata que la facturada en {exc} de {len(con)} meses y la diferencia sigue creciendo. "
+                   "Prioridad: preguntarle al cliente de dónde viene (préstamos, aportes, cuentas propias) y cargarlo "
+                   "en justificados; si no hay explicación, falta facturar.")
+    elif persistente and tend == "baja":
+        lectura = (f"Entró más plata que la facturada en {exc} de {len(con)} meses, pero los últimos meses se viene "
+                   "acomodando. Seguir mirando el mes que viene.")
+    elif persistente:
+        lectura = (f"Entra más plata que la facturada en {exc} de {len(con)} meses y la diferencia no baja. "
+                   "Preguntarle al cliente y cargar los justificados.")
+    elif semaforo in ("rojo", "amarillo") and exc <= len(con) / 2:
+        lectura = (f"La diferencia viene de pocos meses ({exc} de {len(con)}): puede ser un cobro adelantado o "
+                   "atrasado. Si no se acomoda en los próximos meses, preguntarle al cliente.")
+    elif semaforo == "verde":
+        lectura = "Lo que entra al banco coincide con lo facturado."
+    else:
+        lectura = f"Entró más plata que la facturada en {exc} de {len(con)} meses."
+    return {"meses_excedente": exc, "tendencia": tend, "persistente": persistente, "lectura": lectura}
 
 
 def calcular(cuit: str, hasta: str | None = None, n: int = 24, p: dict | None = None) -> dict:

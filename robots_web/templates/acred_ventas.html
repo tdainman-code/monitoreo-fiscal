@@ -15,7 +15,7 @@ Semáforo: 🟢 hasta {{ '%.2f'|format(p.verde_hasta)|replace('.', ',') }} · �
 <b>Faltan datos:</b> «0 de 12 meses con dato» = nunca se bajó su SIRCREB / SIRCUPA ({{ sin }} sin datos).
 <select name="meses"><option value="12">12 meses</option><option value="24">24 meses</option><option value="36">36 meses (inspecciones)</option></select>
 <button>🏦 Bajar SIRCREB / SIRCUPA de {{ 'los clientes de este encargado' if f_enc else 'todos los clientes' }} que no lo tienen</button></form>{% endif %}
-<div class="desplazable"><table class="tabla"><thead><tr><th></th><th>Cliente</th><th>Encargado</th><th class="num">Índice 12 m</th><th class="num">Índice 24 m</th><th class="num">Excedente 12 m</th><th>Supera tope</th><th>Marca</th></tr></thead><tbody>
+<div class="desplazable"><table class="tabla"><thead><tr><th></th><th>Cliente</th><th>Encargado</th><th class="num">Índice 12 m</th><th class="num">Índice 24 m</th><th class="num">Excedente 12 m</th><th>Señales</th><th>Supera tope</th><th>Marca</th></tr></thead><tbody>
 {% for x in filas %}<tr>
 <td title="{{ x.r12.semaforo }}">{{ sem[x.r12.semaforo] }}{% if x.prioridad %} <b class="txt-rojo">prioridad alta</b>{% endif %}</td>
 <td><a href="{{ url_for('cliente_acred_ventas', cuit=x.cuit) }}">{{ x.razon_social or x.cuit }}</a><br><span class="sutil">{{ x.cuit }} · {{ x.fuente_ventas }}{% if x.r12.meses_con_dato < 12 %} · {{ x.r12.meses_con_dato }} de 12 meses con dato{% endif %}</span></td>
@@ -23,9 +23,10 @@ Semáforo: 🟢 hasta {{ '%.2f'|format(p.verde_hasta)|replace('.', ',') }} · �
 <td class="num">{{ '%.2f'|format(x.r12.indice_neto)|replace('.', ',') if x.r12.indice_neto is not none else ('sin ventas' if x.r12.acreditaciones else '—') }}{% if x.r12.justificados %}<br><span class="sutil">bruto {{ '%.2f'|format(x.r12.indice_bruto)|replace('.', ',') if x.r12.indice_bruto is not none else '—' }}</span>{% endif %}</td>
 <td class="num">{{ '%.2f'|format(x.r24.indice_neto)|replace('.', ',') if x.r24.indice_neto is not none else '—' }}</td>
 <td class="num {{ 'txt-rojo' if x.r12.excedente_neto > 0 }}">{{ x.r12.excedente_neto|pesos if x.r12.meses_con_dato else '—' }}</td>
+<td>{% if x.r12.meses_con_dato %}<b>{{ x.r12.meses_excedente }} de {{ x.r12.meses_con_dato }}</b> meses con excedente{% if x.r12.tendencia %}<br>{{ {'sube': '↗ sube', 'baja': '↘ baja', 'estable': '→ estable'}[x.r12.tendencia] }}{% endif %}{% endif %}</td>
 <td>{% if x.informado_arca %}⚠ informado a ARCA ({{ x.informado_arca|length }} {{ 'mes' if x.informado_arca|length == 1 else 'meses' }}){% endif %}{% if x.monotributo and x.monotributo.supera_categoria %}<br>⚠ supera la categoría {{ x.monotributo.categoria }}{% endif %}</td>
 <td class="sutil">{{ {'puede_explicar': 'Puede explicar', 'no_deberia': 'No debería tener'}.get(x.marca, '') }}</td></tr>
-{% else %}<tr><td colspan="8">No hay clientes con ese filtro.</td></tr>{% endfor %}
+{% else %}<tr><td colspan="9">No hay clientes con ese filtro.</td></tr>{% endfor %}
 </tbody></table></div>
 <p class="sutil">Prioridad alta: rojo y «no debería tener diferencias», o supera el tope del régimen de información con amarillo o rojo. «Sin datos»: falta bajar SIRCREB / SIRCUPA o el Libro IVA.</p>
 {% endblock %}
