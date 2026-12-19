@@ -198,7 +198,12 @@ def _clic_texto(page, patron: str, espera_s: int = 40) -> None:
         loc = _en_frames(page, lambda fr: (lambda l: l if l.count() else None)(
             fr.get_by_text(re.compile(patron, re.I)).locator("visible=true")))
         if loc:
-            loc.first.click()
+            # 19/12/2026 (pagos_sct 12, saldos_compensables 4): el menú ☰ nuevo se abre con una animación y una capa
+            # transparente tapa el ítem: el clic normal esperaba 45 s y cortaba. Si no entra en 8 s, clic directo.
+            try:
+                loc.first.click(timeout=8000)
+            except Exception:
+                loc.first.evaluate("e => (e.closest('a, button, [role=button], li') || e).click()")
             return
         page.wait_for_timeout(1000)
     raise arca.ErrorRobot(f"Cuentas Tributarias: no aparece '{patron}'")
