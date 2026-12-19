@@ -1396,7 +1396,7 @@ def cliente_sircreb(cuit):
     if request.method == "POST":
         _controlar_csrf()
         meses = int(request.form.get("meses", "12") or 12)
-        meses = meses if meses in (3, 6, 12, 24, 36) else 12
+        meses = meses if meses in (3, 6, 12, 18, 24, 36) else 12
         try:
             pedidos.encolar(cuit, "sircreb", session["usuario"], periodo=_ultimo_mes_cerrado(), meses=meses)
             usuarios.registrar(session["usuario"], f"pidió SIRCREB / SIRCUPA de {meses} meses", cuit, _ip())

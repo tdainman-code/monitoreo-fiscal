@@ -24,7 +24,10 @@
 <form method="get" class="filtros"><a class="boton {{ '' if n == 12 else 'gris' }}" href="{{ url_for('cliente_acred_ventas', cuit=c.cuit, meses=12) }}">Ver 12 meses</a>
 <a class="boton {{ '' if n == 24 else 'gris' }}" href="{{ url_for('cliente_acred_ventas', cuit=c.cuit, meses=24) }}">Ver 24 meses</a>
 <a class="boton gris" href="{{ url_for('cliente_acred_ventas', cuit=c.cuit, meses=n, excel=1) }}">⬇ Excel</a>
-<a class="boton gris" href="{{ url_for('cliente_sircreb', cuit=c.cuit, volver=request.path) }}">🏦 Bajar SIRCREB / SIRCUPA</a></form>
+<a class="boton gris" href="{{ url_for('cliente_sircreb', cuit=c.cuit, volver=request.path) }}">🏦 Ver SIRCREB / SIRCUPA</a></form>
+<form method="post" action="{{ url_for('cliente_sircreb', cuit=c.cuit) }}" class="filtros"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="volver" value="{{ request.full_path }}">
+<b>Pedir SIRCREB / SIRCUPA:</b> {% for m in (3, 6, 12, 18, 24) %}<button name="meses" value="{{ m }}" class="{{ '' if m == 12 else 'gris' }}">{{ m }} meses</button> {% endfor %}
+<span class="sutil">baja los últimos meses cerrados; tarda unos minutos y queda en la fila de pedidos</span></form>
 <div class="desplazable"><table class="tabla"><thead><tr><th>Mes</th><th class="num">Acreditaciones</th><th>Origen</th><th class="num">Ventas facturadas</th><th class="num">Diferencia</th><th class="num">Dif. acumulada</th><th class="num">Justificados</th></tr></thead><tbody>
 {% for f in filas %}<tr><td>{{ periodo_txt(f.periodo) }}</td>
 <td class="num">{% if f.acred_dato %}{{ f.acreditaciones|pesos }}{% if f.supera_tope %} ⚠{% endif %}{% else %}<span class="sutil">sin bajar</span>{% endif %}</td>

@@ -1495,6 +1495,10 @@ from robots_web import acred_ventas as _avm  # noqa: E402
 ok(any(j["importe"] == 1500.5 for j in _avm.cliente_datos(C2)["justificados"]), "acreditaciones vs ventas: carga un crédito justificado")
 ok(cl2.get(f"/cliente/{C2}/acred_ventas?meses=24&excel=1").data[:2] == b"PK", "acreditaciones vs ventas: Excel del cliente")
 ok("Acreditaciones vs ventas" in cl2.get(f"/cliente/{C2}").text, "acreditaciones vs ventas: recuadro en la ficha")
+_avd = cl2.get(f"/cliente/{C3}/acred_ventas")
+ok(all(f'value="{m}"' in _avd.text and f'{m} meses</button>' in _avd.text for m in (3, 6, 12, 18, 24)), "acreditaciones vs ventas: botones de 3, 6, 12, 18 y 24 meses en el detalle")
+_r18 = cl2.post(f"/cliente/{C3}/sircreb", data={"csrf": token(_avd.text), "meses": "18", "volver": f"/cliente/{C3}/acred_ventas?"})
+ok(_r18.status_code == 302 and "/acred_ventas" in _r18.headers.get("Location", ""), "acreditaciones vs ventas: pedir 18 meses vuelve al detalle")
 _avr = _avm.resumen(C2)
 _avr["r12"] = {**_avr["r12"], "semaforo": "rojo", "indice_neto": 1.4, "excedente_neto": 2500000.0}
 _avm.guardar_resumen(C2, _avr)
