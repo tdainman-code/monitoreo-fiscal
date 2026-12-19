@@ -1510,6 +1510,13 @@ _pq = [x for x in pedidos.pendientes() if x.get("cuit") == C3 and x.get("robot")
 ok(_pq and _pq[-1].get("meses") == 6 and _pq[-1].get("periodo") == "2024-06", "ficha: pedido por rango (F.931 de ene a jun 2024)")
 cl2.post(f"/cliente/{C3}/pedir", data={"csrf": token(_fr), "robot": "rango", "robot_rango": "f931", "desde": "2020-01", "hasta": "2024-06"})
 ok(len([x for x in pedidos.pendientes() if x.get("cuit") == C3 and x.get("robot") == "f931"]) == len(_pq), "ficha: rango de más de 36 meses rechazado")
+_ap = cl2.get("/clientes/altas")
+cl2.post("/clientes/altas", data={"csrf": token(_ap.text), "accion": "pegar",
+                                  "texto": f"Cliente\tCUIT\nEMPRESA INVENTADA SA\t30-00000001-5\nPERSONA SIN CUIT\t\nYA ESTÁ\t{C2[:2]}-{C2[2:10]}-{C2[10:]}\nREPE UNO\t30-00000003-1\nREPE DOS\t30-00000003-1"})
+_ap = cl2.get("/clientes/altas").text
+ok("EMPRESA INVENTADA SA" in _ap and "falta CUIT" in _ap and "YA ESTÁ" not in _ap and "CUIT repetido" in _ap
+   and "Altas pendientes" in cl2.get("/clientes").text, "altas pendientes: pegar lista, falta CUIT, repetidos y los que ya están salen solos")
+ok("cuit=30000000015" in _ap.replace("&amp;", "&"), "altas pendientes: «Dar de alta» con nombre y CUIT puestos")
 ok(cl2.get("/acred_ventas/parametros").status_code == 200 and cl.get("/acred_ventas/parametros").status_code in (302, 403),
    "acreditaciones vs ventas: parámetros solo administradores")
 ok(any(x["pagina"] == "/proyeccion_iva" and x["peor"] >= 4.2 for x in _lt) and "Pantallas más lentas" in cl2.get("/sistema").text,

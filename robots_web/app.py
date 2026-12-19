@@ -3844,6 +3844,32 @@ def cliente_nuevo():
         pend=claves.pendientes(), res=claves.resultados(), listo=claves.listo())))
 
 
+@app.route("/clientes/altas", methods=["GET", "POST"])
+@requiere_login
+def altas_pendientes():
+    """19/12/2026 (Gaby): clientes que faltan en el Monitoreo; cada uno abre «Nuevo cliente» con nombre y CUIT puestos."""
+    from . import altas_pendientes as ap
+    if request.method == "POST":
+        _controlar_csrf()
+        acc = request.form.get("accion", "")
+        try:
+            if acc == "pegar":
+                n, r = ap.agregar(request.form.get("texto", ""), session["usuario"])
+                flash(f"Agregados {n} a altas pendientes" + (f" ({r} ya estaban: se actualizaron)" if r else ""), "ok")
+            elif acc == "cuit":
+                ap.poner_cuit(int(request.form.get("id", "0") or 0), request.form.get("cuit", ""))
+                flash("CUIT cargado", "ok")
+            elif acc == "borrar":
+                ap.borrar(int(request.form.get("id", "0") or 0))
+                flash("Sacado de altas pendientes", "ok")
+            usuarios.registrar(session["usuario"], f"altas pendientes: {acc}", "", _ip())
+        except ValueError as e:
+            flash(str(e), "error")
+        return redirect(url_for("altas_pendientes"))
+    filas = ap.estado({c["cuit"] for c in datos.lista_clientes(None)})
+    return render_template("altas_pendientes.html", filas=filas)
+
+
 @app.route("/cliente/<cuit>/claves", methods=["GET", "POST"])
 @requiere_login
 def cliente_claves(cuit):

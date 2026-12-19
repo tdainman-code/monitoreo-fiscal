@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block titulo %}Altas pendientes{% endblock %}
+{% block cuerpo %}
+<p><a href="{{ url_for('listado_clientes') }}">← Clientes</a></p>
+<h1>📋 Altas pendientes</h1>
+<p class="sutil">Clientes que faltan en el Monitoreo (por ejemplo, están en cuentas corrientes y acá no). «Dar de alta» abre «Nuevo cliente» con el nombre y el CUIT ya puestos: solo falta la clave fiscal de ARCA. Cuando el cliente queda dado de alta, sale solo de esta lista.</p>
+<details class="caja" style="padding:10px" {{ 'open' if not filas }}><summary><b>Pegar una lista</b></summary>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="pegar">
+<p class="sutil">Copiá de Excel las columnas Cliente y CUIT y pegalas acá (un cliente por renglón; el CUIT puede faltar).</p>
+<textarea name="texto" rows="8" style="width:100%" placeholder="Cliente&#9;CUIT"></textarea><p><button>Agregar a la lista</button></p></form></details>
+<div class="desplazable"><table class="tabla"><thead><tr><th>Cliente</th><th>CUIT</th><th>Estado</th><th></th><th></th></tr></thead><tbody>
+{% for y in filas %}<tr><td>{{ y.nombre }}</td>
+<td>{% if y.cuit %}{{ y.cuit[:2] }}-{{ y.cuit[2:10] }}-{{ y.cuit[10:] }}{% else %}<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="cuit"><input type="hidden" name="id" value="{{ y.id }}"><input name="cuit" size="14" placeholder="CUIT"> <button class="gris">Guardar</button></form>{% endif %}</td>
+<td class="{{ '' if y.estado == 'listo para dar de alta' else 'txt-rojo' }}">{{ y.estado }}</td>
+<td>{% if y.estado == 'listo para dar de alta' %}<a class="boton" href="{{ url_for('cliente_nuevo', cuit=y.cuit, razon=y.nombre) }}">Dar de alta</a>{% endif %}</td>
+<td><form method="post" onsubmit="return confirm('¿Sacar a {{ y.nombre|e }} de la lista?')"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="accion" value="borrar"><input type="hidden" name="id" value="{{ y.id }}"><button class="gris">Sacar</button></form></td></tr>
+{% else %}<tr><td colspan="5">No hay altas pendientes.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

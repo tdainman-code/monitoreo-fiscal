@@ -11,7 +11,7 @@
   <div><h1>Clientes</h1>
     <div class="sutil">{{ total }} cliente(s){% if solo_mios %} que llevás vos{% endif %} · primero los urgentes · tocá un cliente para abrir su ficha</div>
     {% if solo_mios and not total %}<div class="aviso">Todavía no tenés clientes asignados. Pedile a un administrador que te ponga como encargado (o en el equipo) en "Datos del cliente".</div>{% endif %}</div>
-  <a class="boton" href="{{ url_for('cliente_nuevo') }}">＋ Nuevo cliente</a>
+  <a class="boton" href="{{ url_for('cliente_nuevo') }}">＋ Nuevo cliente</a> <a class="boton gris" href="{{ url_for('altas_pendientes') }}">📋 Altas pendientes</a>
 </div>
 
 <div class="tablero-filtros">

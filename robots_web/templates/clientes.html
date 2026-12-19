@@ -3,7 +3,7 @@
 <div class="cabecera">
   <div><h1>Clientes</h1><div class="sutil">{{ filas|length }} cliente(s) cargados{% if es_admin %} · la ✕ da de baja al cliente (pide confirmación){% endif %}</div></div>
   <div><a class="boton gris" href="{{ url_for('listado_clientes', excel=1) }}">⬇ Excel</a>
-  <a class="boton" href="{{ url_for('cliente_nuevo') }}">＋ Nuevo cliente</a></div>
+  <a class="boton" href="{{ url_for('cliente_nuevo') }}">＋ Nuevo cliente</a> <a class="boton gris" href="{{ url_for('altas_pendientes') }}">📋 Altas pendientes</a></div>
 </div>
 {% if familias %}<form method="get" class="filtros"><label>Familia <select name="familia" onchange="this.form.submit()"><option value="">Todas</option>
  {% for f in familias %}<option {{ 'selected' if f|upper == fam|upper }}>{{ f }}</option>{% endfor %}</select></label>
